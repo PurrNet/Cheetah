@@ -63,12 +63,14 @@ func _built() -> String:
 # An authenticator that needs a key this machine hasn't
 func _shut() -> bool:
 	OS.set_environment("DOOR_SHUT", "the door's key isn't here")
-	var said := _built()
+	var build := PurrBuild.new()
+	var built := build.run(true, false, program, "")
 	OS.unset_environment("DOOR_SHUT")
-	if not said.contains("the door's key isn't here") or not said.contains("doesn't run beside the server"):
-		return fail("a server whose authenticator can't start should say so as it's built, and said: " + said)
-	if FileAccess.file_exists(program + ".authenticator"):
-		return fail("a server whose authenticator can't start is still told to start it")
+	var said := build.diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "warning" and d.message.contains("doesn't start here"))
+	if not built or said.size() != 1 or not said[0].message.contains("the door's key isn't here"):
+		return fail("a server whose authenticator can't start here is built with a warning, and said: %s" % str(build.diagnostics))
+	if not FileAccess.file_exists(program + ".authenticator"):
+		return fail("a server whose authenticator can't start here has no file that names it, and may start elsewhere")
 	return false
 
 

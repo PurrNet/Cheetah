@@ -52,10 +52,11 @@ namespace PurrNet.Cheetah.Editor
         /// Puts the game's check beside the built <paramref name="server"/>: `&lt;server&gt;.auth` and
         /// `&lt;server&gt;.authenticator`, where the game names one, and has <paramref name="purr"/>, which built the server
         /// and took an older build's away, start it as the server will. False with what was said, each line as a compiler
-        /// writes it, when the check can't run there. For a <paramref name="linux"/> server that purr has Linux' .NET.
+        /// writes it, when the check can't be made. <paramref name="warning"/> is why one doesn't start here, else null. For a <paramref name="linux"/> server that purr has Linux' .NET.
         /// </summary>
-        internal static bool Publish(string server, bool release, string purr, bool linux, List<string> said)
+        internal static bool Publish(string server, bool release, string purr, bool linux, List<string> said, out string warning)
         {
+            warning = null;
             var kind = Named();
             if (kind == null) return true;
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PurrAuthenticatorBuild).Assembly);
@@ -108,10 +109,9 @@ namespace PurrNet.Cheetah.Editor
             // Linux' .NET runs there alone, so Unity's, of its version, tries the check of a server built elsewhere
             var with = linux && Application.platform != RuntimePlatform.LinuxEditor ? $" --with \"{dotnet}\"" : "";
             if (Run(purr, $"server-check \"{server}\"{with}", $"can't start {purr}, which tries {kind.Name}", kind, output) == 0) return true;
-            File.Delete((server.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? server.Substring(0, server.Length - 4) : server) + ".authenticator"); // The server doesn't start with a check that can't run
-            said.Add($"purr: error: {kind.Name} doesn't run beside the server:");
-            said.AddRange(output.Select(line => "  " + line)); // Its own lines, of this error
-            return false;
+            // It may need what the server's own machine has alone
+            warning = $"{kind.Name} doesn't start here, beside the server:\n" + string.Join("\n", output.Select(line => "  " + line.Replace("purr: error: ", "")));
+            return true;
         }
 
         // Runs a program to its end, with what it complains of a line each in `said`: its exit code, or -1

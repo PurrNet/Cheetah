@@ -30,7 +30,8 @@ var _purr := ""          # What has Linux' programs, for a server built for it e
 
 ## Puts the check beside the built `server` (its path with no extension on any system), where the project names one.
 ## `system` is the server's ("" for this one) and `purr` the one that built it, which took an older build's away and
-## starts this one as the server will. False with `problems` where it can't.
+## starts this one as the server will. False with `problems` where it can't be made; one that doesn't start here is a
+## warning among them.
 func publish(server: String, release: bool, system: String, purr: String) -> bool:
 	_system = system if system != "" else PurrTargets.here()
 	if _system == "linux" and not (PurrTargets.here() == "linux" and Engine.get_architecture_name() == "x86_64"):
@@ -47,14 +48,16 @@ func publish(server: String, release: bool, system: String, purr: String) -> boo
 	return _gdscript(stem, path) and _tried(stem, purr, OS.get_executable_path())
 
 
-# Whether purr can start the check as the server will. Linux' programs run there alone, so a server built elsewhere is
+# Has purr start the check as the server will, and warns where it can't. Linux' programs run there alone, so a server built elsewhere is
 # tried with this system's own, `with`
 func _tried(stem: String, purr: String, with: String) -> bool:
 	var said := []
 	if OS.execute(purr, ["server-check", stem] + (["--with", with] if _purr != "" else []), said, true) == 0:
 		return true
-	DirAccess.remove_absolute(stem + ".authenticator")   # The server doesn't start with a check that can't run
-	return _problem("Purr: the authenticator doesn't run beside the server:\n%s" % "".join(said).strip_edges())
+	# It may need what the server's own machine has alone
+	_problem("Purr: the authenticator doesn't start here, beside the server:\n%s" % "".join(said).replace("purr: error: ", "").strip_edges())
+	problems[-1].severity = "warning"
+	return true
 
 
 func _problem(message: String, file := "", line := 0, col := 0, code := "") -> bool:

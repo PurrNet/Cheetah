@@ -142,6 +142,11 @@ namespace PurrNet.Cheetah.Editor
             lock (messages) messages.Add(new PurrSaid { @event = "message", severity = "error", text = text, shown = "purr: error: " + text });
         }
 
+        internal void Warning(string text)
+        {
+            lock (messages) messages.Add(new PurrSaid { @event = "message", severity = "warning", text = text, shown = "purr: warning: " + text });
+        }
+
         // `what` ended with `code`. One that failed has an error to show for it, whatever ended it.
         internal void Ended(string what, int code)
         {

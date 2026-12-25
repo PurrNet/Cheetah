@@ -217,10 +217,15 @@ namespace PurrNet.Cheetah.Editor
             if (!Application.isBatchMode) EditorUtility.DisplayProgressBar("PurrNet Cheetah: the dedicated server build", "Adding the game's authenticator", 1f);
             try
             {
-                if (!PurrAuthenticatorBuild.Publish(fullOutput, release, purr, linux, said))
+                if (!PurrAuthenticatorBuild.Publish(fullOutput, release, purr, linux, said, out var warning))
                 {
                     foreach (var line in said) heard.Error(line.StartsWith(Error, StringComparison.Ordinal) ? line.Substring(Error.Length) : line);
                     return Refused(heard, out error);
+                }
+                if (warning != null)
+                {
+                    heard.Warning(warning);
+                    Say(heard);
                 }
             }
             catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)

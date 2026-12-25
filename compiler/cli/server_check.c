@@ -131,9 +131,10 @@ int purr_server_check(const int argc, char **argv)
         else {
             what = wait_ready(&b);
             if (what) {
-                say_error("the program that checks who joins (%s) %s, so nobody could join this server. What it said is above. It runs without "
-                          "the game: its constructor can't use the game's scene, page or editor, or what only the server's machine has, like a "
-                          "key in its environment. Read those where a player is checked, and build the server again", file, what);
+                say_error("the program that checks who joins (%s) %s, and a server whose check doesn't start lets nobody in. What it said is "
+                          "above. If it only needs what the server's own machine has, like a key in its environment, it starts there. It runs "
+                          "without the game: if its constructor uses the game's scene, page or editor, use those where a player is checked, and "
+                          "build the server again", file, what);
                 beside_forget(&b, true);
             } else {
                 beside_stop(&b);

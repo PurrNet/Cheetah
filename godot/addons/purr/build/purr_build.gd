@@ -459,8 +459,8 @@ func _run(full: bool, release: bool, server: String, system: String) -> bool:
 	if server != "":
 		var auth := PurrServerAuth.new()
 		if not auth.publish(server, release, system, purr_path):
-			diagnostics.append_array(auth.problems)
 			ok = false
+		diagnostics.append_array(auth.problems)
 	return ok
 
 

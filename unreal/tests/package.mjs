@@ -109,7 +109,7 @@ check(await until("the packaged project ended", () => {
     try { rmSync(packed, { recursive: true }); return true; } catch { } // Windows keeps a running program's file
 }, { seconds: 10, every: 100 }).catch(() => false), "and ends as the server does");
 const shutLog = join(work, "pack-server-shut.log");
-const shut = await run("the server with an authenticator that can't start", editorProgram(engine, system), serverWords, shutLog, 1700, { ...env, PURR_PACK_SHUT: "1" });
-check(shut !== 0 && readFileSync(shutLog, "utf8").includes("doesn't run beside the dedicated server") && !existsSync(join(servers, "pack-server.authenticator")),
-    `a server whose authenticator can't start isn't built, and no file names it (${shut}, ${shutLog})`);
+const shut = await run("the server with an authenticator that can't start here", editorProgram(engine, system), serverWords, shutLog, 1700, { ...env, PURR_PACK_SHUT: "1" });
+check(shut === 0 && readFileSync(shutLog, "utf8").includes("doesn't start here, beside the dedicated server") && existsSync(join(servers, "pack-server.authenticator")),
+    `a server whose authenticator can't start here is built with a warning (${shut}, ${shutLog})`);
 process.exitCode = failed;

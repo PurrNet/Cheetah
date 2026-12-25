@@ -105,14 +105,16 @@ runAuthenticator(() => authenticatorOf(named, ${JSON.stringify(shown)}), validat
     // there alone, so this one, of its version, tries it
     const tried = await run(purr, ["server-check", executable, ...(fetched ? ["--with", process.execPath] : [])], 330000);
     if (tried.code === 0) return;
-    rmSync(`${stem}.authenticator`); // The server doesn't start with a check that can't run
     const started = fetched ? tried : await run(join(folder, node), ["--version"]);
     if (!fetched && started.code !== 0) {
+        rmSync(`${stem}.authenticator`); // The server doesn't start with a check that can't run
         throw new Error(`purr: a copy of ${process.execPath} doesn't start, but the dedicated server needs one to check who joins. ` +
             `Run purr-server with Node from https://nodejs.org\n${started.output.trim()}`);
     }
-    throw new Error(`purr: ${shown} doesn't run in the dedicated server, which checks who joins without a page ` +
-        `(no window or document). Move code that needs the page into getClientPayload:\n${tried.output.trim() || `it ended with ${tried.code}`}`);
+    // It may need what the server's own machine has alone
+    console.warn(`purr: ${shown} doesn't start here in the dedicated server, which checks who joins without a page ` +
+        `(no window or document). Move code that needs the page into getClientPayload:\n` +
+        `${tried.output.replaceAll("purr: error: ", "").trim() || `it ended with ${tried.code}`}`);
 }
 
 /** Linux' own Node of this one's version, fetched once a machine by purr. */

@@ -44,7 +44,7 @@ async function checks() {
     beside(`throw new Error("STEAM_KEY isn't set");`);
     ran = await ask("server-check", server);
     assert.equal(ran.code, 1);
-    assert.match(ran.said, /STEAM_KEY isn't set[^]*\(.*my game-server\.authenticator\) ended before it could check a player, so nobody could join/);
+    assert.match(ran.said, /STEAM_KEY isn't set[^]*\(.*my game-server\.authenticator\) ended before it could check a player, and a server whose check doesn't start lets nobody in/);
 
     // One that says it's ready as it ends is ready; one whose line only starts so isn't
     beside(`console.log("purr-auth ready");`);

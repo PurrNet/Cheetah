@@ -133,16 +133,24 @@ try {
     }
     console.log(`ok - a Linux server built here has its check beside it${why ? `, and wasn't run: ${why}` : ', which answers there'}`);
 
-    // A module that can't run where there's no page is found out as the server is built, and nothing stale is left
-    writeFileSync(join(work, 'page.ts'), 'import { MatchAuthenticator } from "@purrnet/cheetah";\nwindow.focus();\nexport class A extends MatchAuthenticator {}\n');
-    await assert.rejects(buildDedicatedServer({ root: project, outDir: join(work, 'server'), title: 'door', maxPlayers: 4, release: true, purr: exe, authenticator: join(work, 'page.ts') }),
-        /page\.ts doesn't run in the dedicated server.*\n[^]*window is not defined/);
-    writeFileSync(join(work, 'none.ts'), 'export const x = 1;\n');
-    await assert.rejects(buildDedicatedServer({ root: project, outDir: join(work, 'server'), title: 'door', maxPlayers: 4, release: true, purr: exe, authenticator: join(work, 'none.ts') }),
-        /has no authenticator\. Export a class that extends MatchAuthenticator/);
-    const shut = spawnSync(server.executable, ['--udp-only', '--frames', '5', '--port', String(22000 + process.pid % 20000)], { encoding: 'utf8' });
-    assert.notEqual(shut.status, 0, 'a server whose check was not built lets no one in');
-    assert.match(shut.stderr, /--anonymous/);
+    // One that doesn't start here is a warning that says why: it may only need what the server's own machine has. The
+    // server has it, and lets no one in while it doesn't start
+    const warned = async (name, source) => {
+        writeFileSync(join(work, name), source);
+        const heard = [], { warn } = console;
+        console.warn = (...words) => heard.push(words.join(' '));
+        try {
+            const made = await buildDedicatedServer({ root: project, outDir: join(work, 'server'), title: 'door', maxPlayers: 4, release: true, purr: exe, authenticator: join(work, name) });
+            assert.match(readFileSync(`${made.executable.replace(/\.exe$/, '')}.authenticator`, 'utf8'), /authenticator\.mjs/);
+        } finally { console.warn = warn; }
+        assert.equal(heard.length, 1, heard.join('\n'));
+        return heard[0];
+    };
+    assert.match(await warned('page.ts', 'import { MatchAuthenticator } from "@purrnet/cheetah";\nwindow.focus();\nexport class A extends MatchAuthenticator {}\n'),
+        /page\.ts doesn't start here[^]*window is not defined/);
+    assert.match(await warned('none.ts', 'export const x = 1;\n'), /has no authenticator\. Export a class that extends MatchAuthenticator/);
+    const shut = spawnSync(server.executable, ['--udp-only', '--frames', '60', '--port', String(22000 + process.pid % 20000)], { encoding: 'utf8', timeout: 60000 });
+    assert.match(shut.stdout + shut.stderr, /has no authenticator/, 'a server whose check does not start says why');
     console.log('ok - what is wrong with an authenticator is said as its server is built');
 } finally {
     child?.kill();

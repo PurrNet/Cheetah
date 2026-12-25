@@ -697,11 +697,11 @@ async function serverMatch(onLinux) {
     gone(folder);
     const build = (name, env) => launch(name, host, ["-quit", "-executeMethod", "PurrNet.Cheetah.Editor.PurrServerBuild.Batch", "-purr-server-out", program, "-purr-server-debug", ...(onLinux ? ["-purr-server-linux"] : [])], env);
     if (!onLinux) {
-        // One that needs a key the machine hasn't: the build says so, and no file names it
+        // One that needs a key the machine hasn't, and the server's may have: the build warns
         const key = "the door's key isn't here", shut = await build("server-shut", { DOOR_SHUT: key });
         const log = readFileSync(shut.log, "utf8");
-        if (shut.code !== 1 || !log.includes("DoorAuth doesn't run beside the server") || !log.includes(key) || existsSync(join(folder, "my server.authenticator"))) {
-            fail(`building the dedicated server with an authenticator that can't start should end with 1 and say why, and ended with ${shut.code}.\n${explain(shut)}`);
+        if (shut.code !== 0 || !log.includes("DoorAuth doesn't start here, beside the server") || !log.includes(key) || !existsSync(join(folder, "my server.authenticator"))) {
+            fail(`building the dedicated server with an authenticator that can't start here should end with 0 and warn of it, and ended with ${shut.code}.\n${explain(shut)}`);
         }
     }
     const built = await build(onLinux ? "server-linux-build" : "server-build");
