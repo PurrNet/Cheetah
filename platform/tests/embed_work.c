@@ -2,10 +2,19 @@
 // platform/tests/embed_work.purr's `[Embed] local worker`s, their inputs laid out here as the schema says and their
 // results read from the packets they come back as.
 
+#ifndef _WIN32
+#define _DEFAULT_SOURCE // nanosleep under strict C
+#endif
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#ifdef _WIN32
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+#endif
 
 #include "game.h"
 #include "purr/embed.h"
@@ -26,6 +35,18 @@ static purr_embed *start(void)
 static void frames(purr_embed *e, const int count)
 {
     for (int i = 0; i < count; i++) purr_embed_frame(e, 1.0f / 60.0f, NULL, 800.0f, 600.0f);
+}
+
+// A frame, and a moment for the workers' threads: on a busy machine hundreds of frames with no pause between them are over
+// before a worker's thread has a turn
+static void frame_and_rest(purr_embed *e)
+{
+    frames(e, 1);
+#ifdef _WIN32
+    Sleep(1);
+#else
+    nanosleep(&(struct timespec){0, 1000000}, NULL);
+#endif
 }
 
 static int32_t type_named(const char *name)
@@ -147,7 +168,7 @@ static purr_embed_work_state finish(purr_embed *e, const uint64_t id, const uint
     for (int i = 0; i < 600; i++) {
         const purr_embed_work_state state = purr_embed_work_result(e, id, result, size);
         if (state != PURR_EMBED_WORK_PENDING) return state;
-        frames(e, 1);
+        frame_and_rest(e);
     }
     return PURR_EMBED_WORK_PENDING;
 }
@@ -472,7 +493,7 @@ PURR_TEST(embed_work_waits_for_room)
     PURR_REQUIRE(added_type >= 0);
     Added added = {0};
     for (int i = 0; i < 600 && !added.done; i++) {
-        frames(e, 1);
+        frame_and_rest(e);
         uint32_t size = 0, count = 0;
         const uint8_t *p = purr_embed_view(e, &size);
         const uint8_t *at = p ? section(p, size, PURR_PACKET_SINGLETON, added_type, &count, NULL) : NULL;
