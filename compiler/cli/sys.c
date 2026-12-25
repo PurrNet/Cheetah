@@ -1650,7 +1650,12 @@ void sys_read_lines(void)
 void *sys_library_open(const char *path)
 {
 #ifdef _WIN32
-    return (void *)LoadLibraryA(path);
+    HMODULE library = NULL;
+    ULONGLONG since = 0;
+    do {
+        library = LoadLibraryA(path);
+    } while (!library && purr_held_again(path, NULL, GetLastError(), &since, PURR_HELD_MOST));
+    return (void *)library;
 #else
     return dlopen(path, RTLD_NOW | RTLD_LOCAL);
 #endif

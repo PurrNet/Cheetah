@@ -5,6 +5,7 @@
 #endif
 
 #include "purr/embed_load.h"
+#include "own_file.h"
 
 #if !defined(__wasm__) // A page loads no library: the host is in its program
 #include <stdint.h>
@@ -15,6 +16,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "purr/internal/held_file.h"
 #define EMBED_NAME "purr_embed"
 #define EMBED_END ".dll"
 #else
@@ -84,8 +86,18 @@ static bool copy_into(const char *from, const char *folder, const char *to, char
 void *purr_embed_open_library(const char *path, char *why, const size_t capacity)
 {
     wchar_t w[PATH_BYTES];
-    HMODULE library = wide(path, w) ? LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH) : NULL;
-    if (!library) system_words(GetLastError(), why, capacity);
+    if (!wide(path, w)) {
+        system_words(GetLastError(), why, capacity);
+        return NULL;
+    }
+    HMODULE library = NULL;
+    DWORD code = 0;
+    ULONGLONG since = 0;
+    do {
+        library = LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!library) code = GetLastError();
+    } while (!library && purr_held_again(NULL, w, code, &since, PURR_HELD_SHOWN)); // An antivirus reads a new one first
+    if (!library) system_words(code, why, capacity);
     return (void *)library;
 }
 
@@ -271,7 +283,7 @@ static FILE *open_to_read(const char *path)
 {
 #ifdef _WIN32
     wchar_t w[PATH_BYTES];
-    return wide(path, w) ? _wfopen(w, L"rb") : NULL;
+    return wide(path, w) ? _wfopen(w, L"rb" PURR_OWN_FILE_WIDE) : NULL;
 #else
     return fopen(path, "rb");
 #endif

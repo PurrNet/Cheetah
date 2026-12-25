@@ -3,6 +3,7 @@
 #endif
 
 #include "beside.h"
+#include "own_file.h"
 
 #if !defined(__wasm__) && !defined(__ANDROID__)
 
@@ -55,7 +56,7 @@ static bool arguments_of(beside *a, const bool lines)
 
 static char *read_text(const char *path)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
     if (!f) return NULL;
     char *text = calloc(1, BESIDE_TEXT);
     if (text) (void)!fread(text, 1, BESIDE_TEXT - 1u, f);

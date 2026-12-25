@@ -52,6 +52,7 @@
 #include "purr/page.h"
 #include "purr/platform.h"
 #include "players.h"
+#include "own_file.h"
 
 #define COUNT_OF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -689,7 +690,7 @@ static bool player_of(const char **at, uint32_t *player, char *error, const size
 
 bool purr_script_load(const char *path)
 {
-    FILE *file = fopen(path, "rb");
+    FILE *file = fopen(path, "rb" PURR_OWN_FILE);
     if (!file) {
         fprintf(stderr, "purr: can't read the script %s: %s\n", path, strerror(errno));
         return false;
@@ -823,7 +824,7 @@ bool purr_script_interactive_open(const char *path)
 {
     interactive = true;
     if (!first_player()) return true;
-    replay = fopen(path, "wb");
+    replay = fopen(path, "wb" PURR_OWN_FILE);
     if (!replay) {
         fprintf(stderr, "purr: --interactive: can't write replay %s: %s\n", path, strerror(errno));
         return false;

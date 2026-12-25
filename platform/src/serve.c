@@ -17,6 +17,7 @@
 #include "purr/shards.h"
 #include "purr/time.h"
 #include "authenticator.h"
+#include "own_file.h"
 
 #if defined(__wasm__) || defined(__ANDROID__)
 int purr_serve(const purr_serve_desc *desc)
@@ -113,7 +114,7 @@ static bool serve_load(const purr_serve_desc *desc)
     if (!desc->assets) return true;
     char path[4096];
     if (!serve_beside(desc->pack_name, "pack", path, sizeof path)) return false;
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
     if (!f) { fprintf(stderr, "purr: cannot open server assets at %s\n", path); return false; }
     bool ok = fseek(f, 0, SEEK_END) == 0;
     const long size = ok ? ftell(f) : -1;
@@ -264,7 +265,7 @@ static void serve_record(void *user, const uint32_t shard, const uint32_t tick, 
 {
     (void)tick;
     serve_world *j = user;
-    FILE *f = serve_log(j, shard, "ab");
+    FILE *f = serve_log(j, shard, "ab" PURR_OWN_FILE);
     const uint8_t length[4] = {(uint8_t)size, (uint8_t)(size >> 8), (uint8_t)(size >> 16), (uint8_t)(size >> 24)};
     if (f && (fwrite(length, 1, 4, f) != 4 || fwrite(record, 1, size, f) != size)) j->failed = true;
     j->written = true;
@@ -322,7 +323,7 @@ static void serve_checkpoint(void *user, const uint8_t *data, const uint32_t siz
     char path[4096], next[4096];
     serve_path(path, sizeof path, j->folder, "checkpoint");
     serve_path(next, sizeof next, j->folder, "checkpoint.next");
-    FILE *f = fopen(next, "wb");
+    FILE *f = fopen(next, "wb" PURR_OWN_FILE);
     const bool written = f && fwrite(data, 1, size, f) == size && serve_sync(f);
     if (f) fclose(f);
 #ifdef _WIN32
@@ -353,7 +354,7 @@ static bool serve_write(const char *folder, const char *name, const uint8_t *dat
 {
     char path[4096];
     serve_path(path, sizeof path, folder, name);
-    FILE *f = fopen(path, "wb");
+    FILE *f = fopen(path, "wb" PURR_OWN_FILE);
     const bool written = f && fwrite(data, 1, size, f) == size && serve_sync(f);
     if (f) fclose(f);
     if (!written) remove(path);
@@ -375,7 +376,7 @@ static serve_got serve_read(const char *path, uint8_t **bytes, uint32_t *size, c
     *bytes = NULL;
     *size = 0;
     errno = 0;
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
     if (!f) {
         if (errno == ENOENT) return SERVE_ABSENT;
         *why = errno ? strerror(errno) : "it couldn't be opened";
@@ -910,7 +911,7 @@ int purr_serve(const purr_serve_desc *desc)
         return 2;
     }
     if (!command && !host.allow_anonymous_create && serve_beside(NULL, "authenticator", beside, sizeof beside)) {
-        FILE *there = fopen(beside, "rb");
+        FILE *there = fopen(beside, "rb" PURR_OWN_FILE);
         if (there) fclose(there);
         else beside[0] = 0;
     }

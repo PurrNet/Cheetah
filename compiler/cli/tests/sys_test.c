@@ -55,6 +55,37 @@ PURR_TEST(sys_file_stamp_sees_other_bytes_with_the_old_time)
     sys_remove(path);
 }
 
+#ifdef _WIN32
+static DWORD WINAPI let_go_soon(void *holding)
+{
+    Sleep(300);
+    CloseHandle(holding);
+    return 0;
+}
+
+// The game's library as it was just linked, which an antivirus reads first
+PURR_TEST(sys_library_open_waits_for_one_another_program_has_open)
+{
+    char system[MAX_PATH], from[MAX_PATH + 16];
+    PURR_REQUIRE(GetSystemDirectoryA(system, sizeof system) != 0);
+    snprintf(from, sizeof from, "%s\\version.dll", system);
+    sys_mkdirs(WORK);
+    const char *path = WORK "/held.dll";
+    PURR_REQUIRE(CopyFileA(from, path, FALSE));
+    HANDLE holding = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    PURR_REQUIRE(holding != INVALID_HANDLE_VALUE);
+    HANDLE letting_go = CreateThread(NULL, 0, let_go_soon, holding, 0, NULL);
+    PURR_REQUIRE(letting_go != NULL);
+    void *library = sys_library_open(path);
+    PURR_CHECK(library != NULL);
+    WaitForSingleObject(letting_go, INFINITE);
+    CloseHandle(letting_go);
+    sys_library_close(library);
+    PURR_CHECK(sys_library_open(WORK "/no-such.dll") == NULL);
+    sys_remove(path);
+}
+#endif
+
 PURR_TEST(cli_progress_overwrites_without_blank_frames)
 {
     FILE *capture = tmpfile();

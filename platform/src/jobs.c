@@ -18,6 +18,7 @@
 
 #include "purr/time.h" // How long a round took (run)
 #include "purr/worker.h"
+#include "own_file.h"
 
 #ifndef MOST_THREADS
 #define MOST_THREADS 32u
@@ -891,7 +892,7 @@ static void ahead_read(void)
     for (;;) {
         const uint64_t i = __atomic_fetch_add(&ahead.next, 1u, __ATOMIC_RELAXED);
         if (i >= pieces || __atomic_load_n(&ahead.failed, __ATOMIC_RELAXED)) break;
-        if (!f) f = fopen(ahead.path, "rb");
+        if (!f) f = fopen(ahead.path, "rb" PURR_OWN_FILE);
         const uint64_t at = i * AHEAD_PIECE, left = ahead.length - at;
         const size_t want = left < AHEAD_PIECE ? (size_t)left : (size_t)AHEAD_PIECE;
 #ifdef _WIN32
@@ -923,7 +924,7 @@ static void *ahead_thread(void *unused)
 void purr_jobs_read_ahead(const char *path)
 {
     if (ahead.started || strlen(path) >= sizeof ahead.path) return;
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
     if (!f) return;
 #ifdef _WIN32
     const int64_t length = _fseeki64(f, 0, SEEK_END) == 0 ? _ftelli64(f) : -1;

@@ -17,6 +17,7 @@
 #include "fetch.h" // Web.Fetch, on a thread of its own
 #endif
 #include "files.h"
+#include "own_file.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -570,7 +571,7 @@ static FILE *open_file(const char *path, const bool append)
 #ifdef _WIN32
     wchar_t *wide = wide_path(path);
     if (!wide) { errno = EINVAL; return NULL; }
-    FILE *file = _wfopen(wide, append ? L"ab" : L"wb");
+    FILE *file = _wfopen(wide, append ? L"ab" PURR_OWN_FILE_WIDE : L"wb" PURR_OWN_FILE_WIDE);
     free(wide);
     return file;
 #else
@@ -583,7 +584,7 @@ uint8_t *purr_file_read_whole(const char *path, const size_t limit, size_t *size
     *size = 0;
 #ifdef _WIN32
     wchar_t *wide = wide_path(path);
-    FILE *file = wide ? _wfopen(wide, L"rb") : NULL;
+    FILE *file = wide ? _wfopen(wide, L"rb" PURR_OWN_FILE_WIDE) : NULL;
     free(wide);
 #else
     FILE *file = fopen(path, "rb");
@@ -702,7 +703,7 @@ static purr_io_error backend_read(void *user, const char *path, uint8_t **data, 
     if (!error) {
 #ifdef _WIN32
         wchar_t *wide = wide_path(full);
-        if (wide) { file = _wfopen(wide, L"rb"); free(wide); }
+        if (wide) { file = _wfopen(wide, L"rb" PURR_OWN_FILE_WIDE); free(wide); }
         else error = PURR_IO_INVALID_PATH;
 #else
         file = fopen(full, "rb");

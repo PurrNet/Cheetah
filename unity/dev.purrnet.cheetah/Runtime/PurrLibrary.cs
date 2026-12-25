@@ -635,12 +635,22 @@ namespace PurrNet.Cheetah.Unity
                 // With the library's own folder searched for what it needs (LOAD_WITH_ALTERED_SEARCH_PATH): the
                 // libraries a game's own C links are beside it, not beside the player's executable
                 // (which Windows does for a whole path written with its own separators: Unity's paths have the other)
-                handle = LoadLibraryExW(Path.GetFullPath(path).Replace('/', '\\'), IntPtr.Zero, 0x00000008);
+                var native = Path.GetFullPath(path).Replace('/', '\\');
+                var code = 0;
+                // One another program has open is waited for (100 times 20 ms): an antivirus reads a new library first
+                for (var looked = 0; ; looked++)
+                {
+                    handle = LoadLibraryExW(native, IntPtr.Zero, 0x00000008);
+                    if (handle != IntPtr.Zero) break;
+                    code = Marshal.GetLastWin32Error();
+                    if ((code != 32 && code != 33) || looked == 100) break;
+                    System.Threading.Thread.Sleep(20);
+                }
                 if (handle == IntPtr.Zero)
                 {
-                    var code = Marshal.GetLastWin32Error();
                     error = code == 126 ? "Windows error 126: it or a library it needs is missing"
                         : code == 193 ? "Windows error 193: it isn't a library for this CPU"
+                        : code == 32 || code == 33 ? $"Windows error {code}: another program has it open, an antivirus maybe. Try again, and if it comes back, allow this folder in the antivirus"
                         : "Windows error " + code;
                 }
                 return handle;

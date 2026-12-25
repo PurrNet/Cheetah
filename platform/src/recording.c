@@ -5,6 +5,7 @@
 #endif
 
 #include "purr/recording.h"
+#include "own_file.h"
 
 #include <stdio.h>
 
@@ -161,7 +162,7 @@ void purr_recording_begin(purr_recording_file *r, const void *world, const uint3
         failed(r, "couldn't save the match's first world");
         return;
     }
-    r->file = open_file(path, "wb");
+    r->file = open_file(path, "wb" PURR_OWN_FILE);
     if (!r->file) {
         free(w.data);
         failed(r, "can't create the file; check that its folder exists and is writable");
@@ -287,7 +288,7 @@ bool purr_recording_replay(const purr_recording_replay_desc *desc, const uint8_t
 uint8_t *purr_recording_read(const char *path, size_t *size, char *why, const size_t why_size)
 {
     *size = 0;
-    FILE *f = path ? open_file(path, "rb") : NULL;
+    FILE *f = path ? open_file(path, "rb" PURR_OWN_FILE) : NULL;
     if (!f) {
         snprintf(why, why_size, "the file can't be opened");
         return NULL;
@@ -441,7 +442,7 @@ static bool side_begin(purr_side_file *s, const uint32_t player)
     purr_write_u32(&w, s->tick_rate);
     purr_write_u32(&w, player);
     purr_write_u32(&w, (uint32_t)sizeof(purr_devices));
-    s->file = w.overflow ? NULL : open_file(path, "wb");
+    s->file = w.overflow ? NULL : open_file(path, "wb" PURR_OWN_FILE);
     const bool ok = s->file && fwrite(w.data, 1, w.size, s->file) == w.size;
     if (!s->file) side_failed(s, "can't create the file; check that its folder exists and is writable");
     else if (!ok) side_failed(s, "couldn't write its start; the disk may be full");

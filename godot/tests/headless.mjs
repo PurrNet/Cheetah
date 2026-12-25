@@ -248,6 +248,7 @@ async function run(what, seconds, where, args, { says = [], allowed = [], code =
     if (ended.code !== code) fail(`${ended.why ?? `${what} ended with 0, not ${code}`}\n${out.slice(-4000)}`);
     for (const line of out.split(/\r?\n/)) {
         if (allowed.some((a) => line.includes(a))) continue;
+        if (/editor_settings-[\d.]+\.tres/.test(line)) continue; // Every editor's one file, as another editor writes it
         for (const bad of unclean) if (bad.test(line)) fail(`${what} said: ${line}\n${out.slice(-4000)}`);
     }
     for (const words of says) if (!out.includes(words)) fail(`${what} didn't say "${words}"\n${out.slice(-4000)}`);

@@ -18,6 +18,8 @@
 
 // How long a file is waited for, in milliseconds: antivirus on a busy machine has one for seconds
 #define PURR_HELD_MOST 10000u
+// ...and by a program whose window stands still meanwhile: an engine that loads the game's library
+#define PURR_HELD_SHOWN 2000u
 
 // Whether to ask Windows again, once this has waited a moment, for what it refused with `why` (GetLastError, or
 // _doserrno after one of C's calls) at the file `wide`, or `path` where that is NULL. `*since`, 0 before the first

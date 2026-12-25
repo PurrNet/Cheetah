@@ -1123,7 +1123,7 @@ static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
 
 static bool same_bytes(const char *a, const char *b)
 {
-    FILE *one = fopen(a, "rb"), *two = fopen(b, "rb");
+    FILE *one = fopen(a, "rb" PURR_OWN_FILE), *two = fopen(b, "rb" PURR_OWN_FILE);
     bool same = one && two;
     while (same) {
         uint8_t left[16384], right[16384];
@@ -1172,7 +1172,7 @@ static void take_from(const char *dir)
     if (waiting_free()) drop_waiting();
     else reload.waiting_unwanted = true;
     reload.since_check = 0.1f;
-    reload.held = 0u; // Another folder's builds count from 1 again
+    drop_held(); // Another folder's builds count from 1 again
     free(library_aside);
     library_aside = NULL;
     if (dir) {
@@ -1488,6 +1488,7 @@ void purr_embed_destroy(purr_embed *e)
         remove(reload.loaded_file);
     }
     if (from_library) {
+        drop_held();
         free(library_home);
         free(library_aside);
         library_home = library_aside = NULL;

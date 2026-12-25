@@ -6,6 +6,7 @@
 //
 //   purr_platform_embed_reload <folder> <game> <the same layout, other code> <another layout>
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -599,6 +600,91 @@ static void held(const char *root, const char *game, const char *again)
     CHECK(strstr(said, "game-1.dll") && strstr(said, "another program has it open (Windows error 32)")
           && strstr(said, "Delete that file and build the game again"));
 }
+
+// The copy of a build that runs, looked at as it's made by a thread that stops the game's meanwhile. `inherited`: how
+// many of the files open just then in the test's folder a program started just then would hold. The copy is then open to
+// be written by "another program" for a moment, as it is loaded
+static struct {
+    HANDLE game;  // The thread that copies and loads
+    unsigned build;
+    char folder[2304]; // The test's, as the system names a file open in it
+    bool caught;
+    unsigned open, inherited;
+    atomic_bool let_go, give_up;
+} watched;
+
+static DWORD WINAPI watch_copy(void *unused)
+{
+    (void)unused;
+    char path[2304];
+    snprintf(path, sizeof path, "%s/loaded-%u-%lu" LIBRARY_SUFFIX, folder, watched.build, (unsigned long)GetCurrentProcessId());
+    const size_t length = strlen(watched.folder);
+    while (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
+        if (watched.give_up) return 0;
+    }
+    if (SuspendThread(watched.game) == (DWORD)-1) return 0;
+    CONTEXT stopped = {.ContextFlags = CONTEXT_CONTROL};
+    GetThreadContext(watched.game, &stopped); // It has stopped once this has answered
+    for (uintptr_t h = 4u; h < 0x4000u; h += 4u) {
+        char name[2304];
+        DWORD flags = 0;
+        if (!GetHandleInformation((HANDLE)h, &flags) || GetFileType((HANDLE)h) != FILE_TYPE_DISK) continue;
+        const DWORD n = GetFinalPathNameByHandleA((HANDLE)h, name, sizeof name, 0);
+        if (n < length || n >= sizeof name || _strnicmp(name, watched.folder, length) != 0) continue;
+        watched.open++;
+        if (flags & HANDLE_FLAG_INHERIT) watched.inherited++;
+    }
+    const DWORD all = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    HANDLE copy = CreateFileA(path, GENERIC_WRITE, all, NULL, OPEN_EXISTING, 0, NULL);
+    ResumeThread(watched.game);
+    watched.caught = watched.open > 0u && copy != INVALID_HANDLE_VALUE;
+    Sleep(300);
+    if (copy != INVALID_HANDLE_VALUE) CloseHandle(copy);
+    watched.let_go = true;
+    return 0;
+}
+
+static void copied(const char *root, const char *game, const char *again)
+{
+    printf("copied\n");
+    char *argv[] = {program};
+    CHECK(begin(root, "copied", game, 1, argv));
+    if (!bench.e) return;
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watched.game, 0, FALSE,
+                    DUPLICATE_SAME_ACCESS);
+    HANDLE in = CreateFileA(folder, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    CHECK(GetFinalPathNameByHandleA(in, watched.folder, sizeof watched.folder, 0) != 0u);
+    CloseHandle(in);
+    unsigned caught = 0;
+    // A copy is made in a millisecond: the thread comes too late for some
+    for (unsigned build = 2; build <= 16u && caught < 3u; build++) {
+        char first[2304], second[2304];
+        snprintf(first, sizeof first, "%s/loaded-%u-%lu" LIBRARY_SUFFIX, folder, build, (unsigned long)GetCurrentProcessId());
+        snprintf(second, sizeof second, "%s/loaded-%u-%lu-2" LIBRARY_SUFFIX, folder, build, (unsigned long)GetCurrentProcessId());
+        DeleteFileA(first); // An earlier run's, of this very process number
+        DeleteFileA(second);
+        watched.build = build;
+        watched.caught = watched.let_go = watched.give_up = false;
+        watched.open = watched.inherited = 0u;
+        HANDLE watching = CreateThread(NULL, 0, watch_copy, NULL, 0, NULL);
+        CHECK(watching != NULL);
+        CHECK(publish(build % 2u ? game : again, build));
+        run_until(build - 1u, 0u);
+        const bool waited = watched.let_go;
+        watched.give_up = true;
+        WaitForSingleObject(watching, INFINITE);
+        CloseHandle(watching);
+        CHECK(bench.reloaded == build - 1u && bench.over == 0u && bench.problems == 0u);
+        if (!watched.caught) continue;
+        caught++;
+        CHECK(watched.inherited == 0u);
+        CHECK(waited); // It's taken once it was let go...
+        CHECK(GetFileAttributesA(second) == INVALID_FILE_ATTRIBUTES); // ...from the copy that was made
+    }
+    CHECK(caught > 0u);
+    CloseHandle(watched.game);
+    end();
+}
 #endif
 
 // Calling purr_embed_reload_check wakes the reload check on the very next frame (without waiting for the 0.1 s poll)
@@ -782,6 +868,7 @@ int main(int argc, char **argv)
     given(argv[1], argv[2], argv[3], argv[4]);
 #ifdef _WIN32
     held(argv[1], argv[2], argv[3]);
+    copied(argv[1], argv[2], argv[3]);
 #endif
     printf(failures ? "FAILED: %d check%s\n" : "ok\n", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

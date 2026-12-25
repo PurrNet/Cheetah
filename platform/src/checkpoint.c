@@ -6,6 +6,7 @@
 #endif
 
 #include "purr/checkpoint.h"
+#include "own_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,7 +164,7 @@ bool purr_checkpoint_write(const char *folder, const char *name, const char *ext
         return false;
     }
     // Written whole beside it, then in its place: never half a file
-    FILE *f = open_file(part, "wb");
+    FILE *f = open_file(part, "wb" PURR_OWN_FILE);
     bool ok = f && fwrite(bytes, 1, (size_t)size, f) == (size_t)size;
     if (f && fclose(f) != 0) ok = false;
     if (ok) ok = replace(part, path);
@@ -184,7 +185,7 @@ uint8_t *purr_checkpoint_read(const char *folder, const char *name, const char *
         snprintf(why, why_size, "the path of the checkpoints folder is too long");
         return NULL;
     }
-    FILE *f = open_file(path, "rb");
+    FILE *f = open_file(path, "rb" PURR_OWN_FILE);
     if (!f) {
         snprintf(why, why_size, "there's no %s %s (%s)", strcmp(extension, ".checkpoint") == 0 ? "checkpoint" : "file", name, path);
         return NULL;

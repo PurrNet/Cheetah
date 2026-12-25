@@ -11,6 +11,8 @@
 #include <unistd.h> // getpid
 #endif
 
+#include "own_file.h"
+
 static const char *plural(const uint32_t n)
 {
     return n == 1 ? "" : "s";
@@ -171,6 +173,13 @@ static void library_error(char *out, const size_t size)
     file_error_text((unsigned long)GetLastError(), out, size);
 }
 
+// Whether that was another program having it open, which it lets go of
+static bool library_held(void)
+{
+    const DWORD why = GetLastError();
+    return why == ERROR_SHARING_VIOLATION || why == ERROR_LOCK_VIOLATION || why == ERROR_ACCESS_DENIED;
+}
+
 #else
 
 static bool file_exists(const char *path)
@@ -203,6 +212,11 @@ static void library_error(char *out, const size_t size)
     snprintf(out, size, "%s", error ? error : "unknown error");
 }
 
+static bool library_held(void)
+{
+    return false; // Loaded whoever else has it open
+}
+
 #endif
 
 static struct {
@@ -232,8 +246,9 @@ static struct {
     bool waiting_unwanted;    // The host turned to other builds: it goes, unless the room agrees on it first
     bool room_said;           // Its developer was told whom it waits for...
     uint64_t room_wait_since; // ...once this long (purr_time_now_ns), 0 while it waits for nobody
-    uint32_t held;       // A new build that couldn't be read when it came, looked at again (HELD_NS)
+    uint32_t held;       // A new build that couldn't be read or loaded when it came, looked at again (HELD_NS)
     uint64_t held_since; // purr_time_now_ns
+    char held_file[4096]; // ...and its copy, where that was made: it's what is loaded then
 } reload;
 
 // What a host keeps of the running build's own (purr/embed.h's time travel:
@@ -319,7 +334,7 @@ typedef enum kept_copy { COPY_MADE, COPY_UNREAD, COPY_UNWRITTEN } kept_copy;
 
 static kept_copy keep_library(const char *from, const uint32_t build, char *to, const size_t size, unsigned long *error)
 {
-    FILE *source = fopen(from, "rb");
+    FILE *source = fopen(from, "rb" PURR_OWN_FILE);
     if (!source) {
         *error = file_error();
         return COPY_UNREAD;
@@ -330,7 +345,7 @@ static kept_copy keep_library(const char *from, const uint32_t build, char *to, 
         // The one that runs, and the one that waits to, are read again by a full reload
         if (strcmp(to, reload.loaded_file) == 0 || strcmp(to, reload.waiting_file) == 0) continue;
         remove(to); // Never written over: elsewhere than on Windows one still loaded would change under its code
-        target = fopen(to, "wb");
+        target = fopen(to, "wb" PURR_OWN_FILE);
         if (!target) *error = file_error();
     }
     if (!target) {
@@ -388,16 +403,28 @@ static void ran(const uint32_t build, const char *file)
     snprintf(reload.loaded_file, sizeof reload.loaded_file, "%s", file);
 }
 
-// How long a build that can't be read is looked at again before that is said: an antivirus reads a new library
-// first, and holds it meanwhile
+// How long a build that can't be read, or its copy that can't be loaded, is looked at again before that is said: an
+// antivirus reads a new library first, and holds it meanwhile
 #define HELD_NS 2000000000ull
+
+// The copy of a build that is no longer waited for
+static void drop_held(void)
+{
+    if (reload.held_file[0]) remove(reload.held_file);
+    reload.held_file[0] = '\0';
+    reload.held = 0u;
+}
 
 // Loads a build: its game, or NULL after saying why. A new build first
 // gets its own copy, said in `path` (4096 bytes); a full reload reopens that copy.
-// `held`, for a new build: set, with nothing said, where it can't be read. NULL: that is said too.
+// `held`, for a new build: set, with nothing said, where another program has it or its copy open. NULL: that is said
+// too.
 static const purr_host_game *load(const uint32_t build, void **library, const bool fresh, char *path, bool *held)
 {
-    if (fresh) {
+    if (fresh && reload.held == build && reload.held_file[0]) { // One made again would be held again
+        snprintf(path, 4096, "%s", reload.held_file);
+        reload.held_file[0] = '\0';
+    } else if (fresh) {
         char published[4096], why[256];
         library_path(build, published, sizeof published);
         unsigned long error = 0;
@@ -424,8 +451,17 @@ static const purr_host_game *load(const uint32_t build, void **library, const bo
     void *opened = library_open(path);
     if (!opened) {
         char error[512];
+        const bool in_use = fresh && library_held();
         library_error(error, sizeof error);
-        library_say("purr: can't load %s (%s)", path, error);
+        if (in_use && held) {
+            snprintf(reload.held_file, sizeof reload.held_file, "%s", path);
+            *held = true;
+            return NULL;
+        }
+        library_say("purr: can't load %s (%s)%s", path, error,
+                    in_use ? ". It is the copy of the game's build that runs. Build the game again. If it comes back, an "
+                             "antivirus may be holding the game's builds: look in its history, and allow this folder in it"
+                           : "");
         if (fresh) remove(path);
         return NULL;
     }
@@ -482,7 +518,10 @@ static const purr_host_game *load_first(uint32_t (*newest)(void))
     uint32_t build = 0u;
     for (;;) {
         const uint32_t found = newest();
-        if (found) build = found; // (none: the one seen before went away, and is what can't be read)
+        if (found && found != build) { // (none: the one seen before went away, and is what can't be read)
+            drop_held();
+            reload.held = build = found;
+        }
         const bool last = purr_time_now_ns() - since >= HELD_NS;
         char file[4096];
         bool held = false;
@@ -491,6 +530,7 @@ static const purr_host_game *load_first(uint32_t (*newest)(void))
             reload.running = build;
             ran(build, file);
         }
+        if (!held) reload.held = 0u;
         if (game || !held) return game;
 #ifdef _WIN32
         Sleep(50);
@@ -886,6 +926,7 @@ static void check(void)
     if (newest != reload.running && waiting_free()) {
         const uint64_t now = purr_time_now_ns();
         if (reload.held != newest) {
+            drop_held();
             reload.held = newest;
             reload.held_since = now;
         }

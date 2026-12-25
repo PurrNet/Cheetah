@@ -15,6 +15,7 @@
 #include "purr/page.h"
 #include "embedded.h"
 #include "input.h"
+#include "own_file.h"
 #include "players.h"
 #include "script.h"
 
@@ -174,7 +175,7 @@ static void read_some(void *context, const uint32_t thread)
     for (;;) {
         const uint64_t i = __atomic_fetch_add(&r->next, 1u, __ATOMIC_RELAXED);
         if (i >= pieces || __atomic_load_n(&r->failed, __ATOMIC_RELAXED)) break;
-        if (!f) f = fopen(r->path, "rb");
+        if (!f) f = fopen(r->path, "rb" PURR_OWN_FILE);
         const uint64_t at = i * READ_PIECE, left = r->length - at;
         const size_t want = left < READ_PIECE ? (size_t)left : (size_t)READ_PIECE;
 #ifdef _WIN32
@@ -207,7 +208,7 @@ size_t purr_platform_read_room(const uint8_t *bytes)
 uint8_t *purr_platform_read_counted(const char *path, size_t *size, uint64_t progress[2])
 {
     *size = 0;
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
     if (!f) return NULL;
     const int64_t length = file_length(f);
     // With room after the file's bytes: a pack is loaded where it's read, and lays a little out after its region
