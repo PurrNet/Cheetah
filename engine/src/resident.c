@@ -55,7 +55,7 @@ typedef struct arena_header {
 struct purr_arena {
     uint8_t *base;
     size_t bytes;      // Reserved
-    size_t committed;  // Native: what's been asked of the system so far
+    size_t committed;  // Native: what's been asked of the system so far. Grown under the lock, and read by touch_range without it
     uint32_t pages;    // bytes / PURR_ARENA_PAGE
     uint64_t kind;
     char name[64];
@@ -116,9 +116,9 @@ static void commit_to(purr_arena *a, const size_t bytes)
     const size_t step = 1u << 20;
     const size_t to = (bytes + step - 1u) / step * step < a->bytes ? (bytes + step - 1u) / step * step : a->bytes;
     if (!VirtualAlloc(a->base + a->committed, to - a->committed, MEM_COMMIT, PAGE_READWRITE)) out_of_room(a);
-    a->committed = to;
+    __atomic_store_n(&a->committed, to, __ATOMIC_RELAXED);
 #else
-    a->committed = bytes;
+    __atomic_store_n(&a->committed, bytes, __ATOMIC_RELAXED);
 #endif
 }
 
@@ -134,10 +134,13 @@ static void touch_pages(purr_arena *a, const uint32_t first, const uint32_t end)
     for (uint32_t p = first; p < end; p++) __atomic_store_n(&a->touched[p], 1u, __ATOMIC_RELAXED);
 }
 
+// From any thread, while another's allocation may grow what's committed: it only grows, and is past every block this thread
+// has already
 static void touch_range(purr_arena *a, const size_t from, size_t bytes)
 {
-    if (bytes == 0 || from >= a->committed) return;
-    if (bytes > a->committed - from) bytes = a->committed - from; // A range a library gets wrong ends where the arena's memory does
+    const size_t committed = __atomic_load_n(&a->committed, __ATOMIC_RELAXED);
+    if (bytes == 0 || from >= committed) return;
+    if (bytes > committed - from) bytes = committed - from; // A range a library gets wrong ends where the arena's memory does
     touch_pages(a, (uint32_t)(from >> PURR_ARENA_PAGE_SHIFT), (uint32_t)((from + bytes - 1u) >> PURR_ARENA_PAGE_SHIFT) + 1u);
 }
 
