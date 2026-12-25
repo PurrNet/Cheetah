@@ -91,7 +91,7 @@ try {
         assert.equal(scene.children.list.length, 0);
     });
 
-    await test('a model the page put in a Layer stays in it, and one the page destroyed is left alone', async () => {
+    await test('a model the page put in a Layer stays in it, and another is made for one the page destroyed', async () => {
         const { game, schema, state, component, page } = match('phaser-layer'), scene = await newScene();
         const sim = Simulation.create(game, page, schema, { scene, pixelsPerUnit: UNIT }), layer = scene.add.layer();
         const Crate = component('Crate'), Rig = component('Rig');
@@ -100,8 +100,22 @@ try {
         sim.frame();
         const box = sim.modelOf(sim.entities(Crate)[0]), rig = sim.modelOf(sim.entities(Rig)[0]);
         assert.equal(box.displayList, layer);
-        rig.destroy();
+        const rider = component('Rider');
+        sim.models(rider, () => sprite(scene));
         sim.frame();
+        const model = sim.modelOf(sim.entities(rider)[0]), count = scene.children.list.length;
+        for (const lost of [rig, model]) {
+            lost.destroy();
+            sim.frame();
+            const made = sim.modelOf(sim.entities(lost === rig ? Rig : rider)[0]);
+            assert.notEqual(made, lost);
+            assert.ok(made.scene, 'another is made');
+            const now = sim.modelOf(sim.entities(rider)[0]);
+            assert.ok(now.scene && now.parentContainer);
+            if (lost === rig) assert.equal(now, model, 'and carries what the last one did');
+            near(drawn(now), [10, 6], 'the rider, where it was');
+            assert.equal(scene.children.list.length, count, 'nothing is left of the last one');
+        }
         state.crate = false;
         sim.frame();
         assert.equal(layer.list.length, 0);

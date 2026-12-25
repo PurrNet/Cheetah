@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/repair/maker.gd" id="maker"]
+[ext_resource type="Script" path="res://tests/repair/tower.gd" id="tower"]
+[ext_resource type="Script" path="res://tests/repair/lamp.gd" id="lamp"]
+[ext_resource type="Script" path="res://tests/repair/health.gd" id="health"]
+[ext_resource type="Script" path="res://tests/repair/plain.gd" id="plain"]
+[ext_resource type="PackedScene" path="res://tests/repair/crate.tscn" id="crate"]
+
+[node name="World" type="Node3D"]
+
+[node name="Maker" type="Node3D" parent="."]
+script = ExtResource("maker")
+crate_scene = ExtResource("crate")
+
+[node name="Tower" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+script = ExtResource("tower")
+
+[node name="Health" type="Node" parent="Tower"]
+script = ExtResource("health")
+
+[node name="Shelf" type="Node3D" parent="Tower"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+
+[node name="Lamp" type="Node3D" parent="Tower/Shelf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("lamp")
+
+[node name="Glow" type="Node3D" parent="Tower/Shelf/Lamp" node_paths=PackedStringArray("points_at")]
+script = ExtResource("plain")
+points_at = NodePath("../../../../Sign")
+
+[node name="Book" type="Node3D" parent="Tower/Shelf"]
+
+[node name="Sign" type="Node3D" parent="."]

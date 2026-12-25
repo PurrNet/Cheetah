@@ -1,0 +1,24 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: maker.gd in C#
+public partial class RepairMaker : SimulatedIdentity
+{
+    [Export] public PackedScene CrateScene;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks != 3) return;
+        var crate = CrateScene.Instantiate<RepairTower>();
+        crate.Position = new Vector3(-10, 0, 0);
+        AddSibling(crate);
+    }
+
+    [Command]
+    public void Clear([Sender] PlayerID sender = default)
+    {
+        foreach (var tower in Match.FindAll<RepairTower>()) tower.QueueFree();
+    }
+}

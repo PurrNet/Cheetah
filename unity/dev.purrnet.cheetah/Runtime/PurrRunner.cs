@@ -2192,7 +2192,7 @@ namespace PurrNet.Cheetah.Unity
             showPlaced.Begin();
             ViewsPlaced?.Invoke(this);
             showPlaced.End();
-            if (waking.Count > 0) Wake();
+            if (waking.Count > 0 || remade.Count > 0) Wake();
             showActive.Begin();
             // Each GameObject on or off as its entity is (PurrRunner.Active.cs)
             ActivePlaced(count, same && !found, carried && !carriedWhole);
@@ -3109,6 +3109,7 @@ namespace PurrNet.Cheetah.Unity
             if (byRow[row] != null) return byRow[row];
             var entity = packet.Entity(row);
             var byId = entity.local ? shownLocal : shown;
+            PurrEntity lost = null;
             Lookups++;
             if (byId.TryGetValue(entity.Key, out var view) && view != null && !Same(view, row))
             {
@@ -3120,6 +3121,7 @@ namespace PurrNet.Cheetah.Unity
             else if (!ReferenceEquals(view, null) && view == null)
             {
                 // Destroyed by a script or with its scene, and its entity is still there: another is made for it
+                lost = view;
                 byId.Remove(entity.Key);
                 Release(view);
             }
@@ -3130,7 +3132,11 @@ namespace PurrNet.Cheetah.Unity
                 makingRow = row;
                 view = Make(entity, row);
                 makingRow = outer;
-                if (view == null) return null;
+                if (view == null)
+                {
+                    if (!ReferenceEquals(lost, null)) SayLost(lost, row);
+                    return null;
+                }
                 view.runner = this;
                 view.CollectLive();
                 byId[entity.Key] = view;
@@ -3304,6 +3310,11 @@ namespace PurrNet.Cheetah.Unity
                 if (!EntityOff(view.Row)) view.gameObject.SetActive(true); // One that is off wakes as it's turned on
             }
             waking.Clear();
+            foreach (var part in remade)
+            {
+                if (part.Value && part.Key != null) part.Key.SetActive(true); // No entity's, with one in it
+            }
+            remade.Clear();
         }
 
         PurrEntity Make(PurrEntityRow entity, int row)
@@ -3337,6 +3348,7 @@ namespace PurrNet.Cheetah.Unity
             {
                 // A scene's own GameObject, where the scene is open
                 found = FoundInScene(SceneOf(row, asset), path);
+                if (found != null && Another(found, path)) found = null;
             }
             else if (node == 0)
             {
@@ -3361,14 +3373,20 @@ namespace PurrNet.Cheetah.Unity
                     at = packet.Entity(up);
                     if (!SourceOf(up, out var upAsset, out var upNode) || upAsset != asset || upNode != 0) continue;
                     var instance = ViewOf(up);
-                    found = instance != null ? FoundIn(instance.transform, path) : null;
+                    found = instance != null ? PartOf(instance, path) : null;
                     break;
                 }
             }
             if (found == null) return null;
             var view = Ensure<PurrEntity>(found.gameObject);
             view.Authored = true;
-            if (!found.gameObject.activeSelf && !EntityOff(row)) found.gameObject.SetActive(true);
+            view.Path = path;
+            if (remade.Remove(found.gameObject))
+            {
+                view.Waking = true;
+                waking.Add(view);
+            }
+            else if (!found.gameObject.activeSelf && !EntityOff(row)) found.gameObject.SetActive(true);
             return view;
         }
 

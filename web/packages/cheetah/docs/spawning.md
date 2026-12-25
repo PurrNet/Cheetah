@@ -69,6 +69,12 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a `@view`
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a method marked `@on(T) @local` ([Events](events.md)).
 
+What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
+is gone with what your code had put on it.
+
+So is a model the page destroyed (`destroy()` or `dispose()`): your function makes another. A mesh given to
+`sim.instances` can't be, since the page made it.
+
 `other.destroy()` destroys another object.
 
 ## Owners
@@ -140,6 +146,9 @@ export class Turret extends Simulated {
 This machine's code finds them too, to show them:
 
 `sim.entities(Target)` on the page: the same object each frame while it lives.
+
+A field of a simulated class's type (`target: Target | null = null`) names another object. Once that is gone,
+`this.target === null` is true in simulated code, and the page reads `null`.
 
 A reference to an object that is gone, or that was never set, names nothing. A read through it gives zeros, a change
 through it does nothing and the match goes on. While you develop, the line logs an error once that names the reference.

@@ -495,6 +495,12 @@ static bool play(const uint32_t from, const int others, const uint32_t flags)
     for (int frame = 0; frame < 400 && right; frame++) {
         const uint32_t kind = roll(20);
         const bool rests = kind < 5;
+        for (uint32_t i = 0; i < SLOTS && kind % 3 == 0; i++) { // The program lost what it showed some with
+            if (!has_shown[i].used || !has_shown[i].held || roll(20)) continue;
+            purr_shown_let_go(s, i);
+            has_shown[i].held = false;
+            memset(has_shown[i].has, 0, sizeof has_shown[i].has);
+        }
         step(rests ? 0 : kind < 8 ? 40 : 1 + roll(4));
         bool again = false;
         if (frame == 200 || frame == 300) { // Another build, which shows the same
@@ -612,7 +618,7 @@ static bool hear(const uint8_t *bytes, const uint32_t size, const uint32_t frame
         last = rows.read;
         const bool parts = rows.read == BY_BODY || rows.read == BY_TRANSFORM;
         const uint32_t strides[READS] = {[BY_BODY] = 4, [BY_TRANSFORM] = 8, [READS_SCORE] = 8, [READS_LOOKS] = 4, [READS_STORE] = 4};
-        SAME(rows.stride == strides[rows.read] && rows.fields == (parts ? 0 : 1));
+        SAME((rows.stride == strides[rows.read] || (!rows.count && !rows.stride)) && rows.fields == (parts ? 0 : 1));
         SAME(take(&at, end, slots, rows.count * sizeof *slots) && take(&at, end, masks, (size_t)rows.count * rows.fields * sizeof *masks));
         for (uint32_t k = 0; k < rows.count; k++) {
             int32_t value[2] = {0};
@@ -712,6 +718,13 @@ static bool play_steps(const uint32_t from, const int others, const uint32_t fla
     failed_at = 0;
     for (uint32_t frame = 0; frame < 400 && right; frame++) {
         const bool rests = roll(4) == 0, again = frame == 0 || frame == 150 || frame == 200 || frame == 300;
+        bool lost = false;
+        for (uint32_t i = 0; i < SLOTS && frame % 5 == 4; i++) { // The program lost what it showed some with
+            if (!shows_told[i].used || roll(20)) continue;
+            purr_step_let_go(s, i);
+            shows_told[i] = (told){0};
+            lost = true; // What is under it has all of its own said
+        }
         step(rests ? 0 : roll(5) == 0 ? 40 : 1 + roll(4));
         event_count = roll(3) ? 0 : roll(5);
         for (uint32_t i = 0; i < event_count; i++) {
@@ -731,12 +744,12 @@ static bool play_steps(const uint32_t from, const int others, const uint32_t fla
         if (again) right = right && purr_step_follow(s, builds[is].json, (uint32_t)strlen(builds[is].json), reads, READS, flags | (anew ? PURR_SHOWN_ANEW : 0));
         write_packet(&raw, &builds[is], frame);
         const uint8_t *block = purr_step_take(s, raw.bytes, raw.size, &size);
-        right = right && hear(block, size, frame, flags, anew, again);
+        right = right && hear(block, size, frame, flags, anew, again || lost);
         if (right) { // The same packet again says nothing but what happened
             event_count = 0;
             write_packet(&raw, &builds[is], frame);
             block = purr_step_take(s, raw.bytes, raw.size, &size);
-            right = hear(block, size, frame, flags, false, false) && size == sizeof(purr_step_header);
+            right = hear(block, size, frame, flags, false, lost) && (lost || size == sizeof(purr_step_header)); // (...and who is under those that came again)
         }
         if (!right) printf("     steps of game %u, frame %u, line %d\n", from, frame, failed_at);
     }

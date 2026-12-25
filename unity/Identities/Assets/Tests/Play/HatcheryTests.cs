@@ -6,7 +6,8 @@
 //  - a scene's object in a field: the simulation changes that object's entity through the field, and no other's;
 //  - a [Flags] field: the members ticked reach the match, the simulation tests and joins them, and plain C# reads
 //    the field as its enum, a member the simulation added among them. The Inspector's Everything is every member;
-//  - a prefab's part that names its root: each chick's beak names its own chick, the scene's and each made one.
+//  - a prefab's part that names its root: each chick's beak names its own chick, the scene's and each made one;
+//  - a prefab's part that plain C# destroys, which the match still has: another is made, in the chick it was of.
 // The scene is not in Build Settings (the game starts in the Arena), so it is opened by its path, which an editor
 // does and a player doesn't: these are an editor's tests.
 
@@ -14,6 +15,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PurrNet.Cheetah.Unity;
 using UnityEditor.SceneManagement;
@@ -177,6 +179,43 @@ namespace Identities.Tests
             Assert.Greater(chicks[0].pecked, chicks[1].pecked);
             Assert.Greater(chicks[1].pecked, chicks[2].pecked);
             Assert.Greater(chicks[2].pecked, chicks[3].pecked);
+        }
+
+        [UnityTest]
+        public IEnumerator WhatPlainCodeDestroysOfAPrefabsIsMadeAgainAndASceneObjectIsWarnedOf()
+        {
+            yield return Until(() => Made().Length == 3 && hatchery.ticks >= 40, 30, "the three chicks the hatchery makes to be shown");
+            var chick = Made()[1];
+            for (var time = 0; time < 2; time++)
+            {
+                var had = chick.GetComponentInChildren<Beak>();
+                var (entity, pecks) = (had.entity, had.pecks);
+                Object.Destroy(had.gameObject);
+                Beak beak = null;
+                yield return Until(() => had == null && (beak = chick.GetComponentInChildren<Beak>()) != null && Shown(beak.gameObject), 10, "another beak");
+                Assert.AreEqual(entity, beak.entity, "it shows the entity the last one did");
+                Assert.AreEqual("Beak", beak.name);
+                Assert.AreEqual(1, chick.transform.childCount);
+                Assert.AreEqual(new Vector3(0, 0, 0.5f), beak.transform.localPosition, "where the prefab has it");
+                Assert.AreSame(chick, beak.owner);
+                Assert.AreSame(chick.gameObject, beak.body);
+                Assert.AreSame(chick.transform, beak.GetComponent<Twig>().at, "plain code's field names this chick, not the prefab");
+                Assert.AreSame(chick.gameObject, beak.GetComponent<Twig>().those[0]);
+                Assert.AreSame(beak.transform, chick.GetComponent<Twig>().at, "and the chick's names the beak it has now");
+                Assert.AreSame(beak.gameObject, chick.GetComponent<Twig>().those[0]);
+                yield return Until(() => beak.pecks > pecks + 5, 10, "the match to go on with it");
+            }
+            var whole = chick.entity;
+            Object.Destroy(chick.gameObject);
+            yield return Until(() => chick == null && Made().Length == 3, 10, "another chick");
+            Assert.AreEqual(whole, Made()[1].entity);
+            Assert.AreEqual(4, SceneObjects.All<Beak>().Length, "each with its beak");
+
+            LogAssert.Expect(LogType.Warning, new Regex("destroyed \"First/Beak\" of Assets/Scenes/Hatchery\\.unity, which the match still has"));
+            var pecked = first.pecked;
+            Object.Destroy(first.GetComponentInChildren<Beak>().gameObject);
+            yield return Until(() => first.pecked > pecked + 10, 10, "the match to go on without showing it");
+            Assert.AreEqual(3, SceneObjects.All<Beak>().Length);
         }
     }
 }

@@ -422,6 +422,7 @@ var _slot_source_at := PackedInt32Array()
 var _slot_scene_id := PackedInt32Array()
 var _slot_part_node := PackedInt32Array()
 var _slot_part_parent: Array = []
+var _slot_part_root := PackedInt32Array()   # the slot of the scene's root it is a part of
 var _slot_scale3: Array = []
 var _slot_scale2: Array = []
 var _slot_has_entity := PackedByteArray()
@@ -484,6 +485,8 @@ var _want_all_last := true
 ## as they are
 var _object_props := {}
 var _scene_root: Node
+var _scene_shown: Node   # the scene the match's nodes were found in, which this machine's code may leave
+var _level_nodes := {}   # what godot.json says of it: `nodes` and `components`
 ## The scenes simulated code changes to (godot.json's `levels`): how many, the one shown by
 ## its number in Godot.Levels (0: the main scene), and the entity of the match's copy shown ("" before the first)
 var _levels: Array = []
@@ -524,6 +527,8 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 		push_warning("Purr: the game was built for the main scene %s, but this is %s. Run the main scene, or make this one the main scene and build again." % [built, scene.scene_file_path])
 		return
 	_scene_root = scene
+	_scene_shown = scene
+	_level_nodes = data
 	var old_classes := _classes
 	var old_parents := _parents
 	var old_components := _node_components
@@ -1141,6 +1146,7 @@ func _ensure_slot(s: int) -> void:
 	_slot_scene_id.resize(need)
 	_slot_part_node.resize(need)
 	_slot_part_parent.resize(need)
+	_slot_part_root.resize(need)
 	_slot_scale3.resize(need)
 	_slot_scale2.resize(need)
 	_slot_has_entity.resize(need)
@@ -1154,6 +1160,7 @@ func _ensure_slot(s: int) -> void:
 		_slot_source_at[i] = -1
 		_slot_scene_id[i] = -1
 		_slot_part_node[i] = -1
+		_slot_part_root[i] = -1
 		_slot_sim_parent[i] = -1
 		_slot_strayed[i] = 0
 
@@ -1297,6 +1304,266 @@ func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 		_view_slots.erase(s)
 
 
+# The slot's entity is gone, or its node is: a scene's own node is hidden, and one made for it freed
+func _unbind_slot(s: int) -> void:
+	var was = _slot_node[s]   # untyped: a freed node can't be assigned to a Node
+	_slot_node[s] = null
+	if was != null and is_instance_valid(was):
+		_slot_of.erase(was.get_instance_id())
+	_frame_views.erase(s)
+	_view_slots.erase(s)
+	_gd_view_slots.erase(s)
+	_non_cs_slot.erase(s)
+	if _cs_slots.erase(s) and _csharp_batch and _csharp_globals != null:
+		_csharp_globals.call(&"_PurrUnregisterSlot", s)
+		_cs_has_leaving = true
+	for sig in _system_signals:
+		_system_signals[sig].erase(s)
+	_slot_skeleton.erase(s)
+	_slot_bone_map.erase(s)
+	_slot_bone_names.erase(s)
+	var gone_comps = _slot_comp_nodes[s]
+	_slot_components[s] = null
+	_slot_comp_nodes[s] = null
+	if gone_comps != null:
+		_leaving_comps[s] = gone_comps
+		for comp in gone_comps:
+			if comp != null and is_instance_valid(comp):
+				if comp.has_method(&"_PurrSetEntity"):
+					comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+				if "alive" in comp:
+					comp.alive = false
+				if "owner_id" in comp:
+					comp.owner_id = 0
+				if "is_owner" in comp:
+					comp.is_owner = false
+	var key := _slot_key[s]
+	if key != "":
+		_by_entity.erase(key)
+		_slot_key[s] = ""
+	_owner_of.erase(s)
+	_forget_pose(s)
+	_slot_source_at[s] = -1
+	_slot_scene_id[s] = -1
+	_slot_part_node[s] = -1
+	_slot_part_parent[s] = null
+	_slot_part_root[s] = -1
+	_slot_scale3[s] = null
+	_slot_scale2[s] = null
+	var was_home = _slot_home_parent[s]
+	var was_strayed := _slot_strayed[s]
+	_slot_home_parent[s] = null
+	_slot_sim_parent[s] = -1
+	_slot_strayed[s] = 0
+	if was != null and is_instance_valid(was):
+		var gone: Node = was
+		_leaving[s] = gone
+		if key != "":
+			_leaving_by_entity[key] = gone
+		if _slot_is_scene_node[s] != 0:
+			# The active level also lives under the viewport. A snapshot rebinds it.
+			if was_home == get_tree().root and gone != _scene_root:
+				gone.queue_free()
+			elif was_strayed != 0:
+				var home: Node = was_home as Node if was_home != null and is_instance_valid(was_home) and was_home is Node else _scene_root
+				_reparent_node(gone, home)
+			if gone.has_method(&"_PurrSetEntity"):
+				gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+			elif _slot_has_entity[s] != 0:
+				gone.alive = false
+			gone.visible = false
+		else:
+			if gone.has_method(&"_PurrSetEntity"):
+				gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+			gone.queue_free()
+	_slot_is_scene_node[s] = 0
+	_slot_has_entity[s] = 0
+	_slot_is_3d[s] = 0
+	_slot_is_2d[s] = 0
+
+
+# What this machine's code frees of what the match shows (a view's queue_free, an effect that takes its parent with it)
+# is made again in the next frame, as the match still has it
+var _slot_of := {}   # a shown node's instance id -> its slot
+var _left := {}      # those that left the tree: the same. Moved in it or out of it, or freed
+var _again := {}     # slots whose nodes were freed, until each is bound anew: where its scene had it, null for a kept one
+var _sees_nodes_leave := false
+
+
+func _node_left(node: Node) -> void:
+	var s: int = _slot_of.get(node.get_instance_id(), -1)
+	if s >= 0:
+		_left[node.get_instance_id()] = s
+
+
+func _find_lost() -> void:
+	# This machine's code left the match's scene for one of its own: nothing is shown there
+	var away: bool = not is_instance_valid(_scene_shown) or not _scene_shown.is_inside_tree() or _scene_shown.is_queued_for_deletion()
+	var made := {}   # of the lost, those that are a scene's own root
+	for id: int in _left.keys():
+		if is_instance_id_valid(id):
+			var node := instance_from_id(id) as Node
+			if node.is_inside_tree() and not node.is_queued_for_deletion():
+				_left.erase(id)
+			continue   # out of the tree: it may be freed yet
+		var s: int = _left[id]
+		_left.erase(id)
+		if _slot_of.get(id, -1) != s:
+			continue
+		_slot_of.erase(id)
+		if away:
+			continue
+		if _slot_is_scene_node[s] == 0 and _slot_part_node[s] < 0:
+			made[s] = true
+		_lose_node(s)
+	if made.is_empty():
+		return
+	# A scene is made again whole, with each of its parts, wherever the match had moved them
+	for part in _slot_node.size():
+		if made.has(_slot_part_root[part]):
+			_lose_node(part)
+
+
+func _lose_node(s: int) -> void:
+	var home = _slot_home_parent[s]
+	_again[s] = null if _slot_is_scene_node[s] != 0 and home == get_tree().root else true
+	_unbind_slot(s)
+	simulation._let_go(s)
+
+
+# A part of a scene code made, freed alone: from another copy of its scene
+func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
+	var parts: Array = _scenes[scene_id].parts
+	var packed: PackedScene = _scenes[scene_id].packed
+	var root: Node = _slot_node[root_slot]
+	if packed == null:
+		return null
+	var there := {}
+	for s in _slot_node.size():
+		if _slot_part_root[s] == root_slot and is_instance_valid(_slot_node[s]):
+			there[parts[_slot_part_node[s]].path] = _slot_node[s]
+	var path: String = parts[part].path
+	var up := int(parts[part].get("parent", -1))
+	var up_path: String = parts[up].path if up >= 0 else "."
+	var above: Node = there.get(up_path) if up >= 0 else root
+	if above == null:
+		above = root.get_node_or_null(NodePath(up_path))
+	if above == null:   # freed too, and not made again yet: with what is under it
+		_make_part(root_slot, scene_id, up)
+		return root.get_node_or_null(NodePath(path))
+	var copy := packed.instantiate()
+	var made := _take(copy, root, path, above, up_path, there.keys())
+	copy.free()
+	return made
+
+
+# A node of a level, freed alone or with what is under it: from another copy of the level
+func _make_authored(source: int) -> void:
+	var entries: Array = _level_nodes.get("nodes", [])
+	var of := _level_nodes
+	var i := _entry_of(entries, source)
+	var file := _scene_root.scene_file_path if is_instance_valid(_scene_root) else ""
+	for level: Dictionary in _levels:   # under one the match kept from another level
+		if i < 0:
+			of = level
+			entries = level.get("nodes", [])
+			i = _entry_of(entries, source)
+			file = level.path
+	if i < 0 or file == "":
+		return
+	var path: String = entries[i].path
+	var up := int(entries[i].get("parent", -1))
+	var above: Node = _scene_root
+	if up >= 0 or of != _level_nodes:
+		var up_at: int = _index.get(int(entries[up].id), -1) if up >= 0 else -1
+		if up_at < 0:
+			return
+		if not is_instance_valid(_nodes[up_at]):   # freed too, and not made again yet: with what is under it
+			_make_authored(int(entries[up].id))
+			return
+		above = _nodes[up_at]
+	var packed := load(file) as PackedScene
+	if packed == null:
+		return
+	var there := []
+	for n: Dictionary in entries:
+		var at: int = _index.get(int(n.get("id", -1)), -1)
+		if at >= 0 and is_instance_valid(_nodes[at]):
+			there.append(n.path)
+	var copy := packed.instantiate()
+	var made := _take(copy, _scene_root, path, above, entries[up].path if up >= 0 else ".", there)
+	copy.free()
+	if made == null:
+		return
+	for n: Dictionary in entries:
+		var at: int = _index.get(int(n.get("id", -1)), -1)
+		if at < 0 or is_instance_valid(_nodes[at]) or not (n.path == path or n.path.begins_with(path + "/")):
+			continue
+		var node := made if n.path == path else made.get_node_or_null(NodePath(n.path.trim_prefix(path + "/")))
+		if node == null:
+			continue
+		_nodes[at] = node
+		_keep_scale(node, n)
+		var components := []
+		for c in of.get("components", []):
+			if typeof(c) == TYPE_DICTIONARY and int(c.get("owner_id", -1)) == int(n.id) and str(c.get("path", "")).begins_with(path + "/"):
+				var child := made.get_node_or_null(NodePath(str(c.path).trim_prefix(path + "/")))
+				if child != null:
+					components.append({"node": child, "class": str(c.get("class", ""))})
+		_node_components[at] = components
+
+
+static func _entry_of(entries: Array, source: int) -> int:
+	for i in entries.size():
+		if int(entries[i].get("id", -1)) == source:
+			return i
+	return -1
+
+
+# The node at `path` of `copy`, a scene in no tree, put under `above`, which stands for the copy's at `above_path`, where
+# the copy has it. `into` is the scene shown. `there`: the paths of what is still shown, which the node comes without
+func _take(copy: Node, into: Node, path: String, above: Node, above_path: String, there: Array) -> Node:
+	var made := copy.get_node_or_null(NodePath(path))
+	if made == null or made == copy:
+		return null
+	for other: String in there:
+		if other.begins_with(path + "/"):
+			var twin := made.get_node_or_null(NodePath(other.trim_prefix(path + "/")))
+			if twin != null:
+				twin.free()
+	_freeze_bodies(made)
+	var from := made.get_parent()
+	var under := path.get_base_dir() if above_path == "." else path.get_base_dir().trim_prefix(above_path).trim_prefix("/")
+	var to := above.get_node_or_null(NodePath(under)) if under != "" else above
+	if to == null:
+		to = above
+	var place := made.get_index()
+	var owned: Array[Node] = []
+	_point_into(made, made, copy, into, owned)
+	from.remove_child(made)
+	to.add_child(made)
+	to.move_child(made, mini(place, to.get_child_count() - 1))
+	if into.is_ancestor_of(made):
+		for node in owned:
+			node.owner = into
+	return made
+
+
+# Whatever in `node` points at a node of `copy` outside `made` points at that one of `into`, whose it is from here
+func _point_into(node: Node, made: Node, copy: Node, into: Node, owned: Array[Node]) -> void:
+	for property: Dictionary in node.get_property_list():
+		if property.type != TYPE_OBJECT or not property.usage & PROPERTY_USAGE_STORAGE:
+			continue
+		var at := node.get(property.name) as Node
+		if at != null and at != made and not made.is_ancestor_of(at) and (at == copy or copy.is_ancestor_of(at)):
+			node.set(property.name, into.get_node_or_null(copy.get_path_to(at)))
+	for child in node.get_children():
+		_point_into(child, made, copy, into, owned)
+	if node.owner == copy:
+		node.owner = null
+		owned.append(node)
+
+
 # Applies only what changed this frame from C's purr_view_diff (view_step): gone/spawned entities, moving bodies and
 # transforms, ownership changes, changed script component fields, and heard events.
 func _apply_step(step: Array) -> void:
@@ -1321,77 +1588,7 @@ func _apply_step(step: Array) -> void:
 	if gone_slots != null:
 		for s: int in gone_slots:
 			if s >= 0 and s < _slot_node.size():
-				var was = _slot_node[s]   # untyped: a freed node can't be assigned to a Node
-				_slot_node[s] = null
-				_frame_views.erase(s)
-				_view_slots.erase(s)
-				_gd_view_slots.erase(s)
-				_non_cs_slot.erase(s)
-				if _cs_slots.erase(s) and _csharp_batch and _csharp_globals != null:
-					_csharp_globals.call(&"_PurrUnregisterSlot", s)
-					_cs_has_leaving = true
-				for sig in _system_signals:
-					_system_signals[sig].erase(s)
-				_slot_skeleton.erase(s)
-				_slot_bone_map.erase(s)
-				_slot_bone_names.erase(s)
-				var gone_comps = _slot_comp_nodes[s]
-				_slot_components[s] = null
-				_slot_comp_nodes[s] = null
-				if gone_comps != null:
-					_leaving_comps[s] = gone_comps
-					for comp in gone_comps:
-						if comp != null and is_instance_valid(comp):
-							if comp.has_method(&"_PurrSetEntity"):
-								comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-							if "alive" in comp:
-								comp.alive = false
-							if "owner_id" in comp:
-								comp.owner_id = 0
-							if "is_owner" in comp:
-								comp.is_owner = false
-				var key := _slot_key[s]
-				if key != "":
-					_by_entity.erase(key)
-					_slot_key[s] = ""
-				_owner_of.erase(s)
-				_forget_pose(s)
-				_slot_source_at[s] = -1
-				_slot_scene_id[s] = -1
-				_slot_part_node[s] = -1
-				_slot_part_parent[s] = null
-				_slot_scale3[s] = null
-				_slot_scale2[s] = null
-				var was_home = _slot_home_parent[s]
-				var was_strayed := _slot_strayed[s]
-				_slot_home_parent[s] = null
-				_slot_sim_parent[s] = -1
-				_slot_strayed[s] = 0
-				if was != null and is_instance_valid(was):
-					var gone: Node = was
-					_leaving[s] = gone
-					if key != "":
-						_leaving_by_entity[key] = gone
-					if _slot_is_scene_node[s] != 0:
-						# The active level also lives under the viewport. A snapshot rebinds it.
-						if was_home == get_tree().root and gone != _scene_root:
-							gone.queue_free()
-						elif was_strayed != 0:
-							var home: Node = was_home as Node if was_home != null and is_instance_valid(was_home) and was_home is Node else _scene_root
-							_reparent_node(gone, home)
-						if gone.has_method(&"_PurrSetEntity"):
-							gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-						elif _slot_has_entity[s] != 0:
-							gone.alive = false
-						gone.visible = false
-					else:
-						if gone.has_method(&"_PurrSetEntity"):
-							gone.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-						gone.queue_free()
-				_slot_is_scene_node[s] = 0
-				_slot_has_entity[s] = 0
-				_slot_is_3d[s] = 0
-				_slot_is_2d[s] = 0
+				_unbind_slot(s)
 
 	var spawned = step[9]
 	# A scene's own entity, of a level simulated code changes to, comes first: its nodes are the ones the rest are found in
@@ -1440,13 +1637,18 @@ func _apply_step(step: Array) -> void:
 					var up: int = int(at_d.get("parent", -1))
 					part_parent = part_root if up < 0 or up >= parts.size() else part_root.get_node_or_null(NodePath(parts[up].path))
 					node = part_root.get_node_or_null(NodePath(at_d.path))
+					if node == null and _again.has(s):
+						node = _make_part(part_root_slot, part_root_scene, part_node)
 					cls = at_d["class"]
 					if node != null and not node.has_meta(&"purr_scale"):
 						_keep_scale(node, at_d)
 			elif source_node >= 0:
 				src_at = _index.get(source_node, -1)
 				if src_at < 0 or not is_instance_valid(_nodes[src_at]):
-					_restore_kept(source_node)
+					if _again.get(s) == null:   # not one that was freed here, or one the match keeps across scenes
+						_restore_kept(source_node)
+					else:
+						_make_authored(source_node)
 					src_at = _index.get(source_node, -1)
 					if src_at < 0 or not is_instance_valid(_nodes[src_at]):
 						continue
@@ -1481,6 +1683,11 @@ func _apply_step(step: Array) -> void:
 			_slot_scene_id[s] = scene_id
 			_slot_part_node[s] = part_node
 			_slot_part_parent[s] = part_parent
+			_slot_part_root[s] = part_root_slot
+			_slot_of[node.get_instance_id()] = s
+			if not _sees_nodes_leave and is_inside_tree():
+				_sees_nodes_leave = true
+				get_tree().node_removed.connect(_node_left)
 			_slot_under[s] = 1 if part_node >= 0 or src_at >= 0 and _under_shown(node) else 0
 			var is3d := 1 if node is Node3D else 0
 			var is2d := 1 if node is Node2D else 0
@@ -1544,6 +1751,8 @@ func _apply_step(step: Array) -> void:
 		if not _gd_view_slots.is_empty() and _view_slots.size() > 1:
 			_view_slots.sort()
 
+	if spawned != null:
+		_again.clear()
 	if spawned != null or gone_slots != null:
 		_sync_field_format()
 	if previous_level != _level_key:
@@ -3071,6 +3280,8 @@ func _process(delta: float) -> void:
 		_network.after_frame(simulation)
 	_authentication.frame()
 	_status_dirty = true
+	if not _left.is_empty():
+		_find_lost()
 	var step: Array = simulation.view_step()
 	_animators.next_frame()
 	if step.is_empty() or not bool(step[0]):

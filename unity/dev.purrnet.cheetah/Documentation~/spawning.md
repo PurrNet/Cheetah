@@ -158,6 +158,13 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a `[View]
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a method marked `[On<T>, Local]` ([Events](events.md)).
 
+What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
+is gone with what your code had put on it.
+
+A scene's own object is the exception. Unity can't make one again, so the Console warns of it and nothing shows it on
+this machine from then on. A part destroyed inside a prefab's object is made again from the prefab, and fields that named
+it name the new one.
+
 `Destroy(other.gameObject)` destroys another object, and `entity.Destroy()` an `Entity` you hold.
 
 ## Owners

@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: lamp.gd in C#
+public partial class RepairLamp : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step() => Ticks++;
+}

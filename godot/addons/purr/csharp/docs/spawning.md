@@ -88,6 +88,9 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a `[View]
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a method marked `[On<T>, Local]` ([Events](events.md)).
 
+What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
+is gone with what your code had put on it.
+
 `QueueFree()` is the same as the entity's `Destroy()`. `other.QueueFree()` destroys another simulated node, and
 `Destroy(entity)` or `entity.Destroy()` an `Entity` you hold.
 

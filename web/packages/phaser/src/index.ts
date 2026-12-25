@@ -134,10 +134,13 @@ export class Simulation extends ModelSimulation<Model> {
         if (carrier) {
             this.carriers.delete(model);
             this.carried.delete(carrier);
+            carrier.removeAll(); // The models in it are other entities'
             carrier.destroy();
         }
         model.destroy();
     }
+
+    protected override destroyed(model: Model): boolean { return !model.scene; }
 
     protected move(model: Model, x: number, y: number, _z: number, qx: number, qy: number, qz: number, qw: number): void {
         model.x = x * this.pixelsPerUnit;

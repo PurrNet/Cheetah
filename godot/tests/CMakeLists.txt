@@ -207,7 +207,7 @@ if(PURR_TEST_INSTALLATION)
             "-DDEMO=${PROJECT_SOURCE_DIR}/godot/Demo2D" "-DTESTS=${CMAKE_CURRENT_SOURCE_DIR}" -DMODE=auth
             "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/auth" "-DNODE=${PURR_NODE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-    set_tests_properties(purr_godot_auth PROPERTIES TIMEOUT 1200 LABELS godot)
+    set_tests_properties(purr_godot_auth PROPERTIES TIMEOUT 1200 LABELS godot RESOURCE_LOCK purr_godot_auth_port)
     add_test(NAME purr_godot_physics
         COMMAND ${purr_godot_run} -DMODE=physics "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -250,6 +250,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=members "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/members" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_members PROPERTIES TIMEOUT 900 LABELS "godot;bench")
+    add_test(NAME purr_godot_repair
+        COMMAND ${purr_godot_run} -DMODE=repair "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/repair" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_repair PROPERTIES TIMEOUT 600 LABELS "godot")
     add_test(NAME purr_godot_heard
         COMMAND ${purr_godot_run} -DMODE=heard "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/heard" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -302,6 +306,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=members_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/members_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_members PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp;bench")
+    add_test(NAME purr_godot_csharp_repair
+        COMMAND ${purr_godot_csharp_run} -DMODE=repair_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/repair_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_repair PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
     add_test(NAME purr_godot_csharp_heard
         COMMAND ${purr_godot_csharp_run} -DMODE=heard_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/heard_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -331,7 +339,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
     add_test(NAME purr_godot_csharp_auth
         COMMAND ${purr_godot_csharp_run} -DMODE=auth_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/auth_csharp" "-DNODE=${PURR_NODE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-    set_tests_properties(purr_godot_csharp_auth PROPERTIES TIMEOUT 1500 LABELS "godot;godot-csharp")
+    set_tests_properties(purr_godot_csharp_auth PROPERTIES TIMEOUT 1500 LABELS "godot;godot-csharp" RESOURCE_LOCK purr_godot_auth_port)
     add_test(NAME purr_godot_csharp_panel
         COMMAND ${purr_godot_csharp_run} -DMODE=panel_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/panel_csharp"

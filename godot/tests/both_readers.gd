@@ -26,6 +26,9 @@ class Web extends PurrWebSimulation:
 	func _shown_follow(reads: PackedByteArray) -> int:
 		return 1 if here._page_follow(here.schema(), reads) else 0
 
+	func _shown_let_go(slot: int) -> void:
+		here._page_let_go(slot)
+
 	func _shown_step() -> PackedByteArray:
 		return here._page_step(raw)
 

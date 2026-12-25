@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2832611060150917392}
   - component: {fileID: 4833125478469539673}
+  - component: {fileID: 1722649051783640211}
   m_Layer: 0
   m_Name: Chick
   m_TagString: Untagged
@@ -49,6 +50,21 @@ MonoBehaviour:
   age: 0
   pecked: 0
   wards: 1
+--- !u!114 &1722649051783640211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2125880706777305669}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a9e52c7d1864fb0a5c8e07b9d2f4613, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  at: {fileID: 5258661620096891256}
+  those:
+  - {fileID: 6891785677072937906}
 --- !u!1 &6891785677072937906
 GameObject:
   m_ObjectHideFlags: 0
@@ -59,6 +75,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5258661620096891256}
   - component: {fileID: 4058274873093997797}
+  - component: {fileID: 7340518826617290453}
   m_Layer: 0
   m_Name: Beak
   m_TagString: Untagged
@@ -97,3 +114,18 @@ MonoBehaviour:
   body: {fileID: 2125880706777305669}
   pecks: 0
   same: 0
+--- !u!114 &7340518826617290453
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6891785677072937906}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a9e52c7d1864fb0a5c8e07b9d2f4613, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  at: {fileID: 2832611060150917392}
+  those:
+  - {fileID: 2125880706777305669}

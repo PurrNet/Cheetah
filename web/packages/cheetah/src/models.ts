@@ -146,6 +146,8 @@ export abstract class ModelSimulation<Model extends object> extends Simulation {
     protected abstract detach(model: Model): void;
     /** Lets go of `model`, whose entity is gone or whose match is over. For a renderer that keeps what it isn't told to free. */
     protected discard(model: Model): void { this.detach(model); }
+    /** Whether the page destroyed a model, in a renderer whose models can't be put back then: another is made. */
+    protected destroyed(_model: Model): boolean { return false; }
     /**
      * Places `model` in its parent: a position in the match's units (y up), and a rotation as a quaternion. Called for
      * each model every frame, whether or not anything moved, since the page may have moved it: writing only what the
@@ -327,11 +329,16 @@ export abstract class ModelSimulation<Model extends object> extends Simulation {
     /**
      * Places the frame's models. Which there are and what each is in is worked out when the packet's entities, or which of
      * them have a component the page gave a model for, aren't what they were; every frame puts each model back where the
-     * match has it, whatever the page did with it. What's gone keeps its model till the handlers have run, as one of those
+     * match has it, whatever the page did with it, and makes another for one it destroyed. What's gone keeps its model till the handlers have run, as one of those
      * may hear why it went.
      */
     protected override placeFrame(packet: FramePacket): void {
         if (this.factories.length) this.parts?.ready();
+        for (let i = this.shown.length - 1; i >= 0; i--) {
+            if (!this.destroyed(this.shown[i]!.object)) continue;
+            this.takeOut(this.shown[i]!);
+            this.arrangement = -1;
+        }
         if (this.rearranged(packet)) {
             this.collectModels(packet);
             this.attachParents();

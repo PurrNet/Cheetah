@@ -273,7 +273,7 @@ namespace PurrNet.Cheetah.Unity
 
         // A path without its last part: "" for one of one part. A '/' is a name's own where an odd number of '\'
         // comes before it.
-        static string Outer(string path)
+        internal static string Outer(string path)
         {
             for (var i = path.Length - 1; i > 0; i--)
             {

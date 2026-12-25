@@ -910,6 +910,12 @@ static void m_page_follow(purr_simulation *self, const void *const *args, void *
     free(schema);
 }
 
+static void m_page_let_go(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    purr_step_let_go(self->page, (uint32_t)variant_int(args[0]));
+}
+
 static void m_page_step(purr_simulation *self, const void *const *args, void *ret)
 {
     gd_packed value;
@@ -2177,6 +2183,13 @@ static void m_show_here(purr_simulation *self, const void *const *args, void *re
                       && gd.node_parent && gd.node3_global && gd.node3_set_global && gd.node3_set_local && gd.node2_global
                       && gd.node2_set_global && gd.node2_set_local && gd.node2_scale;
     set_bool(ret, self->show_here);
+}
+
+// The slot's node was freed, and not by the runner: its entity comes again with the next view_step (purr_shown_let_go)
+static void m_let_go(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    purr_shown_let_go(self->showing, (uint32_t)variant_int(args[0]));
 }
 
 // slot, node (its instance id, 0 for none), space (3, 2, or 0 for one that isn't placed), how (NODE_*), parent (UNDER: the
@@ -5490,6 +5503,7 @@ static const method methods[] = {
     {"view", m_view, T(PACKED_BYTE_ARRAY), 0, {0}, {0}},
     {"_page_follow", m_page_follow, T(BOOL), 2, {T(STRING), T(PACKED_BYTE_ARRAY)}, {"schema", "reads"}},
     {"_page_step", m_page_step, T(PACKED_BYTE_ARRAY), 1, {T(PACKED_BYTE_ARRAY)}, {"view"}},
+    {"_page_let_go", m_page_let_go, T(NIL), 1, {T(INT)}, {"slot"}},
     {"component_bytes", m_component_bytes, T(PACKED_BYTE_ARRAY), 2, {T(INT), T(INT)}, {"type", "field"}},
     {"component_floats", m_component_floats, T(PACKED_FLOAT32_ARRAY), 2, {T(INT), T(INT)}, {"type", "field"}},
     {"component_int32s", m_component_int32s, T(PACKED_INT32_ARRAY), 2, {T(INT), T(INT)}, {"type", "field"}},
@@ -5507,6 +5521,7 @@ static const method methods[] = {
     {"_pack_fields", m_pack_fields, T(ARRAY), 1, {T(BOOL)}, {"enabled"}},
     {"view_step", m_view_step, T(ARRAY), 0, {0}, {0}},
     {"_show_here", m_show_here, T(BOOL), 1, {T(BOOL)}, {"on"}},
+    {"_let_go", m_let_go, T(NIL), 1, {T(INT)}, {"slot"}},
     {"_bind_node", m_bind_node, T(NIL), 7, {T(INT), T(INT), T(INT), T(INT), T(INT), T(INT), T(VECTOR3)},
      {"slot", "node", "space", "how", "parent", "order", "scale"}},
     {"_bind_script", m_bind_script, T(NIL), 3, {T(INT), T(INT), T(ARRAY)}, {"slot", "node", "components"}},

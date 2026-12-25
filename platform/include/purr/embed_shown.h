@@ -128,6 +128,9 @@ bool purr_shown_changes_of(purr_shown *s, const purr_view_schema *schema, const 
 
 // The program has something to show the slot's entity with: it's no longer said to have come, and has its rows from here on
 void purr_shown_hold(purr_shown *s, uint32_t slot);
+// What the program showed the slot's entity with is gone, though the entity is there (the game's own code destroyed it):
+// it's said to have come again, under the same slot, and what's under it has all of its own said and is said parented
+void purr_shown_let_go(purr_shown *s, uint32_t slot);
 // Everything of it is said the next time
 void purr_shown_again(purr_shown *s, uint32_t slot);
 // The slot an entity has, or left with the last `changes`. PURR_PACKET_NONE for one that isn't shown
@@ -220,6 +223,7 @@ bool purr_step_follow(purr_step *s, const char *schema, uint32_t schema_size, co
 // What changed with `view` (purr_embed_view), until the next. NULL for bytes that are no packet, for one of a build that
 // isn't followed, and out of memory, after which the next one says everything
 const uint8_t *purr_step_take(purr_step *s, const uint8_t *view, uint32_t view_size, uint32_t *size);
+void purr_step_let_go(purr_step *s, uint32_t slot); // purr_shown_let_go
 
 #ifdef __cplusplus
 }

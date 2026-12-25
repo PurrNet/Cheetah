@@ -410,6 +410,25 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a {{view-
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a {{local-handler}} ([Events](events.md)).
 
+What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
+is gone with what your code had put on it.
+
+:::unity
+A scene's own object is the exception. Unity can't make one again, so the Console warns of it and nothing shows it on
+this machine from then on. A part destroyed inside a prefab's object is made again from the prefab, and fields that named
+it name the new one.
+:::
+
+:::unreal
+An Actor you placed in a level is made again from its class. What you set on it in Details and simulated code doesn't
+read (a light's color, say) is the class's again.
+:::
+
+:::web
+So is a model the page destroyed (`destroy()` or `dispose()`): your function makes another. A mesh given to
+`sim.instances` can't be, since the page made it.
+:::
+
 :::unity
 `Destroy(other.gameObject)` destroys another object, and `entity.Destroy()` an `Entity` you hold.
 :::
@@ -856,6 +875,11 @@ A node's own is its `Entity`.
 :::unreal
 A `UPROPERTY` of a simulated class's type (`UPROPERTY() TObjectPtr<ATarget> Target;`) names another Actor on every machine.
 It reads as `nullptr` once the Actor is gone, and `IsValid(Target)` is false. Any other pointer is this machine's.
+:::
+
+:::web
+A field of a simulated class's type (`target: Target | null = null`) names another object. Once that is gone,
+`this.target === null` is true in simulated code, and the page reads `null`.
 :::
 
 A reference to an object that is gone, or that was never set, names nothing. A read through it gives zeros, a change

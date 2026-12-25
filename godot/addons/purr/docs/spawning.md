@@ -98,6 +98,9 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a `_proce
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a function connected with `Simulated.local(<signal>, fn)` in `_ready` ([Events](events.md)).
 
+What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
+is gone with what your code had put on it.
+
 Put one `Scoreboard` in the main scene alongside `Arena` to count departures. The player updates it
 before leaving. Keeping that counter separate lets `Arena` spawn a `Player` without `Player` having
 to look up `Arena` in return. That cycle can [crash Godot 4.7.2 at exit](testing.md).

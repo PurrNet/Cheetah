@@ -68,6 +68,7 @@ export class Simulation extends ModelSimulation<Container> {
     protected modelParent(model: Container): Container | null { return model.parent; }
     protected attach(parent: Container, model: Container): void { parent.addChild(model); }
     protected detach(model: Container): void { model.removeFromParent(); }
+    protected override destroyed(model: Container): boolean { return model.destroyed; }
 
     protected move(model: Container, x: number, y: number, _z: number, qx: number, qy: number, qz: number, qw: number): void {
         model.position.set(x * this.pixelsPerUnit, -y * this.pixelsPerUnit);

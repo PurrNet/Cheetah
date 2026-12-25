@@ -50,6 +50,7 @@ namespace PurrNet.Cheetah.Unity
         internal bool KeptAcross;
         // What it was made for: its entity's UnityEngine.Source (-1: none), and the prefab it's an instance of (null: a scene's)
         internal int SourceAsset = -1, SourceNode = -1;
+        [NonSerialized] internal string Path; // An Authored object's, in its prefab or scene (PurrRunner.Repair.cs)
         internal GameObject MadeFrom;
         [NonSerialized] internal int Rule = -1; // The runner's view rule that made it, by its place among them (PurrRunner.RuleFor)
         // Made for an entity this frame and still asleep (inactive), until the runner has placed it (PurrRunner.Wake)

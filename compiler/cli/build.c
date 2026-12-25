@@ -6846,6 +6846,7 @@ static const char page_read_exports[] =
     "    return view ? purr_step_take(page_step, view, size, &page_step_size) : NULL;\n"
     "}\n"
     "PURR_PAGE_EXPORT(purr_page_shown_step_size) uint32_t purr_page_shown_step_size(void) { return page_step_size; }\n"
+    "PURR_PAGE_EXPORT(purr_page_shown_let_go) void purr_page_shown_let_go(uint32_t slot) { purr_step_let_go(page_step, slot); }\n"
     "#endif\n";
 
 static const char page_travel_exports[] =

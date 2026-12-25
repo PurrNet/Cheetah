@@ -475,6 +475,11 @@ static void again(purr_unreal_match *m, const uint32_t slot)
     purr_shown_again(m->showing, slot);
 }
 
+static void let_go(purr_unreal_match *m, const uint32_t slot)
+{
+    purr_shown_let_go(m->showing, slot);
+}
+
 static void values_of(purr_unreal_match *m, const uint32_t type, purr_unreal_values *out)
 {
     *out = (purr_unreal_values){0};
@@ -997,7 +1002,7 @@ const purr_unreal_api *purr_unreal(void)
         .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .request = request, .last_error = last_error,
         .status = status, .log = said, .refused = refused, .disconnected = disconnected, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,
         .build = build_of, .type = type_of, .field = field_of, .rows = rows_of, .singleton = singleton_of, .bytes = bytes_of,
-        .find = find, .place = place_of, .follow = follow, .changes = changes, .hold = hold, .again = again, .values = values_of, .lost = lost,
+        .find = find, .place = place_of, .follow = follow, .changes = changes, .hold = hold, .again = again, .let_go = let_go, .values = values_of, .lost = lost,
         .prefab = prefab, .event = next_event, .later = later, .command = command, .opening = opening, .set_input = set_input, .console = console_line, .local = local,
         .travel = travel, .recording = recording,
         .replay = replay, .checkpoint_save = checkpoint_save, .checkpoint_load = checkpoint_load, .change = change,

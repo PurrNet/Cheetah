@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: tower.gd in C#
+public partial class RepairTower : SimulatedIdentity
+{
+    public int Ticks;
+    [Local] public int Came;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Position += new Vector3(0, 0, 0.01f);
+    }
+
+    [On<Events.Spawned>, Local]
+    void Hear() => Came++;
+}

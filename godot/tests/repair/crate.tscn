@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/repair/tower.gd" id="tower"]
+[ext_resource type="Script" path="res://tests/repair/lamp.gd" id="lamp"]
+[ext_resource type="Script" path="res://tests/repair/health.gd" id="health"]
+
+[node name="Crate" type="Node3D"]
+script = ExtResource("tower")
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("health")
+
+[node name="Hinge" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Lid" type="Node3D" parent="Hinge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("lamp")
+
+[node name="Handle" type="Node3D" parent="Hinge"]

@@ -984,13 +984,23 @@ bool purr_shown_waits(const purr_shown *s, const uint64_t birth, const uint64_t 
 void purr_shown_hold(purr_shown *s, const uint32_t slot)
 {
     if (!s || slot >= s->slots || !s->states[slot].used || s->states[slot].held) return;
-    s->states[slot].held = s->states[slot].whole = true;
+    s->states[slot].held = true;
     if (s->states[slot].said != s->turn) {
         s->states[slot].late = s->turn;
         s->linking = true;
     }
-    s->whole[s->whole_count++] = slot;
+    if (!s->states[slot].whole) s->whole[s->whole_count++] = slot;
+    s->states[slot].whole = true;
     s->stirred = true;
+}
+
+void purr_shown_let_go(purr_shown *s, const uint32_t slot)
+{
+    if (!s || slot >= s->slots || !s->states[slot].used || !s->states[slot].held || s->states[slot].leaving) return;
+    s->states[slot].held = false; // It was `said` long ago, so it's held late, and what's under it is told so
+    s->waiting = true;
+    for (uint32_t under = 0; under < s->slots; under++)
+        if (s->states[under].used && s->parents[under] == slot) purr_shown_again(s, under);
 }
 
 void purr_shown_again(purr_shown *s, const uint32_t slot)

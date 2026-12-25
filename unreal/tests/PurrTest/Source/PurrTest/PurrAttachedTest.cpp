@@ -5,6 +5,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
@@ -36,6 +37,66 @@ namespace
 	bool Near(const AFreight* One)
 	{
 		return One && One->GetActorLocation().Equals(One->Where, 0.1);
+	}
+
+	template <class T> TArray<T*> All(UWorld* World)
+	{
+		TArray<T*> Found;
+		for (TActorIterator<T> It(World); It; ++It) Found.Add(*It);
+		return Found;
+	}
+
+	template <class T> void Clear(UWorld* World)
+	{
+		for (T* One : All<T>(World)) One->Destroy();
+	}
+
+	FPurrEntity Shown(const UPurrMatch* Match, const ASimulatedActor* Actor)
+	{
+		for (const ANSICHAR* Of : { "AFerry", "AFreight" })
+		{
+			for (const FPurrEntity& One : Match->FindAll(Of))
+			{
+				if (Match->GetActor(One) == Actor) return One;
+			}
+		}
+		return {};
+	}
+
+	// What this machine's code destroys and the match still has is made again, where it was
+	void Repaired(UPurrMatch* Match, UWorld* World, TArray<TWeakObjectPtr<ASimulatedActor>> Were)
+	{
+		TArray<TArray<int32>> Which = { { 3 }, { 2 }, { 1 }, { 0 }, { 0, 1, 2, 3 } }; // One at a time, from the top; then all
+		bool bAll = true;
+		for (const TArray<int32>& These : Which)
+		{
+			TArray<FPurrEntity> Shows;
+			for (const TWeakObjectPtr<ASimulatedActor>& Was : Were) Shows.Add(Shown(Match, Was.Get()));
+			for (const int32 One : These) Were[One]->Destroy();
+			for (int32 Frame = 0; Frame < 10; Frame++) Match->Advance(1 / 60.0f);
+			const TArray<AFerry*> Ferries = All<AFerry>(World);
+			const TArray<AFreight*> Freights = All<AFreight>(World);
+			AFerry* Ferry = Ferries.Num() ? Ferries[0] : nullptr;
+			bool bRight = Ferries.Num() == 1 && Freights.Num() == 3 && Ferry->First && Ferry->Made && Ferry->OnMade && Ferry->Ticks > 75;
+			for (const AFreight* One : Freights) bRight &= Near(One);
+			bRight = bRight && Ferry->Made->GetAttachParentActor() == Ferry && Ferry->OnMade->GetAttachParentActor() == Ferry->Made
+				&& Ferry->First->GetAttachParentActor() == Ferry->OnMade;
+			if (!bRight)
+			{
+				UE_LOG(LogTemp, Display, TEXT("PURR_TEST      after %d were destroyed, the first %d: %d ferries and %d freights"), These.Num(), These[0], Ferries.Num(), Freights.Num());
+				bAll = false;
+				break;
+			}
+			Were = { Ferry, Ferry->First.Get(), Ferry->Made.Get(), Ferry->OnMade.Get() };
+			for (int32 One = 0; One < 4; One++)
+			{
+				const FPurrEntity Now = Shown(Match, Were[One].Get());
+				if (!(Shows[One] == FPurrEntity{}) && Now == Shows[One]) continue;
+				bAll = false;
+				UE_LOG(LogTemp, Display, TEXT("PURR_TEST      after %d were destroyed, the first %d: %d showed %llu %llu, and shows %llu %llu"), These.Num(), These[0], One, Shows[One].Birth, Shows[One].Lineage, Now.Birth, Now.Lineage);
+			}
+		}
+		Check(bAll, TEXT("what this machine's code destroys of the match's is made again, the level's own too, each on what it was on"));
 	}
 
 	void Carried(UPurrMatch* Match, UWorld* World)
@@ -77,10 +138,11 @@ namespace
 		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      first %s (%s), made %s (%s), on it %s (%s)"), *First->GetActorLocation().ToString(), *First->Where.ToString(), Made ? *Made->GetActorLocation().ToString() : TEXT("none"),
 			Made ? *Made->Where.ToString() : TEXT("none"), OnMade ? *OnMade->GetActorLocation().ToString() : TEXT("none"), OnMade ? *OnMade->Where.ToString() : TEXT("none"));
 		Check(First->GetAttachParentActor() == OnMade && Near(First) && Near(Made) && Near(OnMade), TEXT("each is where the match has it, one attached to one that is attached too"));
+		Repaired(Match, World, { Ferry, First, Made, OnMade });
 		Match->Stop();
 		World->SetBegunPlay(false);
-		First->Destroy();
-		Ferry->Destroy();
+		Clear<AFreight>(World);
+		Clear<AFerry>(World);
 	}
 
 	void Drawn(UPurrMatch* Match, UWorld* World)

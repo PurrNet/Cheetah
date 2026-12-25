@@ -681,6 +681,16 @@ func _shown_step() -> PackedByteArray:
 	return _bytes_of("shownStep()")
 
 
+func _shown_let_go(slot: int) -> void:
+	_ask("shown_let_go", str(slot))
+
+
+# The slot's node was freed, and not by the runner: its entity comes again with the next step
+func _let_go(slot: int) -> void:
+	_held.erase(slot)
+	_shown_let_go(slot)
+
+
 # A slot's entity has a node: it doesn't stand for a level
 func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot

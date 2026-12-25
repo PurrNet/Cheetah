@@ -236,6 +236,10 @@ try {
             placed(model, rider.position, 'the rider, turned and scaled by its rig');
             near([under.rotation], [-Math.PI / 2], 'a quarter turn, counterclockwise on the screen');
             placed(sim.modelOf(crate), { x: -4, y: 5 }, 'the crate');
+            sim.modelOf(crate).destroy();
+            sim.frame();
+            assert.equal(sim.modelOf(crate).destroyed, false, 'another is made for one the page destroyed');
+            placed(sim.modelOf(crate), { x: -4, y: 5 }, 'where that was');
             state.riding = false;
             state.reversed = true;
             sim.frame();

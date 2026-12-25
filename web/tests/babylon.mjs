@@ -70,6 +70,12 @@ try {
         m.state.riding = o.state.riding = true;
         m.state.reversed = o.state.reversed = false;
         same('and back again');
+        for (const lost of [model, rig]) {
+            const count = scene.meshes.length + scene.transformNodes.length;
+            lost.dispose(); // And what's in it
+            same('made again');
+            assert.equal(scene.meshes.length + scene.transformNodes.length, count, 'as many as there were');
+        }
         const crate = scene.getNodeByName('crate');
         m.state.crate = false;
         sim.frame();

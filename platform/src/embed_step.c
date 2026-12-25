@@ -200,6 +200,11 @@ static bool put_rows(purr_step *s, const uint32_t which)
     return false;
 }
 
+void purr_step_let_go(purr_step *s, const uint32_t slot)
+{
+    if (s) purr_shown_let_go(s->shown, slot);
+}
+
 const uint8_t *purr_step_take(purr_step *s, const uint8_t *view, const uint32_t view_size, uint32_t *size)
 {
     purr_view_packet packet;

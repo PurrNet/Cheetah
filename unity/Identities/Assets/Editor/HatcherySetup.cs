@@ -33,6 +33,10 @@ namespace Identities.Editor
             var beak = part.AddComponent<Beak>();
             beak.owner = root;
             beak.body = chick;
+            var (its, parts) = (chick.AddComponent<Twig>(), part.AddComponent<Twig>());
+            (its.at, parts.at) = (part.transform, chick.transform);
+            its.those.Add(part);
+            parts.those.Add(chick);
             PrefabUtility.SaveAsPrefabAsset(chick, ChickPath);
             Object.DestroyImmediate(chick);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ChickPath);
