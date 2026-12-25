@@ -94,14 +94,17 @@ static const char *worker_invalid_stmt(const stmt *s)
     return NULL;
 }
 
+// Two a developer's own code can come to, said in the host's words (host_words.h)
+static const char worker_acts[] = "act", worker_rolls[] = "roll";
+
 static const char *worker_effect(const decl *d)
 {
     if (d->render_resources) return "access rendering resources";
     if (d->uses_io) return "access files or the network";
     if (d->frame_time || d->view_context) return "access frame services";
     if (d->world_local || d->world_match || d->uses_this || d->world_uses.count) return "access a live world";
-    if (d->acts[0] || d->acts[1] || d->starts_tasks || d->is_async) return "send events, change entities or start tasks";
-    if (d->rolls || d->reads_seed) return "read the match's random generator or seed";
+    if (d->acts[0] || d->acts[1] || d->starts_tasks || d->is_async) return worker_acts;
+    if (d->rolls || d->reads_seed) return worker_rolls;
     if (d->borrows_asset_collections) return "access frame assets";
     return worker_invalid_stmt(d->body);
 }
@@ -115,16 +118,33 @@ static void check_workers(const checker *c)
                                                             type_name(root->result));
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
+            if (p->given) continue; // Brought by a call, and refused there (given.inc)
             if (p->type.kind != TY_GRID && !worker_value_type(p->type, 0))
                 diag_error(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
         }
         VEC(const decl *) seen = {0};
+        VEC(loc) by = {0}; // The worker's own call that comes to each
         vec_push(seen, root);
+        vec_push(by, root->worker_at);
         for (int at = 0; at < seen.count; at++) {
             const decl *d = seen.items[at];
             const char *effect = worker_effect(d);
             if (effect) {
-                diag_error(root->worker_at, "local worker '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
+                const bool acts = effect == worker_acts, rolls = effect == worker_rolls;
+                if (!acts && !rolls) diag_error(root->worker_at, "local worker '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
+                else {
+                    // What a function does it also does for its callers, so the worker's own call that brings it is looked for
+                    loc said = by.items[at];
+                    for (int k = 0; at == 0 && k < c->calls.count; k++) {
+                        const call_site *site = &c->calls.items[k];
+                        if (site->from != root || site->to->is_extern || worker_effect(site->to) != effect) continue;
+                        said = site->call->at;
+                        break;
+                    }
+                    if (diag_host_of(root->worker_at) == DIAG_HOST_PURR) said = root->worker_at;
+                    diag_error_host(said, acts ? HW_WORKER_ACTS : HW_WORKER_ROLLS, STR_ARG(root->name));
+                    diag_note_host(said, acts ? HW_WORKER_ACTS_NOTE : HW_WORKER_ROLLS_NOTE);
+                }
                 if (d != root) diag_note_at(d->at, "the worker calls '" STR_FMT "', which needs this access", STR_ARG(d->name));
                 break;
             }
@@ -133,7 +153,9 @@ static void check_workers(const checker *c)
                 if (site->from != d || site->to->is_extern) continue; // C remains trusted.
                 bool known = false;
                 for (int j = 0; j < seen.count; j++) known |= seen.items[j] == site->to;
-                if (!known) vec_push(seen, site->to);
+                if (known) continue;
+                vec_push(seen, site->to);
+                vec_push(by, d == root ? site->call->at : by.items[at]);
             }
         }
     }
@@ -173,6 +195,7 @@ static void check_embed_workers(const checker *c)
         }
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
+            if (p->given) continue; // Brought by a call, and refused there (given.inc)
             if (worker_embed_event(p->type, 0)) {
                 diag_error(p->type_at, "an [Embed] worker can't take an event, which another program can't give as a value");
                 diag_note("take a struct with its fields, or remove '[Embed]'");

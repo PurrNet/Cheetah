@@ -10,11 +10,11 @@ const WORDS := {
 
 # Words only before another name, so only a type or a function named so is written `@name`
 const LEADING := {
-	"asset": true, "async": true, "build": true, "by": true, "cached": true, "chunk": true, "command": true, "const": true, "data": true, "dev": true, "entity": true, "enum": true,
-	"event": true, "extern": true, "external": true, "extrapolate": true, "fails": true, "flags": true, "get": true, "has": true, "in": true, "input": true, "local": true,
-	"lookup": true, "machine": true, "namespace": true, "offered": true, "offset": true, "operator": true, "out": true, "override": true, "ownership": true, "prefab": true,
-	"prepare": true, "previous": true, "query": true, "sample": true, "sanitize": true, "scene": true, "set": true, "settings": true, "struct": true, "tree": true, "tweak": true,
-	"using": true, "verified": true, "view": true, "virtual": true, "where": true, "worker": true,
+	"asset": true, "async": true, "at": true, "build": true, "by": true, "cached": true, "chunk": true, "command": true, "const": true, "data": true, "dev": true, "entity": true,
+	"enum": true, "event": true, "extern": true, "external": true, "extrapolate": true, "fails": true, "flags": true, "get": true, "given": true, "has": true, "in": true,
+	"input": true, "local": true, "lookup": true, "machine": true, "namespace": true, "offered": true, "offset": true, "operator": true, "out": true, "override": true,
+	"ownership": true, "prefab": true, "prepare": true, "previous": true, "query": true, "sample": true, "sanitize": true, "scene": true, "set": true, "settings": true,
+	"struct": true, "tree": true, "tweak": true, "using": true, "verified": true, "view": true, "virtual": true, "where": true, "worker": true,
 }
 
 # What the language has built in: no type, function or constant can be named so

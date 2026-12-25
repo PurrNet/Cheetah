@@ -612,7 +612,7 @@ namespace PurrNet.Cheetah.CSharp
                     lineSources[space] = list = new List<KeyValuePair<int, Location>>();
                 list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
             }
-            output.Append(' ', depth * 4).Append(text).Append('\n');
+            output.Append(' ', depth * 4).Append(AskedByCall(text)).Append('\n');
         }
 
         // Text already written, written otherwise: the lines after it move with the C# each came from

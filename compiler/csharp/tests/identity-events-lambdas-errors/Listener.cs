@@ -1,4 +1,3 @@
-using System.Collections;
 using PurrNet;
 using PurrNet.Cheetah;
 
@@ -21,7 +20,6 @@ public class Listener : SimulatedIdentity
         Bump();
         int[] counts = { 1, 2 };
         siren.Rang += s => heard += counts[0]; // expect: PCS0580
-        siren.Rang += s => StartCoroutine(Fading()); // expect: PCS0581
         // A lambda of its own, which no subscription is: taking it off would take off nothing, as in C#
         siren.Rang -= s => heard += 1; // expect: PCS0580
         // A Button's: Unity raises it on one machine, and its listeners are plain C#'s
@@ -37,10 +35,5 @@ public class Listener : SimulatedIdentity
     void Buy(int price, [Sender] PlayerID sender = default)
     {
         heard -= price;
-    }
-
-    IEnumerator Fading()
-    {
-        yield return null;
     }
 }

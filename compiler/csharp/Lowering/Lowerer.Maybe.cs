@@ -105,7 +105,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsSelfTransform(on, code) || IsSelfGameObject(on, code) || TransformOf(on, code) is Held moved && EditingOf(moved) != null)
                 return new Maybe();
             if (!Calm(on))
-                return NamedTwice(on);
+                return KeptByTest(on, null, on);
             return ObjectEntity(on) is string entity ? Tested(ObjectThere(on, entity, true), ObjectThere(on, entity, false)) : null;
         }
 
@@ -131,14 +131,32 @@ namespace PurrNet.Cheetah.CSharp
 
         // A reference is named twice where it may name nothing: where the World is asked, and where it is read. C#
         // works out what names it once, so that is something the same worked out twice (a field, a local, a
-        // GetComponent), or it is said, with the local to keep it in.
-        Maybe Twice(ExpressionSyntax on, Held held) => held.Kind != Hold.Reference || EditingOf(held) != null || Calm(on) ? null : NamedTwice(on);
+        // GetComponent), or a local the test itself makes: `deck.Pick() ?? fallback` is
+        //     (UnityKept((Deck_Pick() at hand.deck), out var card) && world.Has<Card>(card) ? card : hand.fallback)
+        Maybe Twice(ExpressionSyntax on, Held held) =>
+            held.Kind != Hold.Reference || EditingOf(held) != null || Calm(on) ? null : KeptByTest(held.Variable == null ? Strip(held.Entity) : on, held, on);
 
-        Maybe NamedTwice(ExpressionSyntax on)
+        Maybe KeptByTest(ExpressionSyntax names, Held held, ExpressionSyntax on)
         {
-            Report(on, "PCS0132", $"Store `{on}` in a local first: `var found = {on};`");
-            return new Maybe { Read = "default" };
+            if (!(NamedByTest(names) is string name))
+            {
+                string value = held == null ? ObjectEntity(on) : EntityText(names);
+                if (value == null || value == "default")
+                    return value == null ? null : new Maybe { Read = "default" };
+                var type = (held?.Type ?? model.GetTypeInfo(on).Type).Name;
+                name = Fresh(char.ToLowerInvariant(type[0]) + type.Substring(1));
+                code.Taken.Add(name);
+                string first = Use("UnityKept", "// A value, named: what is asked of it and read of it is of the one it was worked out as.\nbool UnityKept<T>(T value, out T kept)\n{\n    kept = value;\n    return true;\n}\n") + "(" + value + ", out var " + name + ") && ";
+                keptByTest[names] = (first, name, code);
+            }
+            string there = keptByTest[names].First + (held == null ? ObjectThere(on, name, true) : TheWorld(on) + (held.Previous ? ".HasPrevious<" : ".Has<") + TypeText(held) + ">(" + name + ")");
+            return Tested(there, "!(" + there + ")");
         }
+
+        // What names each of those: the first part of its test, and its local in the code it is lowered for
+        readonly Dictionary<ExpressionSyntax, (string First, string Name, Facts In)> keptByTest = new Dictionary<ExpressionSyntax, (string, string, Facts)>();
+
+        string NamedByTest(ExpressionSyntax e) => keptByTest.Count > 0 && keptByTest.TryGetValue(e, out var kept) && kept.In == code ? kept.Name : null;
 
         // The `.member` a chain after a `?.` starts with: `.hp`, `.transform.localPosition`, `.Take(1)`, `.pos.x`.
         static MemberBindingExpressionSyntax First(ExpressionSyntax asked)
@@ -556,11 +574,8 @@ namespace PurrNet.Cheetah.CSharp
         // Whether working `e` out changes nothing and rolls nothing, so that it is the same worked out or not.
         bool Calm(ExpressionSyntax e)
         {
-            // A change through a reference made on the line before is a local here (Identity.Before)
-            foreach (var node in e.DescendantNodesAndSelf(n => !MadeBefore(n)))
+            foreach (var node in e.DescendantNodesAndSelf())
             {
-                if (MadeBefore(node))
-                    continue;
                 switch (node)
                 {
                     case AssignmentExpressionSyntax _:

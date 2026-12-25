@@ -36,7 +36,7 @@ system Bell_Ring(mut Bell bell, mut World world)
     if (bell.rung >= 2) return;
     bell.rung += 1;
     Send(PurrShown_Game_int { self = this, line = 1540721282, a0 = bell.rung });
-    Bell_Rang_raise(bell.Rang, world, bell.rung);
+    Bell_Rang_raise(bell.Rang, bell.rung);
 }
 
 scene Main { }
@@ -48,39 +48,30 @@ event(EarlySpawned) Rules_Setup(with Main)
 }
 
 // `Bell.Rang` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Bell_Rang_raise(List<PurrHeard> subscribed, mut World world, int obj)
+void Bell_Rang_raise(List<PurrHeard> subscribed, int obj) given (World world)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Ball>(Entity<Ball>(heard.who), ball), world.Edit<Box2D.Body>(Entity<Box2D.Body>(heard.who), rigidbody2D)
-                {
-                    Ball_Push(ball, rigidbody2D, obj);
-                }
+                Ball_Push(obj) at Maybe(Entity<Ball>(heard.who));
                 break;
             case 2:
-                if (world.Has<Ball>(heard.who))
-                {
-                    world.Edit<Box2D.Body>(Entity<Box2D.Body>(heard.who), rigidbody2D)
-                    {
-                        Ball_OnSpawned_heard1(rigidbody2D, obj);
-                    }
-                }
+                if (world.Has<Ball>(heard.who)) Ball_OnSpawned_heard1(obj) at Entity<Ball>(heard.who);
                 break;
         }
     }
 }
 
-void Ball_Push(mut Ball ball, mut Box2D.Body rb, int rung)
+void Ball_Push(int rung) given (mut Ball ball, mut Box2D.Body rb)
 {
     ball.pushes += 1;
     rb.impulse += float2(0, 1) * 2;
 }
 
 // The lambda `rung => { if (rung == 2) rb.AddForce(Vector2....` in `Ball.OnSpawned`, subscribed to `Bell.Rang`: a method of its class's, which a raise calls
-void Ball_OnSpawned_heard1(mut Box2D.Body rb, int rung)
+void Ball_OnSpawned_heard1(int rung) given (mut Box2D.Body rb)
 {
     if (rung == 2) rb.impulse += float2(1, 0) * 4;
 }

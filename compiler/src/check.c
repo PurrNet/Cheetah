@@ -3267,6 +3267,7 @@ static bool spawn_offers(const program *prog, const expr *made, const decl *of)
 static bool known_to_have(const checker *c, const expr *e, const decl *of, const int depth)
 {
     if (!e || !of || depth > 8) return false;
+    if (e->given_known && e->type.of == of) return true; // (Its dispatch's Has did)
     if (e->kind == E_THIS) {
         const decl *code = c->system;
         return code && code->kind == DECL_SYSTEM && code->per_entity && !c->method && mask_has(code->need_mask, of->index);
@@ -3740,6 +3741,7 @@ static decl *note_through(const checker *c, const expr *entity, decl *component,
     // The test asks whether the entity has a Transform now, as world.Has<Transform> does: a reach of it, for which
     // entities keep the Transform their prefab offers (transform_kept.inc, rule 3)
     if (is_transform(prog, of)) record_transform(c, entity, of->is_local, at, through_transform_what);
+    const bool given = entity->given_whose || entity->given_as;
     for (int pass = component ? 0 : 1; pass < 2; pass++) { // The pair, and the handle's own helpers
         decl *named = pass ? NULL : component;
         bool found = false;
@@ -3747,10 +3749,15 @@ static decl *note_through(const checker *c, const expr *entity, decl *component,
             through_use *u = &prog->through_uses.items[i];
             if (u->of != of || u->component != named) continue;
             if (!pass) u->forms |= form;
+            if (u->given && !given) {
+                u->given = false;
+                u->at = at;
+                u->code = c->system;
+            }
             found = true;
         }
         if (found) continue;
-        const through_use u = {of, named, pass ? 0 : form, at, c->system};
+        const through_use u = {of, named, pass ? 0 : form, at, c->system, given};
         vec_push(prog->through_uses, u);
     }
     return of;
@@ -5146,12 +5153,17 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
     }
     const int needed = args_needed(m) - own;
     if (unnamed > count - own || (!named && written < needed)) {
-        if (!quiet) {
+        // What it's given of its caller is nobody's to pass (given.inc)
+        const int given_too = m->given_count, asked = count - given_too, sent = written - given_too;
+        if (!quiet && given_too && !(e->given && e->given->callee)) {
+            diag_error(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
+                       "or a function's own code can do", STR_ARG(m->name));
+            diag_note("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
+        } else if (!quiet) {
             if (needed == count) {
-                diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), count, count == 1 ? "" : "s",
-                           written);
+                diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), asked, asked == 1 ? "" : "s", sent);
             } else {
-                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed, count, written);
+                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - given_too, asked, sent);
             }
             if (m->takes_action) diag_note("write its Action as a block after the call, not as an argument");
             task_queries_note(m);
@@ -5739,6 +5751,15 @@ static void put_generic_name(sb *out, const decl *g, const type *args)
     sb_put(out, ">");
 }
 
+static void given_write_instance(checker *c, const decl *g, decl *d); // given.inc
+
+// Whether two type arguments make one instantiation. An Entity<Card> and an Entity<Pile> are one type in C, and two
+// here: what the first's instantiation holds or hands back is a Card's.
+static bool same_type_arg(const type a, const type b)
+{
+    return same_type(a, b) && a.of == b.of;
+}
+
 // Generic `g` with type arguments `args`: the instantiation that has them, made
 // the first time (its signature checked, its body when a call picks it).
 static decl *generic_instance(checker *c, decl *g, const type *args, const loc at)
@@ -5746,7 +5767,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     for (int i = 0; i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
         bool same = true;
-        for (int k = 0; k < g->type_params.count && same; k++) same = same_type(d->type_args.items[k], args[k]);
+        for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
     sb name = {0};
@@ -5771,6 +5792,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     d->qualified = g->qualified;
     d->is_local = g->is_local;
     d->local_at = g->local_at;
+    given_write_instance(c, g, d);
     bind_type_params(d, g, args);
     if (!c->probing) vec_push(g->generic_instances, d);
     d->generic_probe = c->probing;
@@ -6138,7 +6160,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     for (int i = 0; !probe && i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
         bool same = true;
-        for (int k = 0; k < g->type_params.count && same; k++) same = same_type(d->type_args.items[k], args[k]);
+        for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
     sb name = {0};
@@ -8860,6 +8882,7 @@ static void warn_unused_edits(const checker *c)
     for (int i = 0; i < c->edit_bindings.count; i++) {
         const param *binding = c->edit_bindings.items[i];
         const expr *e = binding->edit;
+        if (e->given_edit) continue; // Made for a call that is given it: a task's, which is of the entity the Edit holds
         if (!binding->read) {
             diag_warning(binding->name_at, "'" STR_FMT "' is never used, so the Edit changes nothing", STR_ARG(binding->name));
             diag_note("change it in the block, or remove the Edit");
@@ -8887,7 +8910,7 @@ static type check_world_call(checker *c, expr *e, param *world)
     if (e->args.count > 0 && e->args.items[0]->kind == E_CALL && str_eq_c(e->args.items[0]->name, "Maybe")
         && e->args.items[0]->args.count == 1) {
         e->args.items[0] = e->args.items[0]->args.items[0];
-        e->args.items[0]->maybe = true;
+        for (expr *of = e->args.items[0]; of; of = of->given_as ? of->args.items[0] : NULL) of->maybe = true;
     }
     // `Expected(entity, "message")` as the entity of Get, GetPrevious, Set or Edit: a use a front end says is
     // untested, which says the message once where the entity has none (expr.expected). Taken off here, so the
@@ -9149,7 +9172,18 @@ static type check_world_call(checker *c, expr *e, param *world)
         check_world_args(c, e, 0);
         return T_ERR;
     }
-    const type handle = e->args.count > 0 ? check_expr(c, e->args.items[0]) : T_ERR;
+    type handle = e->args.count > 0 ? check_expr(c, e->args.items[0]) : T_ERR;
+    // What a call `at` an entity needs of it (given.inc): where the entity's own type says whose it is, by that, so that the
+    // schedule knows an Entity<Enemy>'s Health from anyone's, as where a developer writes world.Get<Health>(enemy)
+    if (e->args.count > 0 && e->args.items[0]->given_as && !e->args.items[0]->given_known && handle.of == d) {
+        expr *whose = e->args.items[0]->args.items[0];
+        if (whose->type.kind == handle.kind && whose->type.of && whose->type.of != handle.of) {
+            whose->given_whose = true;
+            whose->maybe |= e->args.items[0]->maybe;
+            handle = whose->type;
+            e->args.items[0] = whose;
+        }
+    }
     d = component_placement(c->prog, d, handle.kind == TY_LOCAL_ENTITY, e->type_arg_at);
     e->type_decl = d;
     if (is_transform(c->prog, d) && e->args.count > 0) { // Whose Transform the call reaches (transform_kept.inc)
@@ -13379,7 +13413,16 @@ static type check_expr_any_raw(checker *c, expr *e)
     }
     case E_CONDITIONAL: t = check_conditional(c, e); break;
     case E_SWITCH: t = check_switch_value(c, e, T_ERR); break;
-    case E_BLOCK: t = e->type; break; // What a list's method became: checked as it was written
+    case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
+        if (e->given && e->given->gives) {
+            push_scope(c);
+            e->given->gives = NULL;
+            for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
+            e->type = check_expr_any(c, e->lhs);
+            pop_scope(c);
+        }
+        t = e->type;
+        break;
     case E_INTERP:
         t = (type){TY_STRING, NULL};
         for (int i = 0; i < e->args.count; i++) {
@@ -15937,7 +15980,15 @@ static void check_assign(checker *c, const stmt *s)
     c->whole_target = outer_whole;
     c->property_target = outer_property;
     c->write_root = outer_root;
-    const type value = s->target->field ? check_field_value(c, s->value, s->target->field) : check_expr_want(c, s->value, target);
+    const bool says = target.kind == TY_ERROR && s->target->kind == E_NAME && s->target->bind == BIND_LOCAL && s->target->local->given_said;
+    const type value = s->target->field ? check_field_value(c, s->value, s->target->field)
+                       : says ? check_expr_any(c, s->value) : check_expr_want(c, s->value, target);
+    if (says) {
+        stmt *said = s->target->local;
+        said->type = s->target->type = value;
+        check_expr_want(c, said->value, value);
+        return;
+    }
     if (target.kind == TY_ERROR) return;
     if (s->target->property) {
         if ((s->op == T_PLUS_PLUS || s->op == T_MINUS_MINUS) && !type_is_integer(target) && target.kind != TY_FLOAT && target.kind != TY_DOUBLE) {
@@ -19602,7 +19653,7 @@ static void check_signature(checker *c, decl *m)
         c->grid_param = false;
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
-                diag_error(p->type_at, "only ordinary functions and methods can take input");
+                if (!p->given_refused) diag_error(p->type_at, "only ordinary functions and methods can take input");
                 p->type = T_ERR;
             } else if (p->mode != PARAM_READ || p->is_out) {
                 diag_error(p->at, "an input parameter can't be 'mut', 'out' or 'in': input is read-only");
@@ -21304,7 +21355,7 @@ static void check_params(const checker *c, decl *sys)
         // or the server's input when no player does. It doesn't filter entities.
         if (d->kind == DECL_INPUT) {
             if (sys->is_async) {
-                diag_error(p->at, "a task can't take input: pass it the fields it needs when you start it");
+                if (!p->given_refused) diag_error(p->at, "a task can't take input: pass it the fields it needs when you start it");
             } else if (sys->is_view) {
                 diag_error(p->at, "a view can't read input yet");
                 diag_note("read a component or singleton that a system updates from the input");
@@ -21513,7 +21564,7 @@ static void warn_unused_params(checker *c, const decl *sys)
         const param *p = &sys->params.items[i];
         const type_kind kind = p->type.kind;
         if (sys->preparation_owner && i == 1) continue; // Implicit scene receiver.
-        if (shared && !p->read) continue;
+        if ((shared || p->given_named) && !p->read) continue;
         if (kind == TY_QUERY && !p->read) {
             diag_warning(p->name_at, "'" STR_FMT "' is never used", STR_ARG(p->name));
             diag_note("remove the query parameter");
@@ -21538,6 +21589,7 @@ static void warn_unused_params(checker *c, const decl *sys)
         // A Forgotten handler's component says whose local fields it hears go, read or not
         if (sys->forgets && p->type.decl == sys->forgets && !p->read) continue;
         const str type = p->type_name;
+        if (!p->read && p->given_reread) continue;
         if (!p->read && kind == TY_COMPONENT) {
             diag_warning(p->name_at, "'" STR_FMT "' is never used", STR_ARG(p->name));
             if (p->verified) {
@@ -23960,8 +24012,9 @@ static void check_through(const program *prog)
         }
         if (both) continue;
         // A package's component nothing in the game has yet (a script with a field for a body or a character, before any
-        // object has one): the reference names nothing, and the pair isn't what is wrong
-        if (!any && package_of(u->of)) continue;
+        // object has one): the reference names nothing, and the pair isn't what is wrong. Nor is it of a call `at` an entity
+        // of a class nothing spawns yet, one of a dispatch's cases or its own method
+        if (!any && (u->given || package_of(u->of))) continue;
         // An entity with both would keep the Transform its prefab offers if this reference could name it: it names none
         const comp_mask *beside = &prog->transforms_beside[u->of->is_local];
         if ((is_transform(prog, u->of) && mask_has(*beside, n)) || (is_transform(prog, u->component) && mask_has(*beside, t))) continue;
@@ -24090,6 +24143,7 @@ static void check_sample(checker *c, decl *input)
                 diag_error(p->at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
             }
         }
+        if (p->given_refused) continue;
         if (names_type_as(c, p->type_name, "Devices")) {
             if (p->mode != PARAM_READ) diag_error(p->at, "devices can't be 'mut', 'with' or 'without': they're "
                                                   "read-only");
@@ -25949,6 +26003,20 @@ static param *component_binding(const expr *e)
     return e->type.kind == TY_COMPONENT ? local_fields_param(e, e->type.decl) : NULL;
 }
 
+// world.Get<Transform>(target), handed straight to what asks whose it is: `target`'s, an entity named without working
+// anything out, since it's written once more beside the value (codegen's gen_component_owner)
+const expr *got_from_world(const expr *e)
+{
+    if (e->kind != E_METHOD || e->call != CALL_WORLD || e->world_previous || e->type.kind != TY_COMPONENT || !str_eq_c(e->name, "Get")) return NULL;
+    const expr *of = e->args.items[0];
+    while (of && !of->hoisted && of->kind != E_NAME && of->kind != E_THIS) {
+        const bool cast = of->kind == E_CALL && of->args.count == 1 && (of->type.kind == TY_ENTITY || of->type.kind == TY_LOCAL_ENTITY)
+                       && (of->args.items[0]->type.kind == TY_ENTITY || of->args.items[0]->type.kind == TY_LOCAL_ENTITY);
+        of = of->kind == E_MEMBER ? of->object : cast ? of->args.items[0] : NULL;
+    }
+    return of ? e : NULL;
+}
+
 static void check_this_calls(const checker *c)
 {
     for (bool changed = true; changed;) {
@@ -26009,7 +26077,7 @@ static void check_this_calls(const checker *c)
             const param *q = &site->to->params.items[k];
             if (!q->owner_context) continue;
             const param *p = component_binding(call->args.items[k]);
-            if (!p && q->task_own) continue; // Said already, with the task it would start (task_param_passed)
+            if (!p && (q->task_own || got_from_world(call->args.items[k]))) continue; // (Said already, with the task it would start: task_param_passed)
             if (!p) {
                 diag_error(call->args.items[k]->at, "'" STR_FMT "' needs a component on an entity, and this is a copy",
                            STR_ARG(q->name));
@@ -26870,6 +26938,7 @@ static void check_replaced(checker *c, decl *v)
 #include "build_check.inc"
 #include "transform_kept.inc"
 #include "prefab_reached.inc"
+#include "given.inc"
 
 // A generic function as declared: what its type parameters are named, and
 // what it can be. Its code is checked in each instantiation.
@@ -27137,6 +27206,7 @@ bool check(program *prog)
         check_local_part(&c, prog->local_parts.items[i]);
     }
     data_check_rows(&c);
+    write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");
     // Every signature first, so bodies can call any method or function.
     for (int i = 0; i < prog->decls.count; i++) {

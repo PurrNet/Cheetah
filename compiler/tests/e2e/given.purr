@@ -1,0 +1,182 @@
+// What a function is given of its caller, worked out from what the functions it calls are given:
+// through several calls and round a circle of them, for this entity and `at`
+// another, by components (a dispatch), in tasks, and in the forms a call takes
+
+settings { title = "given"; }
+scene Main { }
+component Foo { int v; int other; Entity<Foo> next; Task kept; }
+component Bar { int b; }
+component Lone { int z; }
+singleton Said { List<int> all; }
+singleton Bank { int gold; }
+
+void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
+int Ticks() given (Time time) { return int(time.tick); }
+
+// One query, whether a function reads its rows or only counts them
+int Sum() given (query (Foo purrFoo) purrAllFoo)
+{
+    mut int n = 0;
+    foreach (var row in purrAllFoo) n += row.purrFoo.v;
+    return n;
+}
+int Count() given (query (with Foo) purrAllFoo)
+{
+    mut int n = 0;
+    foreach (var row in purrAllFoo) n += 1;
+    return n;
+}
+int Average() { return Count() + Sum() / Count(); }
+
+// A default, a name, an `out`
+void Add(int by, int times = 1) given (mut Foo purrSelf) { purrSelf.v += by * times; }
+void Both(int by) given (Foo purrSelf) { Add(by); Say(purrSelf.v); }
+bool Find(int v, out Entity found) given (query (Foo purrFoo) purrAllFoo)
+{
+    foreach (var row in purrAllFoo)
+    {
+        if (row.purrFoo.v == v)
+        {
+            found = row.entity;
+            return true;
+        }
+    }
+    found = default;
+    return false;
+}
+
+// Each other's callers
+int Down(int n) given (mut Foo purrSelf)
+{
+    if (n <= 0) return purrSelf.v;
+    purrSelf.v += 1;
+    return Up(n - 1);
+}
+int Up(int n) given (mut Bank purrBank)
+{
+    purrBank.gold += 1;
+    return Down(n);
+}
+
+Entity<Foo> Me() given (Entity<Foo> purrEntity) { return purrEntity; }
+
+// Overloads a number of arguments can't tell apart are given the same
+int Over(int a) given (Foo purrSelf) { return purrSelf.v + a; }
+int Over(float a) given (Bar purrBar) { return purrBar.b + int(a); }
+int Over(int a, int b) given (Bank purrBank) { return purrBank.gold + a + b; }
+
+// By the entity's components: a value, a change, a change's value, tasks
+int Power(int by) given (Foo purrSelf) { return purrSelf.v + by; }
+int BarPower(int by) given (Bar purrSelf) { return Power(by) * 100 + purrSelf.b; }
+int PowerAny(int by) given (Entity<Foo> purrTarget) = Bar: BarPower, Power;
+void Hit(int by) given (mut Foo purrSelf) { purrSelf.v -= by; }
+void BarHit(int by) given (mut Bar purrSelf) { Hit(by); purrSelf.b += 1; }
+void HitAny(int by) given (Entity<Foo> purrTarget) = Bar: BarHit, Hit;
+void Set(int v) given (mut Foo purrSelf) { purrSelf.v = v; }
+void Swap(int v, int b) given (mut Foo purrSelf, mut Bar purrBar) { purrSelf.v = b; purrBar.b = v; }
+int Change(int v) given (mut Foo purrSelf) { purrSelf.v = v; return purrSelf.v; }
+int Left() given (Foo purrSelf) { return purrSelf.v; }
+int Take(int by) given (mut Foo purrSelf) { purrSelf.v -= by; return purrSelf.v; }
+async void Go(int by) given (mut Foo purrSelf) { await Wait.Ticks(1); purrSelf.v += by; Say(purrSelf.v); }
+async void BarGo(int by) given (mut Bar purrSelf) { await Go(by); purrSelf.b += 1; Say(-purrSelf.b); }
+async int Get(int by) given (Foo purrSelf) { await Wait.Ticks(1); return purrSelf.v + by; }
+async int BarGet(int by) given (Bar purrSelf) { await Wait.Ticks(2); return purrSelf.b + by; }
+Task GoAny(int by) given (Entity<Foo> purrTarget) = Bar: BarGo, Go;
+Task<int> GetAny(int by) given (Entity<Foo> purrTarget) = Bar: BarGet, Get;
+
+event(EarlySpawned) Start(with Main)
+{
+    Entity<Foo> a = Entity<Foo>(Spawn(Foo { v = 1 }, Bar { b = 3 }));
+    Entity<Foo> b = Entity<Foo>(Spawn(Foo { v = 2, next = a }));
+    Spawn(Foo { v = 40, next = b }, Bar { b = 6 }, Lone);
+}
+
+[Tick] system Calls(Foo purrSelf, World world, with Bar, with Lone)
+{
+    if (Ticks() != 2) return;
+    Say(Average());                         // 3 + 43 / 3 = 17
+    Both(3);                                // 43
+    Add(times: 2, by: 5);                   // 53
+    Add(times: 2, by: 5) at purrSelf.next;  // b: 12
+    Say(Down(3));                           // 56
+    Say(Over(1));                           // 57
+    Say(Over(1, 1));                        // 5
+    Say(Over(2) at purrSelf.next);          // 14
+    if (Find(1, out var who) && who != this) Say(77);
+    if (Me() == this) Say(88);
+    if ((Me() at purrSelf.next) == purrSelf.next) Say(99);
+    Say(PowerAny(1) at purrSelf.next);      // 13
+    HitAny(2) at purrSelf.next;             // b: 10
+    Say(Take(1) at purrSelf.next);          // b: 9
+    Say(Take(1) at (Me() at purrSelf.next)); // b: 8: an entity worked out, once
+    Hit(1) at (Me() at purrSelf.next);      // b: 7
+    // What's passed is worked out before the call holds the component it is of
+    Entity next = purrSelf.next;
+    Set(world.Get<Foo>(next).v + 3) at next; // b: 10
+    Say(world.Get<Foo>(next).v);
+    Set((Left() at next) - 1) at next;      // b: 9
+    Say(Left() at next);
+    Say(Change(world.Get<Foo>(purrSelf.next).v - 2) at purrSelf.next); // b: 7
+    Entity far = world.Get<Foo>(next).next;
+    Swap(world.Get<Foo>(far).v, world.Get<Bar>(far).b) at far; // a: 3 and 1
+    Say(world.Get<Foo>(far).v * 10 + world.Get<Bar>(far).b);
+    Swap(world.Get<Foo>(Entity<Foo>(far)).v, world.Get<Bar>(far).b) at far; // ...and back
+    // What is stored, as a Get beside a `mut` reads: a caller that knows its class calls that class's function
+    Say(PowerAny(0));                       // 4006
+    Entity<Foo> nobody = default;
+    Say(Take(1) at nobody);                 // 0
+    Hit(1) at nobody;
+}
+
+// Generic functions, each instance given what the function is, for this entity and another, named or worked out
+T Keep<T>(T value, int by) given (mut Foo purrSelf) { purrSelf.v += by; Say(purrSelf.v); return value; }
+T Pass<T>(T value) { return Keep<T>(value, 2); }
+bool Same<T>(T a, T b) given (Foo purrSelf) where T : comparable { return a == b && purrSelf.v > 0; }
+void Generics() given (Foo purrSelf)
+{
+    Say(Pass(5) + int(Keep(1.5, -2) * 2));             // this one's v + 2, its v; 8
+    Say(Pass(40) at purrSelf.next);                    // the next one's v + 2; 40
+    if (Same(3, 3) at purrSelf.next) Say(41);
+    Say(int(Keep(2.5, -2) at (Me() at purrSelf.next))); // the next one's v; 2
+    Keep(false, 0) at purrSelf.next;
+    Entity<Foo> nobody = default;
+    Say(Keep(9, 1) at nobody);                         // 0
+}
+[Tick, Before(After)] system Generic(with Foo, with Bar) { if (Ticks() == 6) Generics(); }
+
+// A row's component is read as the entity holds it now, whoever in the loop changed it
+void Rows() given (query (Foo purrFoo) purrAllFoo, mut World world)
+{
+    foreach (var row in purrAllFoo)
+    {
+        Say(row.purrFoo.v);
+        world.Edit<Foo>(row.entity, held) { held.v += 1000; }
+        Say(row.purrFoo.v);
+        Say(row.purrFoo.other);
+        Add(5000) at row.entity;
+        Say(row.purrFoo.v);
+        for (int i = 0; i < 2; i++)
+        {
+            if (i == 1) Say(row.purrFoo.v);
+            Add(-3000) at row.entity;
+        }
+    }
+}
+[Tick, After(Calls)] system After()
+{
+    if (Ticks() == 3) Rows();
+}
+
+async void Drive() given (Foo purrSelf)
+{
+    await GoAny(10) at purrSelf.next;
+    int got = await GetAny(1000) at purrSelf.next;
+    Say(got);
+}
+[Tick, After(After)] system Tasks(mut Foo purrSelf)
+{
+    if (Ticks() != 10 || purrSelf.next == default) return;
+    Drive();
+    GoAny(100) at purrSelf.next;
+    purrSelf.kept = GoAny(200) at purrSelf.next;
+}

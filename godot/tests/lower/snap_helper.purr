@@ -18,7 +18,7 @@ component SnapHelper
 [Tick]
 system SnapHelper__step(with SnapHelper)
 {
-    SnapHelper_move_home(this);
+    SnapHelper_move_home();
 }
 
 event(Godot.Signals.reset e) SnapHelper__reset(with SnapHelper)
@@ -26,7 +26,7 @@ event(Godot.Signals.reset e) SnapHelper__reset(with SnapHelper)
     this.Snap();
 }
 
-void SnapHelper_move_home(Entity me)
+void SnapHelper_move_home() given (Entity me)
 {
     me.Snap();
 }

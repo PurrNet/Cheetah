@@ -606,14 +606,14 @@ FLinearColor purrFn_Op_mul(float Scalar, FLinearColor Color_)
 }
 
 [Tick]
-system APainter_Step(mut APainter self)
+system APainter_Step(APainter self)
 {
     Entity purrMe = this;
     if (self.Said.count > 0)
     {
         return;
     }
-    APainter_Work(self);
+    APainter_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
@@ -644,34 +644,34 @@ command(FLinearColor To, FColor Edge, List<FColor> All, FTransform At) APainter_
     self.Hung = At;
 }
 
-void APainter_Work(mut APainter self)
+void APainter_Work()
 {
-    APainter_Kept(self);
-    APainter_Sums(self);
-    APainter_Hues(self);
-    APainter_Bytes(self);
-    APainter_Library(self);
+    APainter_Kept();
+    APainter_Sums();
+    APainter_Hues();
+    APainter_Bytes();
+    APainter_Library();
 }
 
-void APainter_Kept(mut APainter self)
+void APainter_Kept() given (mut APainter self)
 {
-    APainter_Say__2("wall", self.Wall, self);
-    APainter_Say__5("bare", (FLinearColor_Op_eqeq(self.Bare, FLinearColor { R = float(0), G = float(0), B = float(0), A = float(0) })) || (self.Bare.A >= 0), self);
-    APainter_Say__3("door", self.Door, self);
-    APainter_Say__2("house", APainter_House, self);
-    APainter_Say__2("coat", self.Coat.Base, self);
-    APainter_Say__3("trim", self.Coat.Trim, self);
+    APainter_Say__2("wall", self.Wall);
+    APainter_Say__5("bare", (FLinearColor_Op_eqeq(self.Bare, FLinearColor { R = float(0), G = float(0), B = float(0), A = float(0) })) || (self.Bare.A >= 0));
+    APainter_Say__3("door", self.Door);
+    APainter_Say__2("house", APainter_House);
+    APainter_Say__2("coat", self.Coat.Base);
+    APainter_Say__3("trim", self.Coat.Trim);
     self.Wall = APainter_House;
     self.Wall.A = 1;
     APainter_Tint(self.Wall, 0.5);
-    APainter_Say__2("tinted", self.Wall, self);
+    APainter_Say__2("tinted", self.Wall);
     self.Coat.Base = self.Wall;
     self.Coat.Base.R += 0.25;
     self.Coat.Trim.G = byte(99);
-    APainter_Say__2("coat now", self.Coat.Base, self);
-    APainter_Say__3("trim now", self.Coat.Trim, self);
-    APainter_Say__5("same", FLinearColor_Op_eqeq(self.Coat.Base, self.Wall), self);
-    APainter_Say__5("other", FLinearColor_Op_noteq(self.Coat.Base, self.Wall), self);
+    APainter_Say__2("coat now", self.Coat.Base);
+    APainter_Say__3("trim now", self.Coat.Trim);
+    APainter_Say__5("same", FLinearColor_Op_eqeq(self.Coat.Base, self.Wall));
+    APainter_Say__5("other", FLinearColor_Op_noteq(self.Coat.Base, self.Wall));
     for (mut int i = 0; i < 4; i++)
     {
         float purrGiven1 = i * 0.25;
@@ -682,107 +682,107 @@ void APainter_Kept(mut APainter self)
     self.Pots[2].G = 2;
     foreach (var Pot in self.Pots)
     {
-        APainter_Say__2("pot", Pot, self);
+        APainter_Say__2("pot", Pot);
     }
     self.Tins = [FColor_White, FColor_Black, FColor_Transparent];
     self.Tins.Add(FColor_Turquoise);
     self.Tins[0].A = byte(7);
     foreach (var Tin in self.Tins)
     {
-        APainter_Say__3("tin", Tin, self);
+        APainter_Say__3("tin", Tin);
     }
-    APainter_Say__5("found", (FColor_FindIn(self.Tins, FColor_Black) >= 0), self);
+    APainter_Say__5("found", (FColor_FindIn(self.Tins, FColor_Black) >= 0));
     foreach (var One in Warnings)
     {
-        APainter_Say__3("warning", One, self);
+        APainter_Say__3("warning", One);
     }
     List<FLinearColor> Named = [FLinearColor_Gray, FLinearColor_Black, FLinearColor_Transparent, FLinearColor_Red, FLinearColor_Green, FLinearColor_Blue, FLinearColor_Yellow];
     foreach (var One in Named)
     {
-        APainter_Say__2("named", One, self);
+        APainter_Say__2("named", One);
     }
     List<FColor> Bright = [FColor_Green, FColor_Blue, FColor_Yellow, FColor_Cyan, FColor_Magenta, FColor_Orange, FColor_Purple, FColor_Silver, FColor_Emerald];
     foreach (var One in Bright)
     {
-        APainter_Say__3("bright", One, self);
+        APainter_Say__3("bright", One);
     }
 }
 
-void APainter_Sums(mut APainter self)
+void APainter_Sums()
 {
     FLinearColor A = FLinearColor { R = 0.1, G = 0.7, B = 0.3, A = 0.9 };
     FLinearColor B = FLinearColor { R = 0.4, G = 0.2, B = 0.6, A = 0.5 };
-    APainter_Say__2("plus", FLinearColor_Op_add(A, B), self);
-    APainter_Say__2("minus", FLinearColor_Op_sub(A, B), self);
-    APainter_Say__2("times", FLinearColor_Op_mul(A, B), self);
-    APainter_Say__2("over", FLinearColor_Op_div(A, B), self);
-    APainter_Say__2("doubled", FLinearColor_Op_mul__2(A, 2), self);
-    APainter_Say__2("scaled", purrFn_Op_mul(0.3, A), self);
-    APainter_Say__2("thirds", FLinearColor_Op_div__2(A, 3), self);
+    APainter_Say__2("plus", FLinearColor_Op_add(A, B));
+    APainter_Say__2("minus", FLinearColor_Op_sub(A, B));
+    APainter_Say__2("times", FLinearColor_Op_mul(A, B));
+    APainter_Say__2("over", FLinearColor_Op_div(A, B));
+    APainter_Say__2("doubled", FLinearColor_Op_mul__2(A, 2));
+    APainter_Say__2("scaled", purrFn_Op_mul(0.3, A));
+    APainter_Say__2("thirds", FLinearColor_Op_div__2(A, 3));
     mut FLinearColor C = A;
     FLinearColor_Op_addeq(C, B);
     FLinearColor_Op_subeq(C, FLinearColor { R = 0.1, G = 0.1, B = 0.1, A = 0.1 });
     FLinearColor_Op_muleq(C, B);
     FLinearColor_Op_diveq(C, A);
     FLinearColor_Op_diveq__2(C, 0.7);
-    APainter_Say__2("all of them", C, self);
-    APainter_Say__2("clamped", FLinearColor_GetClamped(FLinearColor_Op_sub(FLinearColor_Op_mul__2(A, 3), B), 0.0, 1.0), self);
-    APainter_Say__2("clamped to", FLinearColor_GetClamped(A, 0.2, 0.5), self);
-    APainter_Say__5("near", FLinearColor_Equals(A, FLinearColor_Op_add(A, FLinearColor { R = 0.00001, G = float(0), B = float(0), A = float(0) }), 1.0e-4), self);
-    APainter_Say__5("far", FLinearColor_Equals(A, B, 0.1), self);
-    APainter_Say__2("faded", FLinearColor_CopyWithNewOpacity(A, 0.25), self);
-    APainter_Say("apart", FLinearColor_Dist(A, B), self);
-    APainter_Say("most", FLinearColor_GetMax(A), self);
-    APainter_Say("least", FLinearColor_GetMin(A), self);
-    APainter_Say("luminance", FLinearColor_GetLuminance(A), self);
-    APainter_Say__2("greyer", FLinearColor_Desaturate(A, 0.4), self);
-    APainter_Say__5("black", FLinearColor_IsAlmostBlack(FLinearColor { R = 0.001, G = float(0), B = 0.001, A = float(1) }), self);
-    APainter_Say__2("halfway", FLinearColor_PurrLerp(A, B, 0.35), self);
-    APainter_Say__2("toward", FLinearColor_PurrInterpTo(A, B, 0.016, 5), self);
-    APainter_Say__2("at once", FLinearColor_PurrInterpTo(A, B, 0.016, 0), self);
+    APainter_Say__2("all of them", C);
+    APainter_Say__2("clamped", FLinearColor_GetClamped(FLinearColor_Op_sub(FLinearColor_Op_mul__2(A, 3), B), 0.0, 1.0));
+    APainter_Say__2("clamped to", FLinearColor_GetClamped(A, 0.2, 0.5));
+    APainter_Say__5("near", FLinearColor_Equals(A, FLinearColor_Op_add(A, FLinearColor { R = 0.00001, G = float(0), B = float(0), A = float(0) }), 1.0e-4));
+    APainter_Say__5("far", FLinearColor_Equals(A, B, 0.1));
+    APainter_Say__2("faded", FLinearColor_CopyWithNewOpacity(A, 0.25));
+    APainter_Say("apart", FLinearColor_Dist(A, B));
+    APainter_Say("most", FLinearColor_GetMax(A));
+    APainter_Say("least", FLinearColor_GetMin(A));
+    APainter_Say("luminance", FLinearColor_GetLuminance(A));
+    APainter_Say__2("greyer", FLinearColor_Desaturate(A, 0.4));
+    APainter_Say__5("black", FLinearColor_IsAlmostBlack(FLinearColor { R = 0.001, G = float(0), B = 0.001, A = float(1) }));
+    APainter_Say__2("halfway", FLinearColor_PurrLerp(A, B, 0.35));
+    APainter_Say__2("toward", FLinearColor_PurrInterpTo(A, B, 0.016, 5));
+    APainter_Say__2("at once", FLinearColor_PurrInterpTo(A, B, 0.016, 0));
     float3 purrGiven1 = float3(1, 2, 3);
-    APainter_Say__2("of a vector", FLinearColor { R = purrGiven1.x, G = purrGiven1.y, B = purrGiven1.z, A = 1 }, self);
+    APainter_Say__2("of a vector", FLinearColor { R = purrGiven1.x, G = purrGiven1.y, B = purrGiven1.z, A = 1 });
     float4 purrGiven2 = float4(1, 2, 3, 4);
-    APainter_Say__2("of a vector's four", FLinearColor { R = purrGiven2.x, G = purrGiven2.y, B = purrGiven2.z, A = purrGiven2.w }, self);
+    APainter_Say__2("of a vector's four", FLinearColor { R = purrGiven2.x, G = purrGiven2.y, B = purrGiven2.z, A = purrGiven2.w });
     float3 V = FLinearColor_Op_FVector(A);
-    APainter_Say("as a vector", V.x + V.y * 10 + V.z * 100, self);
-    APainter_Say__4("text", FLinearColor_ToString(A), self);
-    APainter_Say__2("by a color of bytes", FLinearColor_Op_mul(A, FLinearColor { R = FColor_PurrLinear[FColor_Orange.R], G = FColor_PurrLinear[FColor_Orange.G], B = FColor_PurrLinear[FColor_Orange.B], A = float(FColor_Orange.A) * 0.003921569 }), self);
-    APainter_Say("beside one", FLinearColor_Dist(A, FLinearColor { R = FColor_PurrLinear[FColor_Orange.R], G = FColor_PurrLinear[FColor_Orange.G], B = FColor_PurrLinear[FColor_Orange.B], A = float(FColor_Orange.A) * 0.003921569 }), self);
+    APainter_Say("as a vector", V.x + V.y * 10 + V.z * 100);
+    APainter_Say__4("text", FLinearColor_ToString(A));
+    APainter_Say__2("by a color of bytes", FLinearColor_Op_mul(A, FLinearColor { R = FColor_PurrLinear[FColor_Orange.R], G = FColor_PurrLinear[FColor_Orange.G], B = FColor_PurrLinear[FColor_Orange.B], A = float(FColor_Orange.A) * 0.003921569 }));
+    APainter_Say("beside one", FLinearColor_Dist(A, FLinearColor { R = FColor_PurrLinear[FColor_Orange.R], G = FColor_PurrLinear[FColor_Orange.G], B = FColor_PurrLinear[FColor_Orange.B], A = float(FColor_Orange.A) * 0.003921569 }));
     FLinearColor_Op_addeq(C, FLinearColor { R = FColor_PurrLinear[FColor_Emerald.R], G = FColor_PurrLinear[FColor_Emerald.G], B = FColor_PurrLinear[FColor_Emerald.B], A = float(FColor_Emerald.A) * 0.003921569 });
-    APainter_Say__2("with one", C, self);
+    APainter_Say__2("with one", C);
 }
 
-void APainter_Hues(mut APainter self)
+void APainter_Hues()
 {
     List<FLinearColor> All = [FLinearColor { R = 0.8, G = 0.3, B = 0.1, A = float(1) }, FLinearColor { R = 0.2, G = 0.9, B = 0.4, A = float(1) }, FLinearColor { R = 0.1, G = 0.2, B = 0.7, A = float(1) }, FLinearColor { R = 0.9, G = 0.1, B = 0.8, A = float(1) }, FLinearColor { R = 0.5, G = 0.5, B = 0.5, A = float(1) }, FLinearColor { R = float(0), G = float(0), B = float(0), A = float(1) }, FLinearColor { R = float(3), G = 1.5, B = 0.2, A = float(1) }];
     foreach (var One in All)
     {
         FLinearColor Hsv = FLinearColor_LinearRGBToHSV(One);
-        APainter_Say__2("as hue", Hsv, self);
-        APainter_Say__2("and back", FLinearColor_HSVToLinearRGB(Hsv), self);
+        APainter_Say__2("as hue", Hsv);
+        APainter_Say__2("and back", FLinearColor_HSVToLinearRGB(Hsv));
     }
     for (mut int Hue = -60; Hue < 480; Hue += 45)
     {
         float purrGiven1 = float(Hue);
-        APainter_Say__2("hue", FLinearColor_HSVToLinearRGB(FLinearColor { R = purrGiven1, G = 0.8, B = 0.9, A = float(1) }), self);
+        APainter_Say__2("hue", FLinearColor_HSVToLinearRGB(FLinearColor { R = purrGiven1, G = 0.8, B = 0.9, A = float(1) }));
     }
-    APainter_Say__2("by its hue", FLinearColor_LerpUsingHSV(All[0], All[3], 0.4), self);
-    APainter_Say__2("the other way", FLinearColor_LerpUsingHSV(All[3], All[0], 0.4), self);
-    APainter_Say__2("between", FLinearColor_LerpUsingHSV(All[1], All[2], 0.75), self);
-    APainter_Say__2("of three bytes", FLinearColor_MakeFromHSV8(byte(200), byte(150), byte(220)), self);
+    APainter_Say__2("by its hue", FLinearColor_LerpUsingHSV(All[0], All[3], 0.4));
+    APainter_Say__2("the other way", FLinearColor_LerpUsingHSV(All[3], All[0], 0.4));
+    APainter_Say__2("between", FLinearColor_LerpUsingHSV(All[1], All[2], 0.75));
+    APainter_Say__2("of three bytes", FLinearColor_MakeFromHSV8(byte(200), byte(150), byte(220)));
     List<float> purrAmong2 = [800.0, 2700.0, 6500.0, 12000.0];
     foreach (var Kelvin in purrAmong2)
     {
-        APainter_Say__2("as warm", FLinearColor_MakeFromColorTemperature(Kelvin), self);
+        APainter_Say__2("as warm", FLinearColor_MakeFromColorTemperature(Kelvin));
     }
     for (mut int i = 0; i < 5; i++)
     {
-        APainter_Say__2("its own", FLinearColor_IntToDistinctColor(i, 1.0, 1.0, 180.0), self);
+        APainter_Say__2("its own", FLinearColor_IntToDistinctColor(i, 1.0, 1.0, 180.0));
     }
 }
 
-void APainter_Bytes(mut APainter self)
+void APainter_Bytes() given (mut APainter self)
 {
     mut float Sum = 0;
     mut float Powers = 0;
@@ -804,10 +804,10 @@ void APainter_Bytes(mut APainter self)
             Off++;
         }
     }
-    APainter_Say("linear", Sum, self);
-    APainter_Say("by 2.2", Powers, self);
-    APainter_Say("plain", Plain, self);
-    APainter_Say("bytes that come back others", float(Off), self);
+    APainter_Say("linear", Sum);
+    APainter_Say("by 2.2", Powers);
+    APainter_Say("plain", Plain);
+    APainter_Say("bytes that come back others", float(Off));
     mut long Mixed = 0;
     for (mut int i = -20; i < 1100; i++)
     {
@@ -823,54 +823,54 @@ void APainter_Bytes(mut APainter self)
         Mixed = (Mixed * 31 + Round.R + Floor.R * 256 + Round.A * 65536) % 1000000007;
     }
     self.Said.Add($"all shown {Mixed}");
-    APainter_Say__3("shown", FLinearColor_ToFColor(FLinearColor { R = 0.5, G = 0.01, B = float(2), A = 0.5 }, true), self);
-    APainter_Say__3("as it is", FLinearColor_ToFColor(FLinearColor { R = 0.5, G = 0.01, B = float(2), A = 0.5 }, false), self);
-    APainter_Say__2("seen", FLinearColor_FromSRGBColor(FColor { B = byte(50), G = byte(100), R = byte(200), A = byte(25) }), self);
+    APainter_Say__3("shown", FLinearColor_ToFColor(FLinearColor { R = 0.5, G = 0.01, B = float(2), A = 0.5 }, true));
+    APainter_Say__3("as it is", FLinearColor_ToFColor(FLinearColor { R = 0.5, G = 0.01, B = float(2), A = 0.5 }, false));
+    APainter_Say__2("seen", FLinearColor_FromSRGBColor(FColor { B = byte(50), G = byte(100), R = byte(200), A = byte(25) }));
     FColor purrGiven9 = FColor { B = byte(56), G = byte(34), R = byte(12), A = byte(255) };
     FLinearColor Turned = FLinearColor { R = FColor_PurrLinear[purrGiven9.R], G = FColor_PurrLinear[purrGiven9.G], B = FColor_PurrLinear[purrGiven9.B], A = float(purrGiven9.A) * 0.003921569 };
-    APainter_Say__2("made one", Turned, self);
+    APainter_Say__2("made one", Turned);
     mut FColor Sum2 = FColor { B = byte(5), G = byte(100), R = byte(200), A = byte(1) };
     FColor_Op_addeq(Sum2, FColor { B = byte(100), G = byte(100), R = byte(100), A = byte(100) });
-    APainter_Say__3("added", Sum2, self);
-    APainter_Say__3("see-through", FColor_WithAlpha(FColor_Red, byte(64)), self);
-    APainter_Say__4("hex", FColor_ToHex(FColor { B = byte(255), G = byte(171), R = byte(1), A = byte(16) }), self);
-    APainter_Say__4("text", FColor_ToString(FColor { B = byte(255), G = byte(171), R = byte(1), A = byte(16) }), self);
+    APainter_Say__3("added", Sum2);
+    APainter_Say__3("see-through", FColor_WithAlpha(FColor_Red, byte(64)));
+    APainter_Say__4("hex", FColor_ToHex(FColor { B = byte(255), G = byte(171), R = byte(1), A = byte(16) }));
+    APainter_Say__4("text", FColor_ToString(FColor { B = byte(255), G = byte(171), R = byte(1), A = byte(16) }));
     List<string> purrAmong10 = ["FF8000", "#ff800040", "1b3", "#fff", "12345", ""];
     foreach (var One in purrAmong10)
     {
-        APainter_Say__3("of hex", FColor_FromHex(One), self);
+        APainter_Say__3("of hex", FColor_FromHex(One));
     }
     self.Said.Add($"packed {FColor_ToPackedARGB(FColor { B = byte(3), G = byte(2), R = byte(1), A = byte(250) })} {FColor_ToPackedABGR(FColor { B = byte(3), G = byte(2), R = byte(1), A = byte(4) })} {FColor_ToPackedRGBA(FColor { B = byte(3), G = byte(2), R = byte(201), A = byte(4) })} {FColor_ToPackedBGRA(FColor { B = byte(3), G = byte(2), R = byte(1), A = byte(4) })}");
-    APainter_Say__3("unpacked", FColor { B = byte(long(0x80102030) & 255), G = byte(long(0x80102030) >> 8 & 255), R = byte(long(0x80102030) >> 16 & 255), A = byte(long(0x80102030) >> 24 & 255) }, self);
+    APainter_Say__3("unpacked", FColor { B = byte(long(0x80102030) & 255), G = byte(long(0x80102030) >> 8 & 255), R = byte(long(0x80102030) >> 16 & 255), A = byte(long(0x80102030) >> 24 & 255) });
     for (mut int i = 0; i <= 4; i++)
     {
-        APainter_Say__3("red to green", FColor_MakeRedToGreenColorFromScalar(i * 0.25), self);
+        APainter_Say__3("red to green", FColor_MakeRedToGreenColorFromScalar(i * 0.25));
     }
-    APainter_Say__3("as warm", FColor_MakeFromColorTemperature(3000), self);
-    APainter_Say("a byte", FColor_DequantizeUNorm8ToFloat(100), self);
+    APainter_Say__3("as warm", FColor_MakeFromColorTemperature(3000));
+    APainter_Say("a byte", FColor_DequantizeUNorm8ToFloat(100));
 }
 
-void APainter_Library(mut APainter self)
+void APainter_Library()
 {
     FLinearColor A = FLinearColor { R = 0.1, G = 0.7, B = 0.3, A = 0.9 };
     FLinearColor B = FLinearColor { R = 0.4, G = 0.2, B = 0.6, A = 0.5 };
-    APainter_Say__2("made", UKismetMathLibrary_MakeColor(0.1, 0.2, 0.3, 1.0), self);
-    APainter_Say__2("halfway", UKismetMathLibrary_LinearColorLerp(A, B, 0.3), self);
-    APainter_Say__2("by hue", UKismetMathLibrary_LinearColorLerpUsingHSV(A, B, 0.3), self);
-    APainter_Say__2("toward", UKismetMathLibrary_CInterpTo(A, B, 0.016, 3), self);
-    APainter_Say__2("picked", UKismetMathLibrary_SelectColor(A, B, false), self);
-    APainter_Say__2("of a hue", UKismetMathLibrary_HSVToRGB(120, 0.5, 0.5, 1.0), self);
-    APainter_Say__4("hex", UKismetMathLibrary_ToHex_LinearColor(A), self);
+    APainter_Say__2("made", UKismetMathLibrary_MakeColor(0.1, 0.2, 0.3, 1.0));
+    APainter_Say__2("halfway", UKismetMathLibrary_LinearColorLerp(A, B, 0.3));
+    APainter_Say__2("by hue", UKismetMathLibrary_LinearColorLerpUsingHSV(A, B, 0.3));
+    APainter_Say__2("toward", UKismetMathLibrary_CInterpTo(A, B, 0.016, 3));
+    APainter_Say__2("picked", UKismetMathLibrary_SelectColor(A, B, false));
+    APainter_Say__2("of a hue", UKismetMathLibrary_HSVToRGB(120, 0.5, 0.5, 1.0));
+    APainter_Say__4("hex", UKismetMathLibrary_ToHex_LinearColor(A));
     mut float R = 0;
     mut float G = 0;
     mut float Blue = 0;
     mut float Alpha = 0;
     UKismetMathLibrary_BreakColor(A, R, G, Blue, Alpha);
-    APainter_Say("broken", R + G + Blue + Alpha, self);
+    APainter_Say("broken", R + G + Blue + Alpha);
     UKismetMathLibrary_RGBToHSV(A, R, G, Blue, Alpha);
-    APainter_Say("its hue", R, self);
-    APainter_Say__3("as bytes", UKismetMathLibrary_Conv_LinearColorToColor(A, true), self);
-    APainter_Say("as a vector", UKismetMathLibrary_Conv_LinearColorToVector(A).y, self);
+    APainter_Say("its hue", R);
+    APainter_Say__3("as bytes", UKismetMathLibrary_Conv_LinearColorToColor(A, true));
+    APainter_Say("as a vector", UKismetMathLibrary_Conv_LinearColorToVector(A).y);
 }
 
 void APainter_Tint(mut FLinearColor What, float By)
@@ -878,27 +878,27 @@ void APainter_Tint(mut FLinearColor What, float By)
     FLinearColor_Op_muleq__2(What, By);
 }
 
-void APainter_Say(string What, float Number, mut APainter self)
+void APainter_Say(string What, float Number) given (mut APainter self)
 {
     self.Said.Add($"{What} {double(Number):F7}");
 }
 
-void APainter_Say__2(string What, FLinearColor C, mut APainter self)
+void APainter_Say__2(string What, FLinearColor C) given (mut APainter self)
 {
     self.Said.Add($"{What} {double(C.R):F7} {double(C.G):F7} {double(C.B):F7} {double(C.A):F7}");
 }
 
-void APainter_Say__3(string What, FColor C, mut APainter self)
+void APainter_Say__3(string What, FColor C) given (mut APainter self)
 {
     self.Said.Add($"{What} {C.R} {C.G} {C.B} {C.A}");
 }
 
-void APainter_Say__4(string What, string Is, mut APainter self)
+void APainter_Say__4(string What, string Is) given (mut APainter self)
 {
     self.Said.Add($"{What} '{Is}'");
 }
 
-void APainter_Say__5(string What, bool bIt, mut APainter self)
+void APainter_Say__5(string What, bool bIt) given (mut APainter self)
 {
     self.Said.Add($"{What} {(bIt ? "yes" : "no")}");
 }

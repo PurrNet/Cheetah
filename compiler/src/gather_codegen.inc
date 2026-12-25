@@ -602,11 +602,12 @@ static void gather_hands_owner(gather_walk *w, const expr *handed)
     for (int i = 0; i < w->into->captures.count; i++) {
         gather_capture *c = &w->into->captures.items[i];
         if (c->named != handed) continue;
-        if (gather_owned(w->sys, c->value)) c->owner = true;
+        if (gather_owned(w->sys, c->value) || got_from_world(c->value)) c->owner = true;
         else gather_keeps(w, WORLD_KEPT_WORDS, NULL, NULL, "it passes on a component whose entity isn't known there", handed->at);
         return;
     }
     if (handed->kind == E_NAME && handed->bind == BIND_PARAM && handed->param && handed->param->edit) return;
+    if (got_from_world(handed)) return; // Read there, by the entity it names
     gather_keeps(w, WORLD_KEPT_WORDS, NULL, NULL, "it passes on a component whose entity isn't known there", handed->at);
 }
 

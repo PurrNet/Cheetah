@@ -93,59 +93,59 @@ component Tally
 
 /// One system for each class under it with its own fire: Aura_swing, Blade_swing.
 [Tick]
-system Aura_swing(mut Weapon purrSelf, mut Aura purrAura)
+system Aura_swing(mut Weapon purrSelf, with Aura)
 {
     purrSelf.timer -= 1;
     if (purrSelf.timer <= 0)
     {
         purrSelf.timer = 3;
-        Aura_fire(purrAura, purrSelf);
+        Aura_fire();
         purrSelf.shots += 1;
     }
 }
 
 /// One system for each class under it with its own fire: Aura_swing, Blade_swing.
 [Tick]
-system Blade_swing(mut Weapon purrSelf, mut Blade purrBlade)
+system Blade_swing(mut Weapon purrSelf, with Blade)
 {
     purrSelf.timer -= 1;
     if (purrSelf.timer <= 0)
     {
         purrSelf.timer = 3;
-        Blade_fire(purrBlade, purrSelf);
+        Blade_fire();
         purrSelf.shots += 1;
     }
 }
 
-int Weapon_power(Weapon purrSelf)
+int Weapon_power() given (Weapon purrSelf)
 {
     return purrSelf.level;
 }
 
-void Aura_fire(mut Aura purrSelf, Weapon purrWeapon)
+void Aura_fire() given (mut Aura purrSelf, Weapon purrWeapon)
 {
     purrSelf.pulses += purrSelf.radius * purrWeapon.level;
 }
 
-int Aura_power(Aura purrSelf, Weapon purrWeapon)
+int Aura_power() given (Aura purrSelf)
 {
-    return Weapon_power(purrWeapon) * purrSelf.radius;
+    return Weapon_power() * purrSelf.radius;
 }
 
-void Blade_fire(mut Blade purrSelf, mut Weapon purrWeapon)
+void Blade_fire() given (mut Blade purrSelf, mut Weapon purrWeapon)
 {
     purrSelf.swings += 1;
     purrWeapon.level = int(Math.Trunc(float(purrSelf.swings) / 4 + 1.0));
 }
 
 [Tick]
-system Unit_tick(mut Unit purrSelf, mut World purrWorld, without Harvester)
+system Unit_tick(mut Unit purrSelf, World purrWorld, without Harvester)
 {
     purrSelf.ticks += 1;
     purrSelf.cap = Unit_maxHealth();
     if (purrSelf.gear != default)
     {
-        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+        purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
     Entity<Unit> t = purrSelf.target;
     if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
@@ -162,7 +162,7 @@ system Unit_tick(mut Unit purrSelf, mut World purrWorld, without Harvester)
     }
     if (t != default && purrSelf.ticks % 3 == 0)
     {
-        Unit_takeDamage_any(t, purrWorld, 2);
+        Unit_takeDamage_any(2) at t;
     }
 }
 
@@ -187,9 +187,9 @@ int Soldier_armor()
 
 /// An override with no mark: a tick of the match's, as what it replaces is.
 [Tick]
-system Harvester_tick(mut Harvester purrSelf, mut Unit purrUnit, UnitStatics purrUnitStatics, mut World purrWorld, without Elite)
+system Harvester_tick(mut Harvester purrSelf, mut Unit purrUnit, UnitStatics purrUnitStatics, without Elite)
 {
-    Unit_tick_Harvester_base(purrUnit, purrWorld);
+    Unit_tick_Harvester_base();
     purrSelf.carried += Harvester_armor();
     if (purrUnitStatics.made > 4)
     {
@@ -203,10 +203,10 @@ system Harvester_tick(mut Harvester purrSelf, mut Unit purrUnit, UnitStatics pur
 
 /// An override with no mark: a tick of the match's, as what it replaces is.
 [Tick]
-system Elite_tick(mut Harvester purrSelf, mut Unit purrUnit, Elite purrElite, UnitStatics purrUnitStatics, mut World purrWorld)
+system Elite_tick(mut Harvester purrSelf, mut Unit purrUnit, UnitStatics purrUnitStatics, with Elite)
 {
-    Unit_tick_Elite_base(purrUnit, purrElite, purrWorld);
-    purrSelf.carried += Elite_armor(purrElite);
+    Unit_tick_Elite_base();
+    purrSelf.carried += Elite_armor();
     if (purrUnitStatics.made > 4)
     {
         purrSelf.carried += 1;
@@ -217,9 +217,9 @@ system Elite_tick(mut Harvester purrSelf, mut Unit purrUnit, Elite purrElite, Un
     }
 }
 
-void Harvester_takeDamage(mut Harvester purrSelf, mut Unit purrUnit, Entity<Harvester> purrEntity, int amount)
+void Harvester_takeDamage(int amount) given (mut Harvester purrSelf)
 {
-    Unit_takeDamage_Harvester(purrUnit, Entity<Unit>(purrEntity), amount);
+    Unit_takeDamage_Harvester(amount);
     purrSelf.hits += 1;
     purrSelf.carried = 0;
 }
@@ -234,12 +234,12 @@ int Harvester_maxHealth()
     return 80;
 }
 
-int Elite_armor(Elite purrSelf)
+int Elite_armor() given (Elite purrSelf)
 {
     return 1 + purrSelf.rank;
 }
 
-int Elite_maxHealth(Elite purrSelf)
+int Elite_maxHealth() given (Elite purrSelf)
 {
     return 70 + purrSelf.rank;
 }
@@ -257,15 +257,15 @@ event(Knock k) Crate_knocked(mut Crate purrSelf, without Chest)
 }
 
 [Tick, After(Unit_tick, Harvester_tick, Elite_tick)]
-system Chest_update(mut Chest purrSelf, mut Crate purrCrate)
+system Chest_update(mut Chest purrSelf)
 {
-    Crate_update_base(purrCrate);
+    Crate_update_base();
     purrSelf.gold += 2;
 }
 
-event(Knock k) Chest_knocked(mut Chest purrSelf, mut Crate purrCrate)
+event(Knock k) Chest_knocked(mut Chest purrSelf)
 {
-    Crate_knocked_base(purrCrate, k);
+    Crate_knocked_base(k);
     purrSelf.gold += k.times * 10;
 }
 
@@ -313,49 +313,20 @@ event(EarlySpawned) Tally_start(with Main, mut UnitStatics purrUnitStatics)
     Spawn(Knocker { box = Entity<Crate>(chest) }, Transform);
 }
 
-/// Weapon.power called through a reference: the body that runs for the entity's class
-int Weapon_power_any(Entity<Weapon> purrTarget, World purrWorld)
-{
-    if (purrWorld.Has<Aura>(purrTarget))
-    {
-        return Aura_power(purrWorld.Get<Aura>(Entity<Aura>(purrTarget)), purrWorld.Get<Weapon>(purrTarget));
-    }
-    return Weapon_power(purrWorld.Get<Weapon>(purrTarget));
-}
+/// Weapon.power: the body that runs for the entity's class
+int Weapon_power_any() given (Entity<Weapon> purrTarget) = Aura: Aura_power, Weapon_power;
 
-/// Unit.takeDamage called through a reference: the body that runs for the entity's class
-void Unit_takeDamage_any(Entity<Unit> purrTarget, mut World purrWorld, int amount)
-{
-    if (purrWorld.Has<Elite>(purrTarget))
-    {
-        purrWorld.Edit<Harvester>(Entity<Harvester>(purrTarget), purrEdit1), purrWorld.Edit<Unit>(purrTarget, purrEdit2)
-        {
-            Harvester_takeDamage_Elite(purrEdit1, purrEdit2, purrWorld.Get<Elite>(Entity<Elite>(purrTarget)), Entity<Harvester>(purrTarget), amount);
-        }
-        return;
-    }
-    if (purrWorld.Has<Soldier>(purrTarget))
-    {
-        purrWorld.Edit<Unit>(purrTarget, purrEdit1)
-        {
-            Unit_takeDamage_Soldier(purrEdit1, purrTarget, amount);
-        }
-        return;
-    }
-    purrWorld.Edit<Harvester>(Entity<Harvester>(purrTarget), purrEdit1), purrWorld.Edit<Unit>(purrTarget, purrEdit2)
-    {
-        Harvester_takeDamage(purrEdit1, purrEdit2, Entity<Harvester>(purrTarget), amount);
-    }
-}
+/// Unit.takeDamage: the body that runs for the entity's class
+void Unit_takeDamage_any(int amount) given (Entity<Unit> purrTarget) = Elite: Harvester_takeDamage_Elite, Soldier: Unit_takeDamage_Soldier, Harvester_takeDamage;
 
 /// Unit.tick as a function, for super.tick() in an override, run for Harvester
-void Unit_tick_Harvester_base(mut Unit purrSelf, mut World purrWorld)
+void Unit_tick_Harvester_base() given (mut Unit purrSelf, World purrWorld)
 {
     purrSelf.ticks += 1;
     purrSelf.cap = Harvester_maxHealth();
     if (purrSelf.gear != default)
     {
-        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+        purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
     Entity<Unit> t = purrSelf.target;
     if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
@@ -372,18 +343,18 @@ void Unit_tick_Harvester_base(mut Unit purrSelf, mut World purrWorld)
     }
     if (t != default && purrSelf.ticks % 3 == 0)
     {
-        Unit_takeDamage_any(t, purrWorld, 2);
+        Unit_takeDamage_any(2) at t;
     }
 }
 
 /// Unit.tick as a function, for super.tick() in an override, run for Elite
-void Unit_tick_Elite_base(mut Unit purrSelf, Elite purrElite, mut World purrWorld)
+void Unit_tick_Elite_base() given (mut Unit purrSelf, World purrWorld)
 {
     purrSelf.ticks += 1;
-    purrSelf.cap = Elite_maxHealth(purrElite);
+    purrSelf.cap = Elite_maxHealth();
     if (purrSelf.gear != default)
     {
-        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+        purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
     Entity<Unit> t = purrSelf.target;
     if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
@@ -400,12 +371,12 @@ void Unit_tick_Elite_base(mut Unit purrSelf, Elite purrElite, mut World purrWorl
     }
     if (t != default && purrSelf.ticks % 3 == 0)
     {
-        Unit_takeDamage_any(t, purrWorld, 2);
+        Unit_takeDamage_any(2) at t;
     }
 }
 
 /// Unit.takeDamage, run for Harvester: its calls on this run Harvester's overrides
-void Unit_takeDamage_Harvester(mut Unit purrSelf, Entity<Unit> purrEntity, int amount)
+void Unit_takeDamage_Harvester(int amount) given (mut Unit purrSelf, Entity<Unit> purrEntity)
 {
     purrSelf.hp -= amount - Harvester_armor();
     int left = purrSelf.hp;
@@ -417,27 +388,27 @@ void Unit_takeDamage_Harvester(mut Unit purrSelf, Entity<Unit> purrEntity, int a
 }
 
 /// Crate.update as a function, for super.update() in an override
-void Crate_update_base(mut Crate purrSelf)
+void Crate_update_base() given (mut Crate purrSelf)
 {
     purrSelf.opened += 1;
 }
 
 /// Crate.knocked as a function, for super.knocked() in an override
-void Crate_knocked_base(mut Crate purrSelf, Knock k)
+void Crate_knocked_base(Knock k) given (mut Crate purrSelf)
 {
     purrSelf.knocks += k.times;
 }
 
 /// Harvester.takeDamage, run for Elite: its calls on this run Elite's overrides
-void Harvester_takeDamage_Elite(mut Harvester purrSelf, mut Unit purrUnit, Elite purrElite, Entity<Harvester> purrEntity, int amount)
+void Harvester_takeDamage_Elite(int amount) given (mut Harvester purrSelf)
 {
-    Unit_takeDamage_Elite(purrUnit, purrElite, Entity<Unit>(purrEntity), amount);
+    Unit_takeDamage_Elite(amount);
     purrSelf.hits += 1;
     purrSelf.carried = 0;
 }
 
 /// Unit.takeDamage, run for Soldier: its calls on this run Soldier's overrides
-void Unit_takeDamage_Soldier(mut Unit purrSelf, Entity<Unit> purrEntity, int amount)
+void Unit_takeDamage_Soldier(int amount) given (mut Unit purrSelf, Entity<Unit> purrEntity)
 {
     purrSelf.hp -= amount - Soldier_armor();
     int left = purrSelf.hp;
@@ -449,9 +420,9 @@ void Unit_takeDamage_Soldier(mut Unit purrSelf, Entity<Unit> purrEntity, int amo
 }
 
 /// Unit.takeDamage, run for Elite: its calls on this run Elite's overrides
-void Unit_takeDamage_Elite(mut Unit purrSelf, Elite purrElite, Entity<Unit> purrEntity, int amount)
+void Unit_takeDamage_Elite(int amount) given (mut Unit purrSelf, Entity<Unit> purrEntity)
 {
-    purrSelf.hp -= amount - Elite_armor(purrElite);
+    purrSelf.hp -= amount - Elite_armor();
     int left = purrSelf.hp;
     Send(PurrShown_Unit_0 { self = purrEntity, line = 0, a0 = left });
     if (purrSelf.hp <= 0)

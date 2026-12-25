@@ -17,7 +17,7 @@ system Bell_Ring(mut Bell bell, mut World world, without UnityEngine.Inactive)
 {
     bell.ticks++;
     Send(PurrShown_Game_int { self = this, line = 794842090, a0 = bell.ticks });
-    Bell_Rang_raise(bell.Rang, world, bell.ticks);
+    Bell_Rang_raise(bell.Rang, bell.ticks);
 }
 
 scene Main { }
@@ -156,35 +156,29 @@ system Switcher_Flip(mut Switcher switcher, without UnityEngine.Inactive)
 }
 
 // `Bell.Rang` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Bell_Rang_raise(List<PurrHeard> subscribed, mut World world, int obj)
+void Bell_Rang_raise(List<PurrHeard> subscribed, int obj)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Lamp>(Entity<Lamp>(heard.who), lamp)
-                {
-                    Lamp_Count(lamp, obj);
-                }
+                Lamp_Count(obj) at Maybe(Entity<Lamp>(heard.who));
                 break;
             case 2:
-                world.Edit<Sleeper>(Entity<Sleeper>(heard.who), sleeper)
-                {
-                    Sleeper_Count(sleeper, obj);
-                }
+                Sleeper_Count(obj) at Maybe(Entity<Sleeper>(heard.who));
                 break;
         }
     }
 }
 
-void Lamp_Count(mut Lamp lamp, int tick)
+void Lamp_Count(int tick) given (mut Lamp lamp)
 {
     lamp.heard++;
     lamp.lastTick = tick;
 }
 
-void Sleeper_Count(mut Sleeper sleeper, int tick)
+void Sleeper_Count(int tick) given (mut Sleeper sleeper)
 {
     sleeper.heard++;
 }

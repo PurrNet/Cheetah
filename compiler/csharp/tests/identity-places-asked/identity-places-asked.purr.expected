@@ -85,7 +85,7 @@ system Link_Drift(mut Transform transform, Link link)
 [Tick]
 system Link_Sway(mut Transform transform, Link link)
 {
-    Link_Nudge(transform, link.push * 0.5);
+    Link_Nudge(link.push * 0.5);
 }
 
 [Tick]
@@ -112,7 +112,7 @@ system Turret_Aim(mut Transform transform, Turret turret)
     transform.position += turret.aim;
 }
 
-void Link_Nudge(mut Transform transform, float3 by)
+void Link_Nudge(float3 by) given (mut Transform transform)
 {
     transform.position += by;
 }

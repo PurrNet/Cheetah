@@ -155,13 +155,15 @@ var _extra_helpers := {} # generated typed helper bodies in namespace Godot (Map
 var _scene_index := {}   # res:// path: its index in scenes
 var _scene_info: Array = []   # scenes' root descriptions, by index
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
-var _needs := {}         # "<Class>.<func>": what a helper needs from its caller (PurrLowerCtx.Needs)
+var _by_class := {}      # "<Class>.<helper>": the function that picks the one of a node's class (by_class): {fn, variants}
+var _calls := {}         # "<Class>.<func>": {"<Class>.<helper>": where it calls it for its own node}
+var _made_uses := {}     # "<Class>.<func>": where it first uses a field that holds a wheel or a collision shape
+var _early := []         # each handler of early_spawned: [its class, its function, its file]
 var _workers := {}       # "<Class>.<func>": the call that starts it (`worker`, `start_worker`), of each worker (_find_workers)
 var _super_targets := {} # "<Class>.<func>": an ancestor's handler a child calls with `super`, written as a helper too
 var _function_names := {}   # every simulated script's functions, by name (has_function)
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
-var _calls := {}         # "<Class>.<helper>": Godot.Call_<Class>_<helper>, a helper called on another node (PurrLowerCtx._call_on)
 var _player_types := {}    # "<kind>:<scope>": promoted ctx type holding PlayerID (field, static, local, param, ret, signal, view_call)
 var _match_result := {}    # `Simulated.match_result(...)`: {file, line, names: [[class, name, line, col]]}
 var statics_set := {}      # "<class>.<name>": a static variable simulated code sets or changes
@@ -509,15 +511,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_inherit_bindings(ordered)
 	_check_state_bindings()
 	_index_order_targets(ordered, system_scripts)
-	# What each helper needs of its caller, worked out until nothing more is found (a helper calls helpers)
-	var rounds := 0
-	while rounds < 4:
-		rounds += 1
-		for c in ordered:
-			if _classes.has(c.name):
-				_file = c.file
-				_cur_class = c.name
-				_analyse_helpers(c)
 	for c in ordered:
 		if _classes.has(c.name):
 			_file = c.file
@@ -543,9 +536,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_file = ""
 	_check_result_set()
+	_check_early()
 	_input_functions()
 	_emit_behavior_trees()
 	_emit_state_machines()
+	_emit_by_class()
 	_scene(scene)
 	_levels()
 	_scenes_code()
@@ -645,6 +640,9 @@ func host_names() -> Dictionary:
 					names[b.sys_name + "_Each"] = said
 	for key: String in _super_targets:
 		names[key.replace(".", "_") + "_Super"] = key
+	for key: String in _by_class:
+		for made: String in _by_class[key].names:
+			names[made] = key
 	for f in _input.get("funcs", []):
 		names["%s_%s" % [_input.name, f.name]] = "%s.%s" % [_input.name, f.name]
 	# ...and what runs a behavior tree or a state machine, by the variable that holds it
@@ -767,7 +765,7 @@ func _declare(c: Dictionary) -> void:
 	var enums := _register_enums(c)
 	_classes[c.name] = {"name": c.name, "file": c.file, "line": c.line, "base": base, "fields": fields,
 		"local_fields": local_fields, "animators": animators, "statics": statics, "local_statics": local_statics, "signals": signals,
-		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain, "overridden": {}, "copies": {},
+		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain, "overridden": {}, "copies": {}, "cmd_by_class": {},
 		"bindings": [], "commands": [], "bound_sim": {}, "bound_local": {}, "cmd_names": {}, "view_calls": {}}
 	# What it writes again of its ancestors': their function runs for every entity of theirs but this class's
 	for f in c.funcs:
@@ -847,17 +845,30 @@ func _plan_copies(parsed: Array) -> void:
 					for h in calls.get("%s.%s" % [chain[i], f.name], {}):
 						if not _own_after(chain, i, h) and not info.copies.has(h):
 							continue
-						if anc.cmd_names.has(f.name):
-							var w: Dictionary = _nearest(chain, h)
-							if w.cls == c.name:
-								_file = c.file
-								_error(w.line, 1, "PGD0080", "Rename `%s`. The inherited command `%s` cannot call an overridden helper." % [h, f.name])
+						if anc.cmd_names.has(f.name):   # one handler, which runs the class's own (_command)
+							var of: Array = anc.cmd_by_class.get_or_add(f.name, [])
+							if not of.has(c.name):
+								of.append(c.name)
 							break
 						info.copies[f.name] = f
 						_overrides(chain, f.name)
 						changed = true
 						break
 	_file = ""
+
+
+## The helper `name` a node of `cls` runs: [the class it's written as, its function], the nearest of its class and the
+## ancestors that has one, or a copy (_plan_copies). [] for none
+func nearest_run(cls: String, name: String) -> Array:
+	var chain: Array = _classes[cls].chain if _classes.has(cls) else []
+	for i in range(chain.size() - 1, -1, -1):
+		var info: Dictionary = _classes[chain[i]]
+		if info.copies.has(name):
+			return [chain[i], info.copies[name]]
+		for f in info.funcs:
+			if f.name == name and f.read:
+				return [chain[i], f]
+	return []
 
 
 # The function `name` a node of `chain`'s last class runs: the nearest class's that writes it
@@ -2475,7 +2486,7 @@ func _consts(c: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 # The simulation's functions of a class
 
-## The parameters for what `n` needs, of a system, an event or (`helper`) a function
+## The parameters for what `n` needs, of a system, an event or (`helper`) what a function is given
 func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 	var name: String = info.name
 	var comp := _comp_name(name)
@@ -2538,48 +2549,10 @@ func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 	return out
 
 
-## The arguments a call of a helper hands it, in its parameters' order
-func _args(info: Dictionary, n: RefCounted, me: String) -> Array:
-	var out := []
-	if n.comp > 0:
-		out.append(_comp_name(info.name))
-	for p in n.parents:
-		out.append(_comp_name(p))
-	for st in n.statics:
-		out.append(_statics_name(st))
-	if n.xf > 0:
-		out.append("body" if BASES[info.base] != "" else "transform")
-	if n.character > 0 or n.character3d > 0:
-		out.append("character")
-	if n.vehicle > 0:
-		out.append("vehicle")
-	if n.time:
-		out.append("time")
-	if n.time_scale > 0:
-		out.append("timeScale")
-	if n.devices:
-		out.append("devices")
-	if n.screen or n.input:
-		out.append("playerInput")
-	if n.world > 0:
-		out.append("world")
-	if n.physics:
-		out.append("physics")
-	if n.view_time:
-		out.append("viewTime")
-	if n.layers > 0:
-		out.append("layers")
-	if n.layers == 2:
-		out.append("filter")
-	if n.chunks_streaming > 0:
-		out.append("chunksStreaming")
-	if n.animator > 0:
-		out.append("anim")
-	for q in n.queries:
-		out.append("every" + q)
-	if n.me:
-		out.append(me)
-	return out
+# ...as a function's clause, " given (mut Enemy enemy, Time time)": nothing where its own lines name nothing
+func _given(info: Dictionary, n: RefCounted) -> String:
+	var own := _params(info, n, "helper")
+	return "" if own.is_empty() else " given (%s)" % ", ".join(own)
 
 
 static func animator_hash(s: String) -> int:
@@ -2729,6 +2702,11 @@ static func _assigned_expr(e: Dictionary, out: Dictionary) -> void:
 
 func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre: Array) -> void:
 	file = _file if _file != "" else file   # an ancestor's file, for its function copied as a child's
+	var key: String = "%s.%s" % [ctx.info.get("name", ctx.fclass), f.name]
+	if not ctx.calls.is_empty():
+		_calls[key] = ctx.calls
+	if ctx.firsts.has("wheels"):
+		_made_uses[key] = ctx.firsts.wheels
 	_emit(head + "\n{", file, f.line)
 	for p in pre:
 		_emit("    " + p, file, f.line)
@@ -2855,16 +2833,36 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 		ctx.locals[p.name] = t
 		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
 	ctx.run(f.body)
-	if event == "EarlySpawned" and ctx.needs.wheels:
-		# The scene's links are filled after it (_links), so each would be null, and what it's told nothing's
-		var at: Dictionary = ctx.firsts.get("wheels", {"line": f.line, "col": 1})
-		if at.get("shape", false):
-			_error(at.line, at.col, "PGD0121", "The collision shapes code reaches are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs before the first tick, or tick `Disabled` in the Inspector." % [f.name, f.name])
-		else:
-			_error(at.line, at.col, "PGD0118", "A car's wheels are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs once the whole car is there, before its first tick." % [f.name, f.name])
+	if event == "EarlySpawned":
+		_early.append([info.name, f.name, _file])
 	var attrs := _order_attrs(info, binding)
 	var head := "%sevent(%s%s)" % ["async " if ctx.awaits else "", event, (" " + var_name) if var_name != "" else ""]
 	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], [])
+
+
+# A handler of early_spawned that uses a wheel or a collision shape, itself or in a helper it calls: the scene's links
+# are filled after it (_links), so each would be null, and what it's told nothing's
+func _check_early() -> void:
+	for handler: Array in _early:
+		var key: String = "%s.%s" % [handler[0], handler[1]]
+		var came := {key: {}}   # each function it comes to: its own line that does
+		var left := [key]
+		while not left.is_empty():
+			var of: String = left.pop_front()
+			if _made_uses.has(of):
+				var use: Dictionary = _made_uses[of]
+				var at: Dictionary = use if of == key else came[of]
+				_file = handler[2]
+				if use.shape:
+					_error(at.line, at.col, "PGD0121", "The collision shapes code reaches are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs before the first tick, or tick `Disabled` in the Inspector." % [handler[1], handler[1]])
+				else:
+					_error(at.line, at.col, "PGD0118", "A car's wheels are made after `early_spawned`, so `%s` would have none of them. Bind it with `Simulated.on(spawned, %s)`, which runs once the whole car is there, before its first tick." % [handler[1], handler[1]])
+				break
+			for to: String in _calls.get(of, {}):
+				if not came.has(to):
+					came[to] = _calls[of][to] if of == key else came[of]
+					left.append(to)
+	_file = ""
 
 
 # An underscore parameter can still be read, including in a view lambda (kept as tokens).
@@ -2985,39 +2983,107 @@ func _command(info: Dictionary, f: Dictionary, cmd: Dictionary) -> void:
 				_error(p.get("line", f.line), p.get("col", 1), "PGD0055", "Give `%s` parameter `%s` a supported type, for example `%s: float`." % [f.name, p.name, p.name])
 			return
 		values.append("%s %s" % [t, p.name])
+	var hparams := []
+	if cmd.with_sender:
+		hparams.append("PlayerID sender")
+	var ctx: RefCounted
+	if info.cmd_by_class.has(f.name):
+		hparams.append("with " + info.name)
+	else:
+		ctx = _command_ctx(info, f, cmd)
+		hparams.append_array(_params(info, ctx.needs, "command"))
+	if cmd.with_ownership:
+		hparams.append("with ownership")
+	hparams.append_array(_withouts(info, f.name))
+	var head := "\n%s%scommand(%s) %s_%s(%s)" % ["[Secret]\n" if cmd.get("secret", false) else "", "dev " if cmd.get("dev", false) else "", ", ".join(values), info.name, f.name, ", ".join(hparams)]
+	if ctx != null:
+		_emit_body(ctx, f, info.file, head, [])
+		return
+	# Classes under this one write again what it calls: the function of the node's class, as it would run there
+	if cmd.with_sender:
+		values.append("PlayerID sender")
+	var cases := []
+	for of: String in [info.name] + info.cmd_by_class[f.name]:
+		var made := "%s_%s" % [of, _unused_name(f.name + "_run")]
+		ctx = _command_ctx(_classes[of], f, cmd, true)
+		_emit_body(ctx, f, info.file, "\n%svoid %s(%s)%s" % ["async " if ctx.awaits else "", made, ", ".join(values), _given(_classes[of], ctx.needs)], [])
+		cases.append([of, made, ctx.awaits])
+	var any := "%s_%s" % [info.name, _unused_name(f.name + "_any")]
+	var passed := values.map(func(v: String) -> String: return v.get_slice(" ", v.get_slice_count(" ") - 1))
+	_emit("%s\n{\n    %s(%s);\n}" % [head, any, ", ".join(passed)], _file, f.line)
+	_pick_class(info.name, any, values, "void", cases, _file, f.line)
+	_by_class["%s.%s" % [info.name, f.name]] = {"fn": any, "variants": [], "names": cases.map(func(one: Array) -> String: return one[1]) + [any]}
+
+
+# A command's code, its sender the one Purr hands it; `of_class`, as the function of one class's nodes
+func _command_ctx(info: Dictionary, f: Dictionary, cmd: Dictionary, of_class := false) -> RefCounted:
 	var ctx := _new_ctx(info, f, "command")
+	ctx.by_class = of_class
 	if cmd.with_sender:
 		var sp: Dictionary = f.params[0]
 		ctx.locals[sp.name] = "PlayerID"
 		ctx.renamed[sp.name] = "sender"
 	ctx.run(f.body)
-	var hparams := []
-	if cmd.with_sender:
-		hparams.append("PlayerID sender")
-	hparams.append_array(_params(info, ctx.needs, "command"))
-	if cmd.with_ownership:
-		hparams.append("with ownership")
-	hparams.append_array(_withouts(info, f.name))
-	_emit_body(ctx, f, info.file, "\n%s%scommand(%s) %s_%s(%s)" % ["[Secret]\n" if cmd.get("secret", false) else "", "dev " if cmd.get("dev", false) else "", ", ".join(values), info.name, f.name, ", ".join(hparams)], [])
+	return ctx
 
 
-# A helper (a function whose name doesn't start with `_` and isn't bound as a tick/handler/command/local).
-func _analyse_helpers(c: Dictionary) -> void:
-	var info: Dictionary = _classes[c.name]
-	for f in c.funcs + info.copies.values():
-		if not f.read or f.name.begins_with("_") or f.get("rpc", false):
+# A name for a function made here that none of the scripts' has
+func _unused_name(name: String) -> String:
+	while has_function(name):
+		name += "_"
+	return name
+
+
+## The function a call for a node of `of` or a class under it goes to, where they write `name` again. `variants`: [[class,
+## function], ...], the one a node of `of` itself runs first
+func by_class(of: String, name: String, variants: Array) -> String:
+	var key := "%s.%s" % [of, name]
+	if not _by_class.has(key):
+		var fn := "%s_%s" % [of, _unused_name(name + "_any")]
+		_by_class[key] = {"fn": fn, "variants": variants, "names": [fn]}
+	return _by_class[key].fn
+
+
+func _emit_by_class() -> void:
+	for key: String in _by_class:
+		var any: Dictionary = _by_class[key]
+		if any.variants.is_empty():   # A command's, written with it
 			continue
-		if info.bound_sim.has(f.name) or info.bound_local.has(f.name):
-			continue
-		var quiet := errors.size()
-		var ctx := _new_ctx(info, f, "helper")
-		ctx.analyzing = true
-		ctx.run(f.body)
-		errors.resize(quiet)   # said when the helper is written
-		var key: String = "%s.%s" % [c.name, f.name]
-		if not _needs.has(key):
-			_needs[key] = _needs_new()
-		_needs[key].merge(ctx.needs)
+		var cls: String = any.variants[0][0]
+		var f: Dictionary = any.variants[0][1]
+		var params := []
+		var args := []
+		for i in f.params.size():
+			params.append("%s%s %s" % ["mut " if written_params(cls, f.name).has(i) else "",
+				_param_type(param_gd_type(cls, f.name, i, f.params[i].type), cls), f.params[i].name])
+			args.append(f.params[i].name)
+		var rtype := ret_gd_type(cls, f.name, f.ret)
+		var waits: bool = any.variants.any(func(v: Array) -> bool: return _ctx_script._stmts_have_await(v[1].body))
+		var cases := []
+		for v: Array in any.variants:
+			var fn := "%s_%s" % [v[0], f.name]
+			if waits and not _ctx_script._stmts_have_await(v[1].body):   # over at once, as awaiting it is in Godot
+				var over := "%s_%s" % [v[0], _unused_name(f.name + "_over")]
+				_emit("\nasync void %s(%s) { %s(%s); }" % [over, ", ".join(params), fn, ", ".join(args)], _classes[v[0]].file, v[1].line)
+				any.names.append(over)
+				fn = over
+			cases.append([v[0], fn, waits])
+		_pick_class(key.get_slice(".", 0), any.fn, params, "void" if rtype in ["", "void"] else _purr_type(rtype, cls), cases, _classes[cls].file, f.line)
+
+
+# `cases`: [[class, its function, whether it waits], ...], the one for a node of `of` itself first
+func _pick_class(of: String, fn: String, params: Array, ret: String, cases: Array, file: String, line: int) -> void:
+	var order := range(1, cases.size())   # the deepest class first
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var da: int = _classes[cases[a][0]].chain.size()
+		var db: int = _classes[cases[b][0]].chain.size()
+		return da > db or (da == db and a < b))
+	var picks := PackedStringArray()
+	for i: int in order:
+		picks.append("%s: %s" % [cases[i][0], cases[i][1]])
+	picks.append(cases[0][1])
+	_emit("\n%s %s(%s) given (Entity<%s> purrTarget) = %s;" % ["Task" if cases.any(func(one: Array) -> bool: return one[2]) else ret, fn,
+		", ".join(params), of, ", ".join(picks)], file, line)
 
 
 static func _is_plain_helper(info: Dictionary, f: Dictionary) -> bool:
@@ -3028,15 +3094,8 @@ static func _is_plain_helper(info: Dictionary, f: Dictionary) -> bool:
 # An ancestor's bound function that a child calls with `super`: also written as a helper of that class (`<Class>_<fn>_Super`)
 func _want_super(cls: String, f: Dictionary) -> void:
 	var key: String = "%s.%s" % [cls, f.name]
-	if _super_targets.has(key):
-		return
-	_super_targets[key] = f
-	var quiet := errors.size()
-	var ctx := _new_ctx(_classes[cls], f, "helper")
-	ctx.analyzing = true
-	ctx.run(f.body)
-	errors.resize(quiet)
-	_needs[key] = ctx.needs
+	if not _super_targets.has(key):
+		_super_targets[key] = f
 
 
 func _helper(info: Dictionary, f: Dictionary, fn_name := "") -> void:
@@ -3052,8 +3111,6 @@ func _helper(info: Dictionary, f: Dictionary, fn_name := "") -> void:
 			_type_error(p.get("line", f.line), p.get("col", 1), "PGD0056", "`%s` parameter `%s`" % [f.name, p.name], ptype, "%s: float" % p.name)
 			return
 		params.append(_param_text(info.name, f, pi, t, pre))
-	var n: RefCounted = _needs.get("%s.%s" % [info.name, f.name], ctx.needs)
-	params.append_array(_params(info, n, "helper"))
 	var ret := "void"
 	var rtype := ret_gd_type(info.name, f.name, f.ret)
 	if rtype != "" and rtype != "void":
@@ -3067,7 +3124,7 @@ func _helper(info: Dictionary, f: Dictionary, fn_name := "") -> void:
 		_error(f.line, 1, "PGD0058", "`%s` can't both await and return a value. Remove the return value." % f.name)
 		return
 	var out_name := fn_name if fn_name != "" else "%s_%s" % [info.name, f.name]
-	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % ["async " if ctx.awaits else "", ret, out_name, ", ".join(params)], pre)
+	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)%s" % ["async " if ctx.awaits else "", ret, out_name, ", ".join(params), _given(info, ctx.needs)], pre)
 
 
 # ---------------------------------------------------------------------------
@@ -4858,8 +4915,6 @@ func _godot_helpers() -> void:
 			var p: Array = sets[name]
 			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics else ""
 			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { t.%s = %s; }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "", p[2], p[4] if p.size() > 3 else "v"], "", 0)
-	for key in _calls:
-		_emit(_calls[key], "", 0)
 	if _helpers_used.has("Impulse"):
 		_emit("    void Impulse(mut World world, Entity e, %s impulse)\n    {\n        Expected(e);\n        if (world.Has<%s.Body>(e)) world.Edit<%s.Body>(e, b) { b.impulse += impulse; }\n    }" % ["float2" if flat else "float3", box(), box()], "", 0)
 	for key in _extra_helpers:
@@ -5946,25 +6001,14 @@ func _check_form_functions(form: Dictionary, used: Array) -> bool:
 	return ok
 
 
-func _bt_leaf_union(bti: Dictionary) -> RefCounted:
-	var u := _needs_new()
-	for leaf in bti.leaves:
-		var k := "%s.%s" % [bti.cls, leaf]
-		if _needs.has(k):
-			u.merge(_needs[k])
-	u.comp = 2
-	u.time = true
-	return u
-
-
 func _emit_behavior_trees() -> void:
 	for key in _behavior_trees:
 		var bti: Dictionary = _behavior_trees[key]
 		if bti.bad or not bti.used:
 			continue
 		var place := "%s.%s" % [_comp_name(bti.cls), bti.place]
-		_emit("\nBehaviorTrees.Status %s(%s)\n{\n    tree (%s, time.tick)\n    {" % [bti.run,
-			", ".join(_params(_classes[bti.cls], _bt_leaf_union(bti), "helper")), place], bti.file, bti.line)
+		_emit("\nBehaviorTrees.Status %s() given (mut %s %s, Time time)\n{\n    tree (%s, time.tick)\n    {" % [bti.run,
+			bti.cls, _comp_name(bti.cls), place], bti.file, bti.line)
 		_emit_bt_node(bti, bti.root, "        ")
 		_emit("    }\n    return %s.last;\n}" % place, bti.file, bti.line)
 
@@ -6146,22 +6190,9 @@ func _sm_method(e: Dictionary, smi: Dictionary):
 	return null
 
 
-# What the run needs: what each state's functions need, and the component it writes and the tick
-func _sm_union(smi: Dictionary) -> RefCounted:
-	var u := _needs_new()
-	for s in smi.states:
-		for m in [s.enter, s.simulate, s.exit]:
-			if m != "" and _needs.has("%s.%s" % [smi.cls, m]):
-				u.merge(_needs["%s.%s" % [smi.cls, m]])
-	u.comp = 2
-	u.time = true
-	return u
-
-
 # A call of a state's function or of a tree's leaf, from the machine's or the tree's Run
 func _form_call(form: Dictionary, m: String) -> String:
-	var ln: RefCounted = _needs.get("%s.%s" % [form.cls, m], _needs_new())
-	return "%s_%s(%s)" % [form.cls, m, ", ".join(_args(_classes[form.cls], ln, "me"))]
+	return "%s_%s()" % [form.cls, m]
 
 
 func _emit_state_machines() -> void:
@@ -6170,8 +6201,8 @@ func _emit_state_machines() -> void:
 		if smi.bad or not smi.used:
 			continue
 		var comp := _comp_name(smi.cls)
-		_emit("\nvoid %s(%s)\n{\n    machine (%s.%s, %s.%s, time.tick)\n    {" % [smi.run,
-			", ".join(_params(_classes[smi.cls], _sm_union(smi), "helper")), comp, smi.place, comp, smi.state], smi.file, smi.line)
+		_emit("\nvoid %s() given (mut %s %s, Time time)\n{\n    machine (%s.%s, %s.%s, time.tick)\n    {" % [smi.run, smi.cls, comp,
+			comp, smi.place, comp, smi.state], smi.file, smi.line)
 		for s in smi.states:
 			var parts := ["        case %s.%s:" % [_enums[smi.enum].purr, s.member]]
 			for part in ["enter", "simulate", "exit"]:

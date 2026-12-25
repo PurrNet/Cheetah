@@ -27,8 +27,8 @@ system Nest_OnTick(mut Nest nest)
     nest.age += 1;
     if (nest.age == 1)
     {
-        Nest_Outer(nest);
-        Nest_Holder(nest);
+        Nest_Outer();
+        Nest_Holder();
     }
     if (nest.age != 2) return;
     if (nest.mode == 1) Task.CancelAll(this, Nest_Outer);
@@ -65,13 +65,7 @@ component Striker
 system Striker_OnTick(mut Striker striker, mut World world)
 {
     striker.age += 1;
-    if (striker.age == 1)
-    {
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_Poke(target, world, this);
-        }
-    }
+    if (striker.age == 1) Target_Poke(this) at striker.target;
     if (striker.age != 3) return;
     if (striker.mode == 1) Task.CancelAll(striker.target, Target_Flash);
     if (striker.mode == 2) Target_StopAllCoroutinesOf(striker.target);
@@ -162,46 +156,46 @@ system Target_OnTick(mut Target target)
     {
         this.Send(Target_Ring_Invoked { seconds = 0.5, asked = Target_Ring_Asked(target) });
         this.Send(Target_Chime_Repeated { seconds = 0.1, every = 0.2, asked = Target_Chime_Asked(target) });
-        Target_Flash(target);
+        Target_Flash();
     }
     if (target.mode == 9 && target.age == 3) Target_StopAllCoroutines(target);
 }
 
-async void Nest_Outer(mut Nest nest)
+async void Nest_Outer() given (mut Nest nest)
 {
     var stops = nest.outerStops;
-    await Nest_Inner(nest);
+    await Nest_Inner();
     if (nest.outerStops != stops) return;
     nest.outerDone = nest.age;
 }
 
-async void Nest_Holder(mut Nest nest)
+async void Nest_Holder() given (mut Nest nest)
 {
     var stops = nest.holderStops;
     {
-        Task started = Nest_Inner(nest);
+        Task started = Nest_Inner();
         await started;
     }
     if (nest.holderStops != stops) return;
     nest.heldDone = nest.age;
 }
 
-void Target_Poke(mut Target target, mut World world, Entity<Striker> by)
+void Target_Poke(Entity<Striker> by) given (Target target, mut World world)
 {
-    Target_Ping(target, world, by);
+    Target_Ping(by);
 }
 
-void Target_Ring(mut Target target)
+void Target_Ring() given (mut Target target)
 {
     target.rings += 1;
 }
 
-void Target_Chime(mut Target target)
+void Target_Chime() given (mut Target target)
 {
     target.chimes += 1;
 }
 
-async void Target_Flash(mut Target target)
+async void Target_Flash() given (mut Target target)
 {
     var stops = target.flashStops;
     while (true)
@@ -212,7 +206,7 @@ async void Target_Flash(mut Target target)
     }
 }
 
-async void Nest_Inner(mut Nest nest)
+async void Nest_Inner() given (mut Nest nest)
 {
     var stops = nest.innerStops;
     nest.innerRuns += 1;
@@ -221,7 +215,7 @@ async void Nest_Inner(mut Nest nest)
     nest.innerDone += 1;
 }
 
-async void Target_Ping(mut Target target, mut World world, Entity<Striker> by)
+async void Target_Ping(Entity<Striker> by) given (Target target, mut World world)
 {
     var stops = target.pingStops;
     while (true)
@@ -246,7 +240,7 @@ async event(Target_Ring_Invoked invoked) Target_Ring_Invoke(mut Target target)
     await Wait.Seconds(invoked.seconds);
     if (invoked.asked != target.ringCancels) return;
     target.ringWaiting -= 1;
-    Target_Ring(target);
+    Target_Ring();
 }
 
 event Target_Chime_Repeated
@@ -256,13 +250,13 @@ event Target_Chime_Repeated
     int asked;
 }
 
-async event(Target_Chime_Repeated invoked) Target_Chime_Repeat(mut Target target)
+async event(Target_Chime_Repeated invoked) Target_Chime_Repeat(Target target)
 {
     await Wait.Seconds(invoked.seconds);
     if (invoked.asked != target.chimeCancels) return;
     while (true)
     {
-        Target_Chime(target);
+        Target_Chime();
         await Wait.Seconds(invoked.every);
         if (invoked.asked != target.chimeCancels) return;
     }

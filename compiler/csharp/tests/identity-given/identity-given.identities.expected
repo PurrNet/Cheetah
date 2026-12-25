@@ -1,0 +1,104 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Armored", "class": "Armored", "base": "Body", "file": "Armored.cs", "line": 6, "transform": true,
+      "fields": [],
+      "requires": ["Body"],
+      "interfaces": ["IHurt"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 12, "transform": true,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "20" },
+        { "name": "shoved", "key": "shoved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "burns", "key": "burns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "interfaces": ["IHurt"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Caster", "class": "Caster", "file": "Caster.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "mana", "key": "mana", "kind": "state", "serialized": true, "shape": 0, "default": "20" },
+        { "name": "chimed", "key": "chimed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chanted", "key": "chanted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fizzled", "key": "fizzled", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Caster_Fizzle_Invoke", "method": "Fizzle", "kind": "on", "line": 40 }],
+      "commands": [{ "purr": "Caster_Cast", "method": "Cast", "payload": [0], "line": 16 }] },
+    { "name": "Siren", "class": "Siren", "file": "Siren.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "then", "key": "then", "kind": "unity", "serialized": false },
+        { "name": "loud", "key": "loud", "kind": "state", "serialized": true, "shape": 0, "default": "2" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Ring", "line": 15, "lines": 1, "event": "PurrShown_Game", "id": 2059310535, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] },
+    { "name": "Summer", "class": "Summer", "file": "Summer.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "places", "key": "places", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "from", "key": "from", "kind": "state", "serialized": true, "shape": 0, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Summer_Sums", "method": "Sums", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Tally", "class": "Tally", "file": "Tally.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tally_Counts", "method": "Counts", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Twice", "class": "Twice", "base": "Tally", "file": "Twice.cs", "line": 1, "transform": false,
+      "fields": [],
+      "requires": ["Tally"],
+      "methods": [{ "purr": "Twice_Counts", "method": "Counts", "kind": "simulate", "line": 3 }],
+      "commands": [] },
+    { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "worth", "key": "worth", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "siren", "key": "siren", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "read", "key": "read", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bled", "key": "bled", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "waited", "key": "waited", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "waitedBoth", "key": "waitedBoth", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "faded", "key": "faded", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 12 }, { "purr": "Watcher_Watches", "method": "Watches", "kind": "simulate", "line": 20 }],
+      "commands": [] },
+    { "name": "Wizard", "class": "Wizard", "base": "Caster", "file": "Wizard.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "wit", "key": "wit", "kind": "state", "serialized": true, "shape": 0, "default": "4" }
+      ],
+      "requires": ["Caster"],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Body" },
+    { "form": "entity", "type": "Entity", "of": "Siren" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }, { "purr": "Game_Each", "method": "Each", "kind": "simulate", "line": 40 }], "commands": [] }
+  ] }

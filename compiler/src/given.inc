@@ -1,0 +1,2328 @@
+// What each function is given of its caller: components of the entity it is of, singletons, Time, the World, queries.
+// Every front end lowers a developer's method to a function whose `given` clause
+// says what its own lines name; which functions it calls, and what those reach, is worked out here, once for all of
+// them. The program is written out as plain Purr before a signature is checked: parameters added, arguments passed, a
+// call `at` another entity turned into World calls, a dispatch into its tests. So nothing after this knows of it, and the
+// schedule and the C are those of the same text written by hand. Included by check.c.
+
+typedef enum given_kind {
+    GIVEN_COMPONENT, // Of the entity the code is of
+    GIVEN_SHARED,    // A singleton, the input, ViewTime
+    GIVEN_WORLD,
+    GIVEN_DEVICES,
+    GIVEN_ENTITY,    // The entity itself: `this` in a system
+    GIVEN_ABOVE,     // The matrix of what is above the entity, for a function that asks world.ParentToWorld(self)
+    GIVEN_QUERY,
+} given_kind;
+
+typedef struct given_need {
+    given_kind kind;
+    decl *of;          // The component or singleton; the T of an Entity<T>, or NULL
+    bool unscaled;     // Time.Scale, which can be another name of Time
+    param as;          // As the code that names it writes it, in `unit`
+    const unit *unit;
+    VEC(decl *) parts; // A query's bindings and filters: what each of as.query names
+    int place;         // Among the code's own parameters, or -1 for one to add
+    bool fixed;        // A function's explicit parameter: passed on as it is, and never its caller's business
+    bool overload;     // Only another overload of what's called asks for it
+    bool refused;      // Said to be one this code can't be given (given_refuse)
+    bool tasked;       // A task this code starts takes it: it's the entity's own, never a copy of it
+    const decl *asks;  // The code whose own text names it
+    loc at;            // Where this code comes to need it: its clause, or the call that brings it
+} given_need;
+
+typedef struct given_code given_code;
+
+// One of the game's functions, generic or not
+static bool given_function(const decl *d) { return d->kind == DECL_FUNCTION || (d->kind == DECL_GENERIC && !d->owner); }
+
+// A component changed through the World, by its field, or whole where the field isn't known
+typedef struct given_change {
+    const decl *of;
+    str field;
+} given_change;
+
+struct given_code {
+    decl *code;
+    stmt **body;
+    VEC(given_need) needs;
+    VEC(expr *) calls;          // Every call in its text of a function there's a given_code for
+    VEC(given_code *) callers;
+    VEC(given_code *) alike;     // The other functions of its name
+    VEC(given_code *) overloads; // ...and those a call can't be told from it by its number of arguments
+    int order;                   // Among the program's
+    VEC(str) names;             // Its parameters and locals
+    VEC(str) assigned;          // ...and those that are `mut`
+    VEC(str) got;               // ...and those that are what a TryGet got, and the component of each
+    VEC(decl *) got_of;
+    VEC(const decl *) changes;  // The components it or what it calls changes through the World
+    bool queued;
+    bool method;                // Of a struct or component, or an operator: it can't be given anything
+    bool valued;                // It may name a function as a value, no call (given_function_value)
+    bool waits;                 // An async function that goes through no query before it has waited (given_waits_first)
+    const decl *input;          // An input's Sample, Sanitize or Extrapolate
+    int made;                   // Names made for it
+};
+
+// A row of a query, in its loop: what its bindings read may be changed as the loop goes on
+typedef struct given_row {
+    str name;
+    const given_need *query;
+    VEC(given_change) changed;
+} given_row;
+
+typedef VEC(given_code *) given_codes;
+
+typedef enum given_mode { GIVEN_COLLECT, GIVEN_SCAN, GIVEN_WRITE } given_mode;
+
+typedef struct given_walk {
+    checker *c;
+    given_code *code;
+    given_mode mode;
+    VEC(given_row) rows;
+    VEC(str) held; // The bindings of the Edits around here, and the component and the entity of each
+    VEC(decl *) held_of;
+    VEC(const expr *) held_at;
+    VEC(int) held_moved; // The move that may have made what names the entity another's name, or 0
+    int moves, call_moves; // How many there were, by now and as the call being written began
+    VEC(str) spawned; // The locals that are what this code spawned, with nothing awaited since
+    loc said; // The last call refused for what its entity's owner has
+} given_walk;
+
+static void given_expr(given_walk *w, expr *e);
+static stmt *given_stmt(given_walk *w, stmt *s);
+
+// What a call says of whom its function is given things of, to read; and to write, for the few expressions that have any
+static const given_call *given_in(const expr *e)
+{
+    static const given_call none;
+    return e->given ? e->given : &none;
+}
+
+static given_call *given_of(expr *e)
+{
+    if (!e->given) e->given = NEW(given_call);
+    return e->given;
+}
+
+// ---------------------------------------------------------------------------
+// Names
+
+static decl *given_type_named(checker *c, const unit *from, const str text)
+{
+    decl *other;
+    decl *d = lookup(c->prog, from, text, NAME_TYPE, &other);
+    return d && d->kind == DECL_ALIAS ? resolve_alias_type(c, d).decl : d;
+}
+
+// How code in `from` names `d`: by its name where that's what the name means there, or else exactly
+static str given_text(checker *c, const unit *from, const decl *d, const name_kind kind)
+{
+    decl *other;
+    if (lookup(c->prog, from, d->name, kind, &other) == d && !other) return d->name;
+    if (d->qualified.len > d->name.len) return d->qualified;
+    sb exact = {0}; // The global namespace's: an empty namespace, a dot and the name
+    sb_printf(&exact, "." STR_FMT, STR_ARG(d->name));
+    return (str){exact.data, (int)exact.len};
+}
+
+static bool given_named(const given_code *code, const str name)
+{
+    for (int i = 0; i < code->names.count; i++)
+        if (str_eq(code->names.items[i], name)) return true;
+    return false;
+}
+
+static str given_name(given_code *code, const char *word)
+{
+    for (;;) {
+        sb name = {0};
+        sb_printf(&name, "%s%d", word, ++code->made);
+        const str made = {name.data, (int)name.len};
+        if (given_named(code, made)) continue;
+        vec_push(code->names, made);
+        return made;
+    }
+}
+
+// A name for what a call brought `code`, where the one its function has for it is taken: purrWeapon, of its Weapon
+static str given_name_of(given_code *code, const decl *of)
+{
+    if (!of) return given_name(code, "purrGiven");
+    sb name = {0};
+    sb_printf(&name, "purr" STR_FMT, STR_ARG(of->name));
+    const str made = {name.data, (int)name.len};
+    if (given_named(code, made)) return given_name(code, name.data);
+    vec_push(code->names, made);
+    return made;
+}
+
+// ---------------------------------------------------------------------------
+// Needs
+
+// What a parameter names, or false for one that's the caller's to pass: a value
+static bool given_need_of(checker *c, const unit *from, const param *p, given_need *out)
+{
+    *out = (given_need){.as = *p, .unit = from, .place = -1, .at = p->at};
+    if (p->mode == PARAM_QUERY) {
+        out->kind = GIVEN_QUERY;
+        for (int i = 0; i < p->query.count; i++) {
+            const param *q = &p->query.items[i];
+            decl *of = q->ownership || q->scene ? NULL : given_type_named(c, from, q->type_name);
+            vec_push(out->parts, of);
+        }
+        return true;
+    }
+    if (p->ownership || p->scene || p->verified || p->previous || p->changed) return false;
+    const bool entity = p->type_ref && !p->type_ref->optional && p->type_ref->sizes.count == 0
+        && (str_eq_c(p->type_ref->name, "Entity") || str_eq_c(p->type_ref->name, "LocalEntity"));
+    if (entity) {
+        out->kind = GIVEN_ENTITY;
+        if (p->type_ref->args.count) out->of = given_type_named(c, from, p->type_ref->args.items[0]->name);
+        return true;
+    }
+    if (p->type_ref && (p->type_ref->args.count || p->type_ref->optional || p->type_ref->sizes.count)) return false;
+    decl *d = given_type_named(c, from, p->type_name);
+    if (!d && names_type_as(c, p->type_name, "World")) {
+        out->kind = GIVEN_WORLD;
+        return true;
+    }
+    if (!d) {
+        out->kind = GIVEN_DEVICES;
+        return names_type_as(c, p->type_name, "Devices");
+    }
+    out->of = d;
+    if (d->kind == DECL_COMPONENT) out->kind = GIVEN_COMPONENT;
+    else if (d->kind == DECL_SINGLETON || d->kind == DECL_INPUT || d == c->prog->view_time) out->kind = GIVEN_SHARED;
+    else return false;
+    out->unscaled = d == c->prog->time && !str_eq_c(p->type_name, "Time");
+    return true;
+}
+
+static bool given_same(const given_need *a, const given_need *b)
+{
+    if (a->kind != b->kind || a->unscaled != b->unscaled) return false;
+    if (a->kind == GIVEN_ENTITY || a->kind == GIVEN_ABOVE) return true;
+    if (a->kind != GIVEN_QUERY) return a->of == b->of;
+    if (a->parts.count != b->parts.count) return false;
+    for (int i = 0; i < a->parts.count; i++) { // The same selection, whichever of the two reads its rows
+        bool found = false;
+        const param *p = &a->as.query.items[i];
+        for (int j = 0; j < b->parts.count && !found; j++) {
+            const param *q = &b->as.query.items[j];
+            found = a->parts.items[i] && a->parts.items[i] == b->parts.items[j] && p->previous == q->previous
+                && p->verified == q->verified && p->placement_local == q->placement_local
+                && (p->mode == PARAM_WITHOUT) == (q->mode == PARAM_WITHOUT);
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+static given_need *given_find(given_code *code, const given_need *need)
+{
+    for (int i = 0; i < code->needs.count; i++) {
+        given_need *had = &code->needs.items[i];
+        if (!given_same(had, need) || had->as.mode == PARAM_WITHOUT) continue;
+        if (had->fixed && need->as.mode == PARAM_MUT && had->as.mode != PARAM_MUT) continue;
+        return had;
+    }
+    return NULL;
+}
+
+// `code` needs what `need` says, from the call or clause `at`. True where that's more than it had.
+static bool given_add(given_code *code, const given_need *need, const loc at)
+{
+    given_need *had = given_find(code, need);
+    if (!had) {
+        given_need made = *need;
+        made.place = -1;
+        made.fixed = false;
+        made.at = at;
+        if (made.kind == GIVEN_QUERY) { // Its own list: a filter of it may become a binding
+            made.as.query.items = NULL;
+            made.as.query.count = made.as.query.cap = 0;
+            for (int i = 0; i < need->as.query.count; i++) vec_push(made.as.query, need->as.query.items[i]);
+        }
+        vec_push(code->needs, made);
+        return true;
+    }
+    bool more = (had->overload && !need->overload) || (need->tasked && !had->tasked);
+    had->overload &= need->overload;
+    had->tasked |= need->tasked;
+    if (had->kind == GIVEN_ENTITY && had->of != need->of && had->of && had->asks != code->code) {
+        had->of = NULL; // Two functions that take it as two classes: it's handed on as an Entity
+        more = true;
+    }
+    if (had->kind == GIVEN_QUERY) {
+        for (int i = 0; i < need->parts.count; i++) {
+            const param *p = &need->as.query.items[i];
+            if (!param_binding(p)) continue;
+            for (int j = 0; j < had->parts.count; j++) {
+                param *q = &had->as.query.items[j];
+                if (had->parts.items[j] != need->parts.items[i] || q->mode == PARAM_WITHOUT) continue;
+                if (q->mode == p->mode || q->mode == PARAM_MUT || had->fixed) continue;
+                const param was = *q;
+                *q = *p;
+                if (was.mode == PARAM_READ) q->name = was.name;
+                more = true;
+            }
+        }
+        return more;
+    }
+    if (had->fixed || had->kind == GIVEN_ENTITY) return more;
+    if (had->as.mode == PARAM_WITH && need->as.mode != PARAM_WITH) {
+        had->as.mode = need->as.mode;
+        had->as.name = need->as.name;
+        return true;
+    }
+    if (had->as.mode == PARAM_READ && need->as.mode == PARAM_MUT) {
+        had->as.mode = PARAM_MUT;
+        return true;
+    }
+    return more;
+}
+
+static bool given_of_entity(const given_need *need) { return need->kind == GIVEN_COMPONENT || need->kind == GIVEN_ENTITY; }
+
+// Whether `code` is handed the matrix above its entity by its caller. Code that is run for an entity asks for it, and so
+// does code that calls something `at` another: the schedule then sees whose parents are read, where an entity passed to a
+// function could be anyone's
+static bool given_asks_above(const given_code *code, const expr *call)
+{
+    return given_in(call)->entity || code->code->kind == DECL_SYSTEM || code->code->kind == DECL_INPUT;
+}
+
+// Whether what a call `at` an entity gives the function there is the entity's own, held in an Edit: what it changes, and
+// all that a task takes, its own or one it starts, which is of the entity its components come from
+static bool given_held(const given_code *to, const given_need *need)
+{
+    return need->kind == GIVEN_COMPONENT && !need->fixed && (need->as.mode == PARAM_MUT || need->tasked || to->code->is_async);
+}
+
+static bool given_changes(given_code *code, const decl *component)
+{
+    for (int i = 0; i < code->changes.count; i++)
+        if (code->changes.items[i] == component) return false;
+    vec_push(code->changes, component);
+    return true;
+}
+
+// The query a call `at row.entity` goes over, where the row can have `component`: its binding is what a call that reads
+// the component is given. `at Previous(row.entity)`: the one of the tick's start
+static bool given_is_previous(const expr *entity);
+static param *given_row_part(given_code *code, const expr *call, const decl *component)
+{
+    if (given_in(call)->row < 1) return NULL;
+    given_need *query = &code->needs.items[given_in(call)->row - 1];
+    for (int i = 0; i < query->parts.count; i++) {
+        param *p = &query->as.query.items[i];
+        if (query->parts.items[i] != component || p->mode == PARAM_WITHOUT || p->previous != given_is_previous(given_in(call)->entity) || p->verified) continue;
+        return param_binding(p) || !query->fixed ? p : NULL;
+    }
+    return NULL;
+}
+
+// The component a call `at` an entity `with` a name has of it, or NULL
+static const decl *given_with(const expr *call) { return given_in(call)->held ? given_in(given_in(call)->held)->gives : NULL; }
+
+// `F(...) at Maybe(entity)`: the call runs where the entity is there, and nothing is said where it isn't
+static bool given_is_maybe(const expr *entity)
+{
+    return entity->kind == E_CALL && str_eq_c(entity->name, "Maybe") && entity->args.count == 1;
+}
+
+// `F(...) at Previous(entity)`: of the entity as the tick started
+static bool given_is_previous(const expr *entity)
+{
+    return entity->kind == E_CALL && str_eq_c(entity->name, "Previous") && entity->args.count == 1;
+}
+
+// Code of a program that is `code`, or an overload of it that can't be told from it yet, which all leave their queries out
+static bool given_leaves_queries(const given_code *code)
+{
+    for (int i = 0; i < code->overloads.count; i++)
+        if (!code->overloads.items[i]->waits) return false;
+    return code->waits;
+}
+
+// What a call of `to` in `code` brings it. True where that's more than it had.
+static bool given_pull(given_code *code, const expr *call, given_code *to)
+{
+    const decl *const with = given_with(call);
+    bool more = false, any = false, holds = false;
+    for (int i = 0; i < to->needs.count; i++) {
+        given_need need = to->needs.items[i]; // A copy: `code` can be `to`, whose list grows
+        need.tasked |= need.kind == GIVEN_COMPONENT && to->code->is_async;
+        if (need.fixed || (with && need.kind == GIVEN_COMPONENT && need.of == with)) continue;
+        if (need.kind == GIVEN_QUERY && given_leaves_queries(to)) continue;
+        if (need.kind == GIVEN_ABOVE && given_asks_above(code, call)) {
+            any = true;
+            continue;
+        }
+        if (given_in(call)->entity && given_of_entity(&need)) {
+            param *row = need.kind == GIVEN_COMPONENT ? given_row_part(code, call, need.of) : NULL;
+            if (row && row->mode != PARAM_MUT && given_held(to, &need)) row = NULL;
+            if (row && row->mode == PARAM_WITH) { // The rows were only counted, and now one is read
+                row->mode = PARAM_READ;
+                row->name = given_name_of(code, need.of);
+                row->given_bound = true;
+                more = true;
+            }
+            if (row) continue;
+            any |= need.kind == GIVEN_COMPONENT;
+            holds |= given_held(to, &need);
+            if (need.kind == GIVEN_COMPONENT && need.as.mode == PARAM_MUT) more |= given_changes(code, need.of);
+            continue;
+        }
+        more |= given_add(code, &need, call->at);
+    }
+    for (int i = 0; i < to->changes.count; i++) more |= given_changes(code, to->changes.items[i]);
+    if (any || (given_in(call)->entity && given_is_maybe(given_in(call)->entity))) {
+        const given_need world = {.kind = GIVEN_WORLD, .asks = to->code, .as = {.mode = holds ? PARAM_MUT : PARAM_READ,
+                                  .type_name = str_from("World"), .name = str_from("purrWorld")}};
+        more |= given_add(code, &world, call->at);
+    }
+    return more;
+}
+
+// ---------------------------------------------------------------------------
+// Which function a call is of
+
+static int given_arguments(const decl *fn, const bool least)
+{
+    int count = 0;
+    for (int i = 0; i < fn->params.count; i++) {
+        const param *p = &fn->params.items[i];
+        if (str_eq_c(p->type_name, "Action") && i == fn->params.count - 1) continue;
+        count += !least || !(p->default_value || (fn->is_async && p->mode == PARAM_QUERY));
+    }
+    return count;
+}
+
+static bool given_takes(const decl *fn, const int count)
+{
+    return given_arguments(fn, true) <= count && count <= given_arguments(fn, false);
+}
+
+// The function a call names, among those of its name the first that takes as many arguments, or NULL for a call of
+// anything else: a local, a method, a built-in
+static given_code *given_callee(checker *c, const given_code *from, const expr *e)
+{
+    str text = e->name;
+    if (e->kind == E_METHOD) {
+        const expr *root = chain_root(e->object);
+        str left;
+        if (root->kind != E_NAME || given_named(from, root->name) || !qualified_text(e->object, &left)) return NULL;
+        sb full = {0};
+        sb_printf(&full, STR_FMT "." STR_FMT, STR_ARG(left), STR_ARG(e->name));
+        text = (str){full.data, (int)full.len};
+    } else if (given_named(from, e->name)) {
+        return NULL;
+    }
+    decl *other;
+    decl *fn = lookup(c->prog, from->code->unit, text, NAME_FUNCTION, &other);
+    if (!fn || !fn->given_code) return NULL;
+    given_code *first = fn->given_code;
+    if (given_takes(fn, e->args.count)) return first;
+    for (int i = 0; i < first->alike.count; i++)
+        if (given_takes(first->alike.items[i]->code, e->args.count)) return first->alike.items[i];
+    return first;
+}
+
+// The function a name is where it's no call: one whose value code can only keep where it's given nothing
+static void given_function_value(given_walk *w, const expr *e)
+{
+    if (w->mode == GIVEN_SCAN || (w->mode == GIVEN_WRITE && !w->code->valued) || given_named(w->code, e->name)) return;
+    decl *other;
+    const decl *fn = lookup(w->c->prog, w->code->code->unit, e->name, NAME_FUNCTION, &other);
+    if (w->mode == GIVEN_COLLECT) {
+        w->code->valued |= fn && fn->given_code;
+        return;
+    }
+    for (int i = 0; fn && fn->given_code && i < fn->given_code->needs.count; i++) {
+        if (fn->given_code->needs.items[i].fixed) continue;
+        diag_error(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
+                   STR_ARG(fn->name));
+        diag_note("call it here, or take what it needs as parameters");
+        return;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The text made
+
+static expr *given_new(const expr_kind kind, const loc at)
+{
+    expr *e = NEW(expr);
+    e->kind = kind;
+    e->at = at;
+    e->spawn_archetype = -1;
+    return e;
+}
+
+static expr *given_new_name(const str name, const loc at)
+{
+    expr *e = given_new(E_NAME, at);
+    e->name = name;
+    return e;
+}
+
+static stmt *given_new_stmt(const stmt_kind kind, const loc at)
+{
+    stmt *s = NEW(stmt);
+    s->kind = kind;
+    s->at = at;
+    s->end = at;
+    return s;
+}
+
+static stmt *given_run(expr *value)
+{
+    stmt *s = given_new_stmt(S_EXPR, value->at);
+    s->value = value;
+    return s;
+}
+
+static type_ref *given_ref(const str name, const type_ref *arg, const loc at)
+{
+    type_ref *r = NEW(type_ref);
+    r->name = name;
+    r->at = r->name_at = r->end = at;
+    r->text = name;
+    if (!arg) return r;
+    sb text = {0};
+    sb_printf(&text, STR_FMT "<" STR_FMT ">", STR_ARG(name), STR_ARG(arg->text));
+    r->text = (str){text.data, (int)text.len};
+    vec_push(r->args, (type_ref *)arg);
+    vec_push(r->arg_mut, ((loc){0}));
+    return r;
+}
+
+// Entity<C>(entity), of an entity its caller knows as something else
+static bool given_is_cast(const expr *e)
+{
+    return e->kind == E_CALL && str_eq_c(e->name, "Entity") && e->type_args.count == 1 && e->args.count == 1 && !given_in(e)->entity;
+}
+
+static expr *given_cast(expr *entity, const str component)
+{
+    expr *e = given_new(E_CALL, entity->at);
+    e->name = str_from("Entity");
+    vec_push(e->type_args, given_ref(component, NULL, entity->at));
+    vec_push(e->args, entity);
+    return e;
+}
+
+// Names and members alone: the same however often it's read
+static bool given_plain(const expr *e)
+{
+    for (; e->kind == E_MEMBER; e = e->object) { }
+    return e->kind == E_NAME || e->kind == E_THIS || (given_is_cast(e) && given_plain(e->args.items[0]));
+}
+
+static expr *given_copy(const expr *e)
+{
+    expr *copy = NEW(expr);
+    *copy = *e;
+    if (e->given) *(copy->given = NEW(given_call)) = *e->given;
+    if (e->object) copy->object = given_copy(e->object);
+    if (e->lhs) copy->lhs = given_copy(e->lhs);
+    if (e->rhs) copy->rhs = given_copy(e->rhs);
+    if (e->cond) copy->cond = given_copy(e->cond);
+    copy->args.items = NULL;
+    copy->args.count = copy->args.cap = 0;
+    for (int i = 0; i < e->args.count; i++) vec_push(copy->args, given_copy(e->args.items[i]));
+    copy->inits.items = NULL;
+    copy->inits.count = copy->inits.cap = 0;
+    for (int i = 0; i < e->inits.count; i++) {
+        field_init init = e->inits.items[i];
+        if (init.value) init.value = given_copy(init.value);
+        vec_push(copy->inits, init);
+    }
+    return copy;
+}
+
+// world.Get<C>(entity), world.Has<C>(entity), and world.Edit<C>(entity, held) with its block to come. `entity` is the
+// call's own, no node of what a developer wrote
+static expr *given_world_call(given_walk *w, const char *what, const decl *component, expr *entity)
+{
+    const given_need world = {.kind = GIVEN_WORLD, .as = {.mode = PARAM_READ}};
+    const given_need *had = given_find(w->code, &world);
+    expr *e = given_new(E_METHOD, entity->at);
+    e->object = given_new_name(had ? had->as.name : str_from("purrWorld"), entity->at);
+    e->name = str_from(what);
+    entity->given_whose = true;
+    vec_push(e->args, entity);
+    if (!component) return e;
+    const type_ref *arg = given_ref(given_text(w->c, w->code->code->unit, component, NAME_TYPE), NULL, entity->at);
+    e->type_arg = arg->text;
+    e->type_arg_at = e->type_arg_qual_at = entity->at;
+    e->type_arg_ref = arg;
+    vec_push(e->type_args, arg);
+    return e;
+}
+
+// `entity` as an Entity<component>
+static expr *given_as(given_walk *w, const expr *entity, const decl *component)
+{
+    const str name = given_text(w->c, w->code->code->unit, component, NAME_TYPE);
+    if (entity->given_as && str_eq(entity->type_args.items[0]->text, name)) return given_copy(entity);
+    expr *as = given_cast(given_copy(entity), name);
+    as->given_as = true;
+    return as;
+}
+
+// `row.entity`, of a loop around here
+static bool given_is_row(const given_walk *w, const expr *entity)
+{
+    if (entity->kind != E_MEMBER || entity->object->kind != E_NAME || !str_eq_c(entity->member, "entity")) return false;
+    for (int i = 0; i < w->rows.count; i++)
+        if (str_eq(w->rows.items[i].name, entity->object->name)) return true;
+    return false;
+}
+
+// `entity`, for a World call of its `component`: one of the game's as an Entity of that, so that the schedule knows whose it
+// is where nothing else says (where its own type does, check_world_call goes by that); an engine's or a package's (a
+// Transform, a body) as what it was written as, since to be of so common a component says nothing
+static expr *given_holder(given_walk *w, const expr *entity, const decl *component)
+{
+    if (given_is_row(w, entity)) return given_copy(entity); // Of whatever its rows have, and reached as the row's is
+    if (is_transform(w->c->prog, component) || package_of(component)) return given_copy(entity);
+    return given_as(w, entity, component);
+}
+
+// The code's query of that name is used otherwise than by a loop over it: its rows are read where this doesn't see
+static void given_keep_query(const given_walk *w, const expr *name)
+{
+    if (w->mode != GIVEN_WRITE || !name || name->kind != E_NAME) return;
+    for (int i = 0; i < w->code->needs.count; i++) {
+        const given_need *need = &w->code->needs.items[i];
+        if (need->kind != GIVEN_QUERY || !str_eq(need->as.name, name->name)) continue;
+        for (int k = 0; k < need->as.query.count; k++) need->as.query.items[k].given_kept = true;
+    }
+}
+
+static void given_keep_row(const given_walk *w, const expr *name)
+{
+    given_keep_query(w, name);
+    for (int i = 0; w->mode == GIVEN_WRITE && name->kind == E_NAME && i < w->rows.count; i++) {
+        const given_row *row = &w->rows.items[i];
+        for (int k = 0; str_eq(row->name, name->name) && k < row->query->as.query.count; k++)
+            row->query->as.query.items[k].given_kept = true;
+    }
+}
+
+// What this code passes on for `need`, its own name for it
+static expr *given_pass(given_walk *w, const given_need *need, const loc at)
+{
+    if (need->kind == GIVEN_ABOVE && w->code->code->kind == DECL_SYSTEM)
+        return given_world_call(w, "ParentToWorld", NULL, given_new(E_THIS, at));
+    const given_need *had = given_find(w->code, need);
+    if (had && need->kind == GIVEN_QUERY)
+        for (int k = 0; k < had->as.query.count; k++) had->as.query.items[k].given_kept = true;
+    if (need->kind != GIVEN_ENTITY) return given_new_name(had ? had->as.name : need->as.name, at);
+    const bool system = w->code->code->kind == DECL_SYSTEM;
+    expr *entity = system ? given_new(E_THIS, at) : given_new_name(had ? had->as.name : need->as.name, at);
+    return need->of && (system || !had || had->of != need->of) ? given_as(w, entity, need->of) : entity;
+}
+
+// A method of a list, a map or a text that's known to change nothing by its name, or by the lambda it takes
+static bool given_only_reads(const expr *call)
+{
+    static const char *const reads[] = {"Contains", "ContainsKey", "Count", "Get", "Has", "IndexOf", "Length", "Substring", "ToString"};
+    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++)
+        if (str_eq_c(call->name, reads[i])) return true;
+    return call->args.count && call->args.items[0]->lambda_params.count;
+}
+
+// Whether `e` has something in it that may change what the code around it reads: a call that changes a component, a
+// statement's own operator, a list's method
+static bool given_acts(const expr *e)
+{
+    if (!e) return false;
+    if (e->kind == E_STEP || e->kind == E_AWAIT || e->is_out || e->block) return true;
+    if (e->kind == E_METHOD && e->object && e->object->kind != E_NAME && !given_only_reads(e)) return true;
+    const given_code *to = given_in(e)->callee;
+    if (to && to->changes.count) return true;
+    for (int i = 0; to && i < to->code->params.count; i++)
+        if (to->code->params.items[i].mode == PARAM_MUT) return true;
+    for (int i = 0; to && i < to->needs.count; i++)
+        if (to->needs.items[i].as.mode == PARAM_MUT) return true;
+    if (given_acts(e->object) || given_acts(e->lhs) || given_acts(e->rhs) || given_acts(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++)
+        if (given_acts(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++)
+        if (given_acts(e->inits.items[i].value)) return true;
+    return false;
+}
+
+static bool given_passed_acts(const expr *call)
+{
+    for (int i = 0; i < call->args.count; i++)
+        if (given_acts(call->args.items[i])) return true;
+    return false;
+}
+
+// Puts `first` before the arguments a call wrote
+static void given_put(expr *e, expr *const *first, const int count)
+{
+    if (!count) return;
+    // What the function reads of its entity, it reads once what it's passed is worked out: Weigh(Grow()) weighs the grown one
+    if (given_passed_acts(e)) given_of(e)->first = count;
+    const int written = e->args.count;
+    expr **args = arena_alloc(sizeof(expr *) * (size_t)(written + count));
+    memcpy(args, first, sizeof(expr *) * (size_t)count);
+    for (int i = 0; i < written; i++) args[count + i] = e->args.items[i];
+    e->args.items = args;
+    e->args.count = e->args.cap = written + count;
+    if (!e->arg_names.count) return;
+    const int named = e->arg_names.count;
+    str *names = arena_alloc(sizeof(str) * (size_t)(named + count));
+    loc *at = arena_alloc(sizeof(loc) * (size_t)(named + count));
+    for (int i = 0; i < count; i++) names[i] = str_from("");
+    memcpy(names + count, e->arg_names.items, sizeof(str) * (size_t)named);
+    memcpy(at + count, e->arg_name_at.items, sizeof(loc) * (size_t)named);
+    e->arg_names.items = names;
+    e->arg_name_at.items = at;
+    e->arg_names.count = e->arg_names.cap = e->arg_name_at.count = e->arg_name_at.cap = named + count;
+}
+
+// A call for the entity the code is of
+static void given_call_here(given_walk *w, expr *e, const given_code *to)
+{
+    VEC(expr *) first = {0};
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        if (need->fixed || (need->kind == GIVEN_QUERY && given_leaves_queries(to))) continue;
+        const bool had = given_in(e)->held && need->kind == GIVEN_COMPONENT && need->of == given_with(e);
+        vec_push(first, had ? given_new_name(given_in(e)->held->name, e->at) : given_pass(w, need, e->at));
+    }
+    given_put(e, first.items, first.count);
+}
+
+// `row.unit`, for a call `at row.entity`: NULL where the loop may have changed it since it came to the row, and for a call
+// that changes it unless the query hands it to change, as one of this machine's handlers does
+static bool given_reads_changed(const given_row *row, const decl *component, str field);
+static expr *given_row_binding(given_walk *w, const expr *call, const decl *component, const bool changes, const loc at)
+{
+    param *part = given_row_part(w->code, call, component);
+    if (!part) return NULL;
+    if (changes && part->mode != PARAM_MUT) {
+        part->given_reread = true; // Only asked for, so that the row is of an entity that has it to change
+        return NULL;
+    }
+    // A system that changes the component of others through its World can put that off, and go across threads, where no
+    // query of its reads it (gather_codegen.inc)
+    if (part->given_bound && w->code->code->kind == DECL_SYSTEM)
+        for (int i = 0; i < w->code->changes.count; i++)
+            if (w->code->changes.items[i] == component) return NULL;
+    const expr *row = chain_root(part->previous ? given_in(call)->entity->args.items[0] : given_in(call)->entity);
+    for (int i = w->rows.count - 1; i >= 0; i--) {
+        if (!str_eq(w->rows.items[i].name, row->name)) continue;
+        if (part->mode != PARAM_MUT && !part->previous && given_reads_changed(&w->rows.items[i], component, (str){0})) return NULL;
+        expr *binding = given_new(E_MEMBER, at);
+        binding->object = given_new_name(row->name, at);
+        binding->member = part->name;
+        part->given_kept = true;
+        return binding;
+    }
+    return NULL;
+}
+
+// Whether two names, or members of them, are written alike, whatever component each is said to have
+static bool given_same_place(const expr *a, const expr *b)
+{
+    while (given_is_cast(a)) a = a->args.items[0];
+    while (given_is_cast(b)) b = b->args.items[0];
+    if (a->kind != b->kind) return false;
+    if (a->kind == E_MEMBER) return str_eq(a->member, b->member) && given_same_place(a->object, b->object);
+    return a->kind == E_THIS || (a->kind == E_NAME && str_eq(a->name, b->name));
+}
+
+// A call's entity's `component` where the code has it already: by the name the call says (`with bag`), or by that of an
+// Edit around here of the same entity. NULL where it has to be asked for
+static expr *given_at_hand(const given_walk *w, const expr *call, const expr *entity, const decl *component)
+{
+    if (given_with(call) == component) return given_new_name(given_in(call)->held->name, call->at);
+    for (int i = w->held.count - 1; i >= 0 && given_plain(entity); i--) {
+        const int moved = w->held_moved.items[i];
+        if (w->held_of.items[i] != component || (moved && moved <= w->call_moves) || !given_plain(w->held_at.items[i])) continue;
+        if (given_same_place(w->held_at.items[i], entity)) return given_new_name(w->held.items[i], call->at);
+    }
+    return NULL;
+}
+
+// In what's passed to a call that goes in an Edit of `entity`'s `component`, that component read by the World is `held`: it
+// is as it was before the call there, and a Get beside an Edit of the same entity is refused
+static void given_read_held(given_walk *w, expr *e, const decl *component, const expr *entity, const str held)
+{
+    if (!e) return;
+    if (e->kind == E_METHOD && str_eq_c(e->name, "Get") && e->type_arg.len && e->args.count == 1 && given_plain(e->args.items[0])
+        && given_same_place(e->args.items[0], entity) && given_type_named(w->c, w->code->code->unit, e->type_arg) == component) {
+        *e = *given_new_name(held, e->at);
+        return;
+    }
+    given_read_held(w, e->object, component, entity, held);
+    given_read_held(w, e->lhs, component, entity, held);
+    given_read_held(w, e->rhs, component, entity, held);
+    given_read_held(w, e->cond, component, entity, held);
+    for (int i = 0; i < e->args.count; i++) given_read_held(w, e->args.items[i], component, entity, held);
+    for (int i = 0; i < e->inits.count; i++) given_read_held(w, e->inits.items[i].value, component, entity, held);
+}
+
+// `Expected(entity, "message")`, as the entity of a call: said by the first World call it becomes
+static const expr *given_marked(const expr *entity)
+{
+    if (entity->kind != E_CALL) return NULL;
+    if (str_eq_c(entity->name, "Expected") && entity->args.count == 2) return entity;
+    return given_is_maybe(entity) || given_is_previous(entity) ? entity : NULL;
+}
+
+// F(...) at entity, once: `entity` is one that can be read again. The Edits that hold what it changes come back in
+// `held`, for the call to go in; `e` is the call itself.
+typedef VEC(expr *) given_exprs;
+static void given_call_at(given_walk *w, expr *e, const given_code *to, const expr *entity, given_exprs *held)
+{
+    const expr *mark = given_marked(entity);
+    if (mark) entity = mark->args.items[0];
+    const bool previous = mark && given_is_previous(mark);
+    if (previous) mark = NULL;
+    const expr *root = chain_root(entity); // Named, though nothing may come to be read of it
+    for (int i = 0; root->kind == E_NAME && i < w->code->code->params.count; i++) {
+        param *p = &w->code->code->params.items[i];
+        if (str_eq(p->name, root->name)) p->given_named = true;
+    }
+    VEC(expr *) first = {0};
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        if (need->fixed || (need->kind == GIVEN_QUERY && given_leaves_queries(to))) continue;
+        if (need->kind == GIVEN_ENTITY) {
+            vec_push(first, need->of ? given_as(w, entity, need->of) : given_copy(entity));
+            continue;
+        }
+        if (need->kind == GIVEN_ABOVE) {
+            vec_push(first, given_world_call(w, "ParentToWorld", NULL, given_copy(entity)));
+            continue;
+        }
+        if (previous && need->kind == GIVEN_COMPONENT) {
+            expr *row = given_row_binding(w, e, need->of, false, e->at);
+            vec_push(first, row ? row : given_world_call(w, "GetPrevious", need->of, given_holder(w, entity, need->of)));
+            continue;
+        }
+        if (need->kind != GIVEN_COMPONENT) {
+            vec_push(first, given_pass(w, need, e->at));
+            continue;
+        }
+        expr *had = given_at_hand(w, e, entity, need->of);
+        if (had) {
+            vec_push(first, had);
+            for (int k = 0; k < e->args.count; k++) given_read_held(w, e->args.items[k], need->of, entity, had->name);
+            continue;
+        }
+        expr *row = given_row_binding(w, e, need->of, given_held(to, need), e->at);
+        if (row) {
+            vec_push(first, row);
+            continue;
+        }
+        expr *of = given_holder(w, entity, need->of);
+        if (mark) {
+            expr *said = given_new(E_CALL, mark->at);
+            said->name = mark->name;
+            vec_push(said->args, of);
+            if (given_is_maybe(mark)) {
+                of = said;
+            } else { // Said once
+                vec_push(said->args, given_copy(mark->args.items[1]));
+                of = said;
+                mark = NULL;
+            }
+        }
+        if (given_held(to, need)) {
+            expr *edit = given_world_call(w, "Edit", need->of, of);
+            edit->given_edit = true;
+            const str name = given_name(w->code, "purrHeld");
+            vec_push(edit->args, given_new_name(name, e->at));
+            vec_push(*held, edit);
+            vec_push(first, given_new_name(name, e->at));
+            for (int k = 0; k < e->args.count; k++) given_read_held(w, e->args.items[k], need->of, entity, name);
+        } else {
+            vec_push(first, given_world_call(w, "Get", need->of, of));
+        }
+    }
+    given_put(e, first.items, first.count);
+    given_of(e)->entity = NULL;
+}
+
+static stmt *given_in_edits(const given_exprs *held, stmt *inner)
+{
+    for (int i = held->count - 1; i >= 0; i--) {
+        expr *edit = held->items[i];
+        edit->stacked = held->count > 1;
+        if (inner->kind != S_BLOCK && i == held->count - 1) {
+            stmt *block = given_new_stmt(S_BLOCK, inner->at);
+            vec_push(block->stmts, inner);
+            inner = block;
+        }
+        edit->block = inner;
+        inner = given_run(edit);
+    }
+    return inner;
+}
+
+static given_code *given_registered(checker *c, decl *d, stmt **body);
+
+// The game's component the entity of a call of `to` has, which says whose entity it is: NULL where nothing says
+static decl *given_type_of(checker *c, const given_code *to)
+{
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        const bool entitys = need->kind == GIVEN_COMPONENT || need->kind == GIVEN_ENTITY;
+        if (entitys && !need->fixed && need->of && !is_transform(c->prog, need->of) && !package_of(need->of)) return need->of;
+    }
+    return NULL;
+}
+
+// The function made for the calls of `to` at an entity whose value is used, or whose entity is worked out: it takes the
+// entity and what `to` takes, and returns what `to` does, or the type's default where the entity lacks what `to` changes
+static decl *given_wrapper(given_walk *w, given_code *to)
+{
+    decl *fn = to->code;
+    if (fn->given_wrapper) return fn->given_wrapper;
+    decl *made = NEW(decl);
+    made->kind = DECL_FUNCTION;
+    sb name = {0};
+    sb_printf(&name, "purrAt_" STR_FMT, STR_ARG(fn->name));
+    made->name = (str){name.data, (int)name.len};
+    sb full = {0};
+    if (fn->qualified.len > fn->name.len) sb_printf(&full, "%.*s", fn->qualified.len - fn->name.len, fn->qualified.ptr);
+    sb_printf(&full, STR_FMT, STR_ARG(made->name));
+    made->qualified = (str){full.data, (int)full.len};
+    made->at = made->body_at = made->end = fn->at;
+    made->unit = fn->unit;
+    made->is_dev = fn->is_dev;
+    made->return_type_at = fn->return_type_at;
+    made->return_type_qual_at = fn->return_type_qual_at;
+    made->return_type_name = fn->return_type_name;
+    made->return_type_ref = fn->return_type_ref;
+    made->fails_at = fn->fails_at;
+    made->fails_name = fn->fails_name;
+    made->fails_type_at = fn->fails_type_at;
+    made->fails_type_qual_at = fn->fails_type_qual_at;
+    made->fails_ref = fn->fails_ref;
+    const bool nothing = str_eq_c(fn->return_type_name, "void");
+    if (fn->is_async) { // Its task, started here as the entity's
+        const type_ref *task = given_ref(str_from("Task"), nothing ? NULL : fn->return_type_ref, fn->at);
+        made->return_type_ref = task;
+        made->return_type_name = task->text;
+    }
+    param entity = {.mode = PARAM_READ, .type_name = str_from("Entity"), .name = str_from("purrTarget"), .at = fn->at,
+                    .type_at = fn->at, .type_qual_at = fn->at, .name_at = fn->at, .function_param = true};
+    const decl *whose = given_type_of(w->c, to);
+    const type_ref *of = whose ? given_ref(given_text(w->c, fn->unit, whose, NAME_TYPE), NULL, fn->at) : NULL;
+    entity.type_ref = given_ref(entity.type_name, of, fn->at);
+    entity.type_name = entity.type_ref->text;
+    vec_push(made->params, entity);
+    expr *call = given_new(E_CALL, fn->at);
+    call->name = given_text(w->c, fn->unit, fn, NAME_FUNCTION);
+    given_of(call)->entity = given_new_name(entity.name, fn->at);
+    for (int i = fn->given_count; i < fn->params.count; i++) {
+        param p = fn->params.items[i];
+        if (p.default_value) p.default_value = given_copy(p.default_value);
+        vec_push(made->params, p);
+        expr *arg = given_new_name(p.name, fn->at);
+        arg->is_out = p.is_out;
+        arg->out_at = fn->at;
+        vec_push(call->args, arg);
+    }
+    made->body = given_new_stmt(S_BLOCK, fn->at);
+    stmt *run = given_new_stmt(nothing && !fn->is_async ? S_EXPR : S_RETURN, fn->at);
+    run->value = call;
+    vec_push(made->body->stmts, run);
+    fn->given_wrapper = made;
+    made->given_made = true;
+    vec_push(w->c->prog->decls, made);
+    given_code *code = given_registered(w->c, made, &made->body);
+    vec_push(code->calls, call);
+    given_of(call)->callee = to;
+    given_pull(code, call, to);
+    return made;
+}
+
+enum { GIVEN_CASES = 8, GIVEN_COPIED = 24 }; // What's written at the call: so many cases at most, and names and numbers in what each is passed
+
+// How much `e` is to write again, or more than GIVEN_COPIED for what stands in one place alone
+static int given_size(const expr *e)
+{
+    if (!e) return 0;
+    if (e->lambda_params.count || e->lambda_body || e->kind == E_SWITCH || e->kind == E_AWAIT || given_in(e)->entity || e->out_local || e->binding) return GIVEN_COPIED + 1;
+    int size = 1 + given_size(e->object) + given_size(e->lhs) + given_size(e->rhs) + given_size(e->cond);
+    for (int i = 0; i < e->args.count; i++) size += given_size(e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) size += given_size(e->inits.items[i].value);
+    return size;
+}
+
+// Whether a call `at` an entity goes in an Edit made for it
+static bool given_holds(given_walk *w, const expr *call, const expr *entity, const given_code *to)
+{
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        if (given_held(to, need) && !given_at_hand(w, call, entity, need->of) && !given_row_binding(w, call, need->of, true, call->at)) return true;
+    }
+    return false;
+}
+
+// Whether a call `at` an entity names it once, and in what it is passed first: one worked out can be there
+static bool given_once(const expr *entity, const given_code *to)
+{
+    int uses = 0;
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        uses += !need->fixed && (need->kind == GIVEN_ENTITY || need->kind == GIVEN_ABOVE || need->kind == GIVEN_COMPONENT);
+    }
+    return uses == 1 && given_size(entity) <= GIVEN_COPIED;
+}
+
+// Whether a call makes something with an `out`, which what follows the call reads whether or not the entity was there: a
+// function made for it does, where an Edit's block would keep it to itself
+static bool given_makes(const given_walk *w, const expr *call)
+{
+    for (int i = 0; i < call->args.count && !w->code->code->given_made; i++)
+        if (call->args.items[i]->is_out || call->args.items[i]->out_local) return true;
+    return false;
+}
+
+// Whether what a call is passed may give the place its entity is read from another: whose it is, is worked out first
+static bool given_moves(const expr *call, const expr *entity)
+{
+    while (given_is_cast(entity)) entity = entity->args.items[0];
+    return entity->kind == E_MEMBER && given_passed_acts(call);
+}
+
+// F(...) at entity where its value is used
+static void given_call_value(given_walk *w, expr *e, given_code *to)
+{
+    const expr *mark = given_marked(given_in(e)->entity);
+    const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
+    const bool plain = given_plain(of) && !given_moves(e, of);
+    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to)) {
+        given_exprs none = {0};
+        given_call_at(w, e, to, given_in(e)->entity, &none);
+        return;
+    }
+    const bool generic = to->code->kind == DECL_GENERIC; // No function could be made of it that says its types
+    const bool makes = given_makes(w, e);
+    const bool alone = to->code->is_async || to->code->fails_name.len || makes;
+    if (generic && alone) {
+        diag_error(given_in(e)->at, "'" STR_FMT "' has type parameters and %s, so it can't be called for another entity",
+                   STR_ARG(to->code->name), makes ? "an 'out' parameter" : "can fail");
+        diag_note("call it from a function of that entity's own, and call that one");
+        given_of(e)->entity = NULL;
+        given_call_here(w, e, to);
+        return;
+    }
+    if ((plain || generic) && !alone && !str_eq_c(to->code->return_type_name, "void")) {
+        // The Edits where the call is, which leave its value in a local: the default where the entity lacks what it changes
+        expr *call = NEW(expr);
+        *call = *e;
+        const str said = given_name(w->code, "purrSaid");
+        stmt *value = given_new_stmt(S_VAR, e->at), *set = given_new_stmt(S_ASSIGN, e->at), *all = given_new_stmt(S_BLOCK, e->at);
+        value->name = said;
+        value->name_at = e->at;
+        value->is_mut = value->typed = value->read = true;
+        value->value = given_new(E_DEFAULT, e->at);
+        value->given_said = true;
+        if (!plain) { // What's worked out is, once, before the rest
+            stmt *whose = given_new_stmt(S_VAR, e->at);
+            whose->name = given_name(w->code, "purrWhose");
+            whose->name_at = e->at;
+            whose->value = (expr *)of;
+            whose->value->maybe = mark && given_is_maybe(mark);
+            vec_push(all->stmts, whose);
+            expr *name = given_new_name(whose->name, e->at);
+            if (mark) given_in(call)->entity->args.items[0] = name;
+            else given_of(call)->entity = name;
+        }
+        set->op = T_ASSIGN;
+        set->target = given_new_name(said, e->at);
+        set->value = call;
+        given_exprs held = {0};
+        given_call_at(w, call, to, given_in(call)->entity, &held);
+        vec_push(all->stmts, value);
+        vec_push(all->stmts, given_in_edits(&held, set));
+        *e = *given_new(E_BLOCK, call->at);
+        given_of(e)->gives = to->code;
+        e->block = all;
+        e->lhs = given_new_name(said, call->at);
+        return;
+    }
+    const decl *made = given_wrapper(w, to);
+    const decl *whose = given_type_of(w->c, to);
+    expr *entity = whose ? given_as(w, of, whose) : (expr *)of;
+    e->kind = E_CALL;
+    e->object = NULL;
+    e->name = given_text(w->c, w->code->code->unit, made, NAME_FUNCTION);
+    given_of(e)->entity = NULL;
+    given_put(e, &entity, 1);
+    given_call_here(w, e, made->given_code);
+}
+
+// ---------------------------------------------------------------------------
+// What a loop's rows read once their component was changed
+
+static bool given_names_member(const expr *place, const str member)
+{
+    for (; place->kind == E_MEMBER; place = place->object)
+        if (str_eq(place->member, member)) return true;
+    return false;
+}
+
+// The component a name of this code's holds, or NULL
+static const decl *given_held_by(const given_walk *w, const str name)
+{
+    for (int i = w->held.count - 1; i >= 0; i--)
+        if (str_eq(w->held.items[i], name)) return w->held_of.items[i];
+    for (int i = 0; i < w->code->needs.count; i++) {
+        const given_need *need = &w->code->needs.items[i];
+        if (need->kind == GIVEN_COMPONENT && str_eq(need->as.name, name)) return need->of;
+    }
+    return NULL;
+}
+
+static const expr *given_uncast(const expr *e);
+
+// What an Edit around here is of was named by a place that something is now done to: `place` itself, or the `field` of some
+// entity's `component`, or any of its fields. The name may be another entity's from here on
+static void given_moved(given_walk *w, const expr *place, const decl *component, const str field)
+{
+    w->moves++;
+    const expr *root = place ? chain_root(place) : NULL;
+    for (int i = 0; i < w->held.count; i++) {
+        const expr *at = given_uncast(w->held_at.items[i]), *from = chain_root(at);
+        if (w->held_moved.items[i] || from->kind != E_NAME) continue;
+        bool moved;
+        if (place) { // A name that isn't `mut` stays what it is, and so does what is reached through it
+            bool assigned = false;
+            for (int k = 0; k < w->code->assigned.count && !assigned; k++) assigned = str_eq(w->code->assigned.items[k], from->name);
+            moved = assigned && root->kind == E_NAME && str_eq(root->name, from->name)
+                && (place->kind != E_MEMBER || given_names_member(at, place->member));
+        } else {
+            const decl *of = given_held_by(w, from->name);
+            moved = at->kind == E_MEMBER && (!of || of == component) && !given_is_row(w, at) && (!field.len || given_names_member(at, field));
+        }
+        if (moved) w->held_moved.items[i] = w->moves;
+    }
+}
+
+static void given_changed(given_walk *w, const decl *component, const str field)
+{
+    if (w->mode == GIVEN_COLLECT) given_changes(w->code, component);
+    given_moved(w, NULL, component, field);
+    const given_change change = {component, field};
+    for (int i = 0; i < w->rows.count; i++) {
+        given_row *row = &w->rows.items[i];
+        bool known = false;
+        for (int k = 0; k < row->changed.count && !known; k++) {
+            const given_change *had = &row->changed.items[k];
+            known = had->of == component && (!had->field.len || str_eq(had->field, field));
+        }
+        if (!known) vec_push(row->changed, change);
+    }
+}
+
+static bool given_reads_changed(const given_row *row, const decl *component, const str field)
+{
+    for (int i = 0; i < row->changed.count; i++) {
+        const given_change *change = &row->changed.items[i];
+        if (change->of == component && (!field.len || !change->field.len || str_eq(change->field, field))) return true;
+    }
+    return false;
+}
+
+// `row.unit`, a read of a row's component, of its field `field` or whole: through the World where the loop may have
+// changed it since it came to the row, so that it's what the entity holds now
+static bool given_row_read(given_walk *w, expr *e, const str field)
+{
+    if (!e || e->kind != E_MEMBER || !e->object || e->object->kind != E_NAME) return false;
+    for (int i = w->rows.count - 1; i >= 0; i--) {
+        const given_row *row = &w->rows.items[i];
+        if (!str_eq(row->name, e->object->name)) continue;
+        for (int k = 0; k < row->query->parts.count; k++) {
+            param *p = &row->query->as.query.items[k];
+            const decl *of = row->query->parts.items[k];
+            if (p->mode != PARAM_READ || p->previous || p->verified || !str_eq(p->name, e->member)) continue;
+            if (w->mode != GIVEN_WRITE || !of || !given_reads_changed(row, of, field)) {
+                p->given_kept |= w->mode == GIVEN_WRITE;
+                return true;
+            }
+            p->given_reread = true;
+            for (int h = w->held.count - 1; h >= 0; h--) { // In an Edit of the row's own, it's what that holds
+                const expr *at = w->held_at.items[h];
+                if (w->held_of.items[h] != of || at->kind != E_MEMBER || !str_eq_c(at->member, "entity")
+                    || at->object->kind != E_NAME || !str_eq(at->object->name, row->name)) continue;
+                *e = *given_new_name(w->held.items[h], e->at);
+                return true;
+            }
+            expr *entity = given_new(E_MEMBER, e->at);
+            entity->object = e->object;
+            entity->member = str_from("entity");
+            const expr *now = given_world_call(w, "Get", of, entity);
+            *e = *now;
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+// Something is done to a place: what an Edit around holds may be changed by it
+static void given_place_changed(given_walk *w, const expr *place)
+{
+    if (place) given_moved(w, place, NULL, (str){0});
+    str field = {0};
+    for (; place && (place->kind == E_MEMBER || place->kind == E_INDEX); place = place->object)
+        if (place->kind == E_MEMBER) field = place->member;
+    if (!place || place->kind != E_NAME) return;
+    for (int i = w->held.count - 1; i >= 0; i--) {
+        if (!str_eq(w->held.items[i], place->name)) continue;
+        given_changed(w, w->held_of.items[i], field);
+        return;
+    }
+}
+
+static bool given_is_world(const given_walk *w, const expr *name)
+{
+    for (int i = 0; name->kind == E_NAME && i < w->code->needs.count; i++) {
+        const given_need *need = &w->code->needs.items[i];
+        if (need->kind == GIVEN_WORLD && str_eq(need->as.name, name->name)) return true;
+    }
+    return false;
+}
+
+// The component a method of the World is of (`world.Get<Unit>(one)`), or NULL
+static decl *given_world_of(const given_walk *w, const expr *e)
+{
+    if (e->kind != E_METHOD || !e->type_arg.len || e->object->kind != E_NAME) return NULL;
+    return given_is_world(w, e->object) ? given_type_named(w->c, w->code->code->unit, e->type_arg) : NULL;
+}
+
+// The component of world.Edit<C>(...) and world.Set<C>(...)
+static decl *given_world_change(given_walk *w, const expr *e)
+{
+    if (e->kind != E_METHOD || (!str_eq_c(e->name, "Edit") && !str_eq_c(e->name, "Set"))) return NULL;
+    return given_world_of(w, e);
+}
+
+// world.Get<C>(...) and world.GetPrevious<C>(...)
+static bool given_reads_component(const given_walk *w, const expr *e)
+{
+    return e->kind == E_METHOD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "GetPrevious")) && given_world_of(w, e);
+}
+
+// ---------------------------------------------------------------------------
+// Going through a body
+
+static void given_block(given_walk *w, stmt **s)
+{
+    if (*s) *s = given_stmt(w, *s);
+}
+
+// Whether a call may change what its argument names: a function's says so once the calls are known, the World's own methods never
+static bool given_may_change(const given_walk *w, const expr *call, const int i)
+{
+    const expr *arg = call->args.items[i];
+    if (arg->is_out) return true;
+    if (call->kind == E_METHOD) return !given_is_world(w, call->object);
+    const decl *to = given_in(call)->callee ? given_in(call)->callee->code : NULL;
+    if (!to || call->arg_names.count || i + to->given_count >= to->params.count) return true;
+    return to->params.items[i + to->given_count].mode == PARAM_MUT;
+}
+
+static void given_children(given_walk *w, expr *e)
+{
+    given_keep_query(w, e->object);
+    if (!e->object || e->object->kind != E_NAME) given_expr(w, e->object); // (A name before a dot is no function's)
+    given_expr(w, given_in(e)->entity);
+    given_expr(w, e->cond);
+    given_expr(w, e->lhs);
+    given_expr(w, e->rhs);
+    if (e->kind == E_SWITCH) {
+        for (int i = 0; i < e->inits.count; i++) {
+            given_expr(w, e->inits.items[i].value);
+            if (i < e->args.count) given_expr(w, e->args.items[i]);
+        }
+        return;
+    }
+    // Task.CancelAll(entity, F) and Task.Count name F's tasks: it's called by neither, and needs nothing there
+    const bool names_tasks = e->kind == E_METHOD && e->object->kind == E_NAME && str_eq_c(e->object->name, "Task") && !given_named(w->code, e->object->name);
+    for (int i = 0; i < e->args.count; i++) {
+        if (names_tasks && i == 1) continue;
+        given_expr(w, e->args.items[i]);
+        if ((e->kind == E_CALL || e->kind == E_METHOD) && given_may_change(w, e, i)) given_place_changed(w, e->args.items[i]);
+    }
+    for (int i = 0; i < e->inits.count; i++) given_expr(w, e->inits.items[i].value);
+    given_expr(w, e->priority_arg);
+    given_expr(w, e->lambda_body);
+}
+
+// What a Spawn of this code's makes is there once the tick ends: a call that reads or changes it finds nothing
+static const expr *given_uncast(const expr *e)
+{
+    const expr *mark = given_marked(e);
+    if (mark) e = mark->args.items[0];
+    while (given_is_cast(e)) e = e->args.items[0];
+    return e;
+}
+
+static bool given_is_spawn(const expr *e) { return e && e->kind == E_CALL && str_eq_c(e->name, "Spawn"); }
+
+static void given_refuse_spawned(given_walk *w, const expr *call, const given_code *to)
+{
+    const expr *of = given_uncast(given_in(call)->entity);
+    bool spawned = given_is_spawn(of), reads = false;
+    for (int i = 0; of->kind == E_NAME && !spawned && i < w->spawned.count; i++) spawned = str_eq(w->spawned.items[i], of->name);
+    for (int i = 0; spawned && i < to->needs.count; i++) reads |= !to->needs.items[i].fixed && to->needs.items[i].kind == GIVEN_COMPONENT;
+    if (!reads) return;
+    diag_error_host(call->at, HW_GIVEN_SPAWNED, STR_ARG(to->code->name));
+    diag_note_host(call->at, HW_GIVEN_SPAWNED_NOTE);
+}
+
+static const char *given_what(const given_need *need)
+{
+    sb said = {0};
+    if (need->kind == GIVEN_ENTITY) sb_put(&said, "the entity it is of");
+    else if (need->kind == GIVEN_COMPONENT) sb_printf(&said, "the " STR_FMT " of the entity it is of", STR_ARG(need->of->name));
+    else if (need->kind == GIVEN_QUERY) sb_put(&said, "a query");
+    else sb_printf(&said, "the " STR_FMT, STR_ARG(need->as.type_name));
+    return said.data;
+}
+
+// ...and as anyone's who writes no Purr
+static const char *given_whose(const given_need *need)
+{
+    if (need->kind == GIVEN_DEVICES) return "the devices";
+    if (need->kind != GIVEN_SHARED) return "the match's entities";
+    if (need->of && need->of->kind == DECL_INPUT) return "a player's input or camera";
+    return need->as.type_name.len && str_eq_c(need->as.type_name, "Time") ? "the match's time" : "the match's state";
+}
+
+// A call for an entity as it was reads its components of then, and nothing else could be of then
+static void given_refuse_previous(expr *call, const given_code *to)
+{
+    if (!given_is_previous(given_in(call)->entity)) return;
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        const bool changes = given_held(to, need);
+        if (need->fixed || !(changes || need->kind == GIVEN_ABOVE || (need->kind == GIVEN_ENTITY && to->code->dispatch.count))) continue;
+        diag_error(given_in(call)->entity->at, "'" STR_FMT "' %s, so it can't be called for an entity as it was", STR_ARG(to->code->name),
+                   changes ? need->as.mode == PARAM_MUT ? "changes what it's given" : "starts a task for its entity" : need->kind == GIVEN_ABOVE ? "asks where its entity is in the world" : "picks a function by its entity's components");
+        diag_note("call it for the entity as it is, or read what you need with 'world.GetPrevious<...>(entity)'");
+        given_of(call)->entity = given_in(call)->entity->args.items[0]; // As if it said so: nothing more is wrong with it
+        return;
+    }
+}
+
+// What a Get or a TryGet gave is a copy, and what a call changes of that nobody sees
+static void given_refuse_copy(const given_walk *w, expr *call, const given_code *to)
+{
+    const decl *with = given_with(call);
+    bool copy = false, changes = false;
+    for (int i = 0; with && i < w->code->got.count; i++) copy |= str_eq(w->code->got.items[i], given_in(call)->held->name);
+    for (int i = 0; copy && i < w->held.count; i++) copy = !str_eq(w->held.items[i], given_in(call)->held->name);
+    for (int i = 0; copy && i < to->needs.count; i++) changes |= given_held(to, &to->needs.items[i]) && to->needs.items[i].of == with;
+    if (!changes) return;
+    diag_error(given_in(call)->held->at, "'" STR_FMT "' changes the " STR_FMT " it's given, and '" STR_FMT "' is a copy of it", STR_ARG(to->code->name),
+               STR_ARG(with->name), STR_ARG(given_in(call)->held->name));
+    diag_note("leave out 'with " STR_FMT "', and the entity's own is changed", STR_ARG(given_in(call)->held->name));
+    if (given_in(call)->entity) given_of(call)->held = NULL;
+}
+
+static bool given_is_view_time(const given_need *need) { return need->kind == GIVEN_SHARED && str_eq_c(need->as.type_name, "ViewTime"); }
+
+static bool given_is_input(const given_need *need)
+{
+    return need->kind == GIVEN_DEVICES || (need->kind == GIVEN_SHARED && need->of && need->of->kind == DECL_INPUT);
+}
+
+// The input and ViewTime a system has are those of the player who owns its entity, and a call for another entity would
+// read them as that one's
+static void given_refuse_owners(given_walk *w, const expr *call, const given_code *to)
+{
+    const decl *here = w->code->code;
+    if (given_in(call)->entity->kind == E_THIS || here->dispatch.count || here->given_made) return; // (Said where those are called)
+    for (int i = 0; i < to->needs.count; i++) {
+        const given_need *need = &to->needs.items[i];
+        const bool seen = given_is_view_time(need);
+        if (need->fixed || !(seen || given_is_input(need))) continue;
+        const char *what = diag_host_of(call->at) == DIAG_HOST_PURR ? given_what(need)
+            : seen ? "the world as its player saw it" : "its player's input";
+        if (given_in(call)->case_of && w->said.line == call->at.line && w->said.col == call->at.col) return; // Of another of its cases
+        w->said = call->at;
+        diag_error_host(call->at, HW_GIVEN_OWNERS, STR_ARG(given_in(call)->case_of ? given_in(call)->case_of->name : to->code->name), what);
+        diag_note_host(call->at, HW_GIVEN_OWNERS_NOTE);
+        return;
+    }
+}
+
+// Which component the name in `F(...) at entity with bag` holds: a parameter's, what a Get or a TryGet gave, or an Edit's
+// around here
+static void given_find_with(given_walk *w, expr *call)
+{
+    const str name = given_in(call)->held->name;
+    decl **const of = &given_of(given_in(call)->held)->gives;
+    for (int i = w->held.count - 1; !*of && i >= 0; i--)
+        if (str_eq(w->held.items[i], name)) *of = w->held_of.items[i];
+    for (int i = w->code->got.count - 1; !*of && i >= 0; i--)
+        if (str_eq(w->code->got.items[i], name)) *of = w->code->got_of.items[i];
+    for (int i = 0; !*of && i < w->code->code->params.count; i++) {
+        const param *p = &w->code->code->params.items[i];
+        if (str_eq(p->name, name)) *of = given_type_named(w->c, w->code->code->unit, p->type_name);
+    }
+    if (*of && (*of)->kind == DECL_COMPONENT) return;
+    *of = NULL;
+    diag_error(given_in(call)->held->at, "'" STR_FMT "' is no component this code has", STR_ARG(name));
+    diag_note("after 'with' comes the name of a parameter, of what 'world.Get' or 'world.TryGet' gave or of what a 'world.Edit' holds: the component "
+              "that entity has");
+}
+
+static void given_note_name(given_walk *w, const str name)
+{
+    if (w->mode == GIVEN_COLLECT && name.len && !given_named(w->code, name)) vec_push(w->code->names, name);
+}
+
+// What the code comes to need as it's walked. The rows' queries are among what it is given, which moves as it grows
+static void given_add_here(given_walk *w, const given_need *need, const loc at)
+{
+    const given_need *const had = w->code->needs.items;
+    given_add(w->code, need, at);
+    for (int i = 0; i < w->rows.count; i++) w->rows.items[i].query = w->code->needs.items + (w->rows.items[i].query - had);
+}
+
+// ---------------------------------------------------------------------------
+// A dispatch called `at` a loop's row
+
+// One of the cases a call at a row comes to: whether the row's entity has the component (none: it runs), and the call
+typedef struct given_open {
+    expr *has;
+    expr *call;
+} given_open;
+
+typedef VEC(given_open) given_opened;
+
+// The cases of a dispatch called `at row.entity`, to be written at the call: each is given what the row has at hand, where
+// the dispatch itself, which is told whose alone, asks the World for it. None for any other call
+static given_opened given_cases_at(given_walk *w, const expr *e)
+{
+    given_opened all = {0};
+    const expr *at = given_in(e)->entity;
+    if (w->mode != GIVEN_COLLECT || !at || at->kind != E_MEMBER || !str_eq_c(at->member, "entity") || at->object->kind != E_NAME) return all;
+    int of = -1;
+    for (int i = w->rows.count - 1; i >= 0 && of < 0; i--)
+        if (str_eq(w->rows.items[i].name, at->object->name)) of = i;
+    given_code *const to = of < 0 ? NULL : given_callee(w->c, w->code, e);
+    if (!to || !to->code->dispatch.count || to->code->dispatch.count > GIVEN_CASES || str_starts_with_c(to->code->return_type_name, "Task")) return all;
+    const decl *const fn = to->code;
+    if (e->arg_names.count || e->args.count != fn->params.count) return all;
+    int size = 0;
+    for (int i = 0; i < e->args.count; i++) size += given_size(e->args.items[i]);
+    if (size > GIVEN_COPIED) return all;
+    decl *runs[GIVEN_CASES], *component[GIVEN_CASES];
+    int count = 0;
+    bool asks = false;
+    for (int i = 0; i < fn->dispatch.count; i++) {
+        const dispatch_case *one = &fn->dispatch.items[i];
+        decl *has = one->component.len ? given_type_named(w->c, fn->unit, one->component) : NULL, *other;
+        decl *const run = lookup(w->c->prog, fn->unit, one->function->name, NAME_FUNCTION, &other);
+        if (!run || !run->given_code || run->given_code->alike.count || run->params.count != fn->params.count || (one->component.len && !has)) return all; // (Said where it's declared)
+        const bool rest = i == fn->dispatch.count - 1; // Whatever it's for: none of the others were
+        bool never = false, always = rest;
+        const given_need *const query = w->rows.items[of].query;
+        for (int k = 0; !rest && k < query->parts.count; k++) {
+            if (query->parts.items[k] != has) continue;
+            never |= query->as.query.items[k].mode == PARAM_WITHOUT;
+            always |= query->as.query.items[k].mode != PARAM_WITHOUT;
+        }
+        if (never) continue;
+        component[count] = always ? NULL : has;
+        runs[count++] = run;
+        asks |= !always;
+        if (always) break;
+    }
+    if (asks) {
+        const given_need world = {.kind = GIVEN_WORLD, .asks = w->code->code, .as = {.mode = PARAM_READ, .type_name = str_from("World"), .name = str_from("purrWorld")}};
+        given_add_here(w, &world, e->at);
+    }
+    for (int i = 0; i < count; i++) {
+        given_open one = {.call = given_copy(e)};
+        one.call->kind = E_CALL;
+        one.call->object = NULL;
+        one.call->name = given_text(w->c, w->code->code->unit, runs[i], NAME_FUNCTION);
+        given_of(one.call)->entity = given_copy(at);
+        given_of(one.call)->case_of = fn;
+        if (component[i]) one.has = given_world_call(w, "Has", component[i], given_copy(at));
+        vec_push(all, one);
+    }
+    return all;
+}
+
+// world.ParentToWorld(self) in a function, of the entity it's given: its caller hands it the matrix, where nothing the
+// function or what it calls does to a Transform through the World could change it on the way. True where that's written
+static bool given_above_own(given_walk *w, expr *e)
+{
+    if (e->kind != E_METHOD || !str_eq_c(e->name, "ParentToWorld") || e->args.count != 1 || !given_is_world(w, e->object)
+        || e->args.items[0]->kind != E_NAME || !given_function(w->code->code)) return false;
+    if (w->code->code->is_async) return false; // (What was above it as the task started may have moved since)
+    const given_need *own = NULL;
+    for (int i = 0; i < w->code->needs.count && !own; i++) {
+        const given_need *need = &w->code->needs.items[i];
+        if (need->kind == GIVEN_ENTITY && !need->fixed && str_eq(need->as.name, e->args.items[0]->name)) own = need;
+    }
+    if (!own) return false;
+    const given_need above = {.kind = GIVEN_ABOVE, .asks = w->code->code, .at = e->at, .as = {.mode = PARAM_READ, .type_name = str_from("float4x4"),
+                              .at = e->at, .type_at = e->at, .type_qual_at = e->at, .name_at = e->at, .given = true, .function_param = true}};
+    if (w->mode == GIVEN_COLLECT) {
+        given_need made = above;
+        if (given_find(w->code, &above)) return false;
+        made.as.name = given_name(w->code, "purrAbove");
+        given_add_here(w, &made, e->at);
+        return false;
+    }
+    const given_need *had = given_find(w->code, &above);
+    for (int i = 0; i < w->code->changes.count; i++)
+        if (is_transform(w->c->prog, w->code->changes.items[i])) return false;
+    if (w->mode != GIVEN_WRITE || !had) return false;
+    *e = *given_new_name(had->as.name, e->at);
+    return true;
+}
+
+static void given_value(given_walk *w, expr *e, const bool statement)
+{
+    if (!e) return;
+    const given_opened cases = e->kind == E_CALL || e->kind == E_METHOD ? given_cases_at(w, e) : (given_opened){0};
+    if (cases.count) { // Has<C>(row.entity) ? F(...) at row.entity : ...
+        expr *all = cases.items[cases.count - 1].call;
+        for (int i = cases.count - 2; i >= 0; i--) {
+            expr *test = given_new(E_CONDITIONAL, e->at);
+            test->cond = cases.items[i].has;
+            test->lhs = cases.items[i].call;
+            test->rhs = all;
+            all = test;
+        }
+        *e = *all;
+    }
+    if (e->kind == E_NAME) given_function_value(w, e);
+    given_keep_row(w, e);
+    if (e->kind == E_MEMBER && given_row_read(w, e->object, e->member)) return;
+    if (given_row_read(w, e, (str){0})) return;
+    if (e->out_local) given_note_name(w, e->out_local->name);
+    if (w->mode == GIVEN_COLLECT && e->kind == E_METHOD && str_eq_c(e->name, "TryGet") && e->args.count == 2 && e->args.items[1]->out_local) {
+        decl *component = given_world_of(w, e);
+        if (component) {
+            vec_push(w->code->got, e->args.items[1]->out_local->name);
+            vec_push(w->code->got_of, component);
+        }
+    }
+    if (e->binding) given_note_name(w, e->binding->name);
+    for (int i = 0; i < e->lambda_params.count; i++) given_note_name(w, e->lambda_params.items[i].name);
+    if (given_above_own(w, e)) return;
+    given_children(w, e);
+    if (e->kind == E_STEP) given_place_changed(w, e->lhs);
+    if (e->kind == E_AWAIT) w->spawned.count = 0;
+    if (e->kind == E_METHOD) given_place_changed(w, e->object); // list.Add(one), or a `mut` method of its own
+    if (e->kind == E_CALL || e->kind == E_METHOD) {
+        given_code *to = given_in(e)->callee;
+        if (w->mode == GIVEN_COLLECT) {
+            vec_push(w->code->calls, e);
+            if (given_in(e)->held) given_find_with(w, e);
+            const expr *whose = given_in(e)->entity && given_is_previous(given_in(e)->entity) ? given_in(e)->entity->args.items[0] : given_in(e)->entity;
+            const expr *row = whose && whose->kind == E_MEMBER && str_eq_c(whose->member, "entity") ? whose->object : NULL;
+            for (int i = w->rows.count - 1; row && row->kind == E_NAME && i >= 0; i--) {
+                if (!str_eq(w->rows.items[i].name, row->name)) continue;
+                given_of(e)->row = (int)(w->rows.items[i].query - w->code->needs.items) + 1;
+                break;
+            }
+        }
+        w->call_moves = w->moves;
+        for (int i = 0; to && i < to->changes.count; i++) given_changed(w, to->changes.items[i], (str){0});
+        for (int i = 0; to && (given_in(e)->entity || given_in(e)->held) && i < to->needs.count; i++) {
+            const given_need *need = &to->needs.items[i];
+            if (need->kind == GIVEN_COMPONENT && !need->fixed && need->as.mode == PARAM_MUT && (given_in(e)->entity || need->of == given_with(e)))
+                given_changed(w, need->of, (str){0});
+        }
+        if (to && w->mode == GIVEN_WRITE && given_in(e)->held) given_refuse_copy(w, e, to);
+        if (to && w->mode == GIVEN_WRITE && given_in(e)->entity) {
+            given_refuse_spawned(w, e, to);
+            given_refuse_previous(e, to);
+            given_refuse_owners(w, e, to);
+        }
+        if (to && w->mode == GIVEN_WRITE && !statement) {
+            if (given_in(e)->entity) given_call_value(w, e, to);
+            else given_call_here(w, e, to);
+            if (e->kind == E_BLOCK) return; // Written whole
+        }
+    }
+    decl *component = given_world_change(w, e);
+    if (!e->block) {
+        if (component) given_changed(w, component, (str){0}); // Set
+        return;
+    }
+    const bool holds = component && str_eq_c(e->name, "Edit") && e->args.count == 2 && e->args.items[1]->kind == E_NAME;
+    if (holds) {
+        given_note_name(w, e->args.items[1]->name);
+        if (w->mode == GIVEN_COLLECT) given_changes(w->code, component);
+        vec_push(w->held, e->args.items[1]->name);
+        vec_push(w->held_of, component);
+        const expr *mark = given_marked(e->args.items[0]); // `Edit<Unit>(Maybe(target), held)` holds target's
+        vec_push(w->held_at, mark ? mark->args.items[0] : e->args.items[0]);
+        vec_push(w->held_moved, 0);
+    }
+    given_block(w, &e->block);
+    if (holds) {
+        w->held.count--;
+        w->held_of.count--;
+        w->held_at.count--;
+        w->held_moved.count--;
+    }
+}
+
+static void given_expr(given_walk *w, expr *e) { given_value(w, e, false); }
+
+// The query a loop goes over, by its name
+static const given_need *given_query_named(const given_walk *w, const expr *value)
+{
+    if (!value || value->kind != E_NAME) return NULL;
+    for (int i = 0; i < w->code->needs.count; i++) {
+        const given_need *need = &w->code->needs.items[i];
+        if (need->kind == GIVEN_QUERY && str_eq(need->as.name, value->name)) return need;
+    }
+    return NULL;
+}
+
+// What a loop inside a row's comes back to: a change anywhere in it comes before every read of it
+static void given_scan(given_walk *w, stmt *s)
+{
+    if (w->mode != GIVEN_WRITE || !(w->rows.count || w->held.count)) return;
+    w->mode = GIVEN_SCAN;
+    given_stmt(w, s);
+    w->mode = GIVEN_WRITE;
+}
+
+// Whether `entity` is there, with what a call of `to` for it needs first
+static expr *given_there(given_walk *w, const expr *entity, const given_code *to)
+{
+    decl *of = given_type_of(w->c, to);
+    for (int i = 0; i < to->needs.count && !of; i++)
+        if (to->needs.items[i].kind == GIVEN_COMPONENT && !to->needs.items[i].fixed) of = to->needs.items[i].of;
+    if (of) return given_world_call(w, "Has", of, given_as(w, entity, of));
+    return given_world_call(w, "Exists", NULL, given_copy(entity));
+}
+
+// A statement whose whole value is a call at another entity
+static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *to)
+{
+    stmt *before = NULL;
+    const expr *mark = given_marked(given_in(call)->entity);
+    expr **entity = mark ? &((expr *)mark)->args.items[0] : &given_of(call)->entity;
+    if ((!given_plain(*entity) && !given_once(*entity, to)) || given_moves(call, *entity)) { // Worked out once
+        before = given_new_stmt(S_VAR, (*entity)->at);
+        before->name = given_name(w->code, "purrAt");
+        before->name_at = (*entity)->at;
+        before->value = *entity;
+        before->value->maybe = mark && given_is_maybe(mark);
+        before->read = true;
+        *entity = given_new_name(before->name, before->at);
+    }
+    given_exprs held = {0};
+    given_call_at(w, call, to, given_in(call)->entity, &held);
+    stmt *run = given_in_edits(&held, s);
+    if (mark && given_is_maybe(mark) && !held.count && s->kind == S_EXPR) { // Nothing it changes is the test, so it's asked
+        stmt *asked = given_new_stmt(S_IF, s->at);
+        asked->cond = given_there(w, *entity, to);
+        asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
+        vec_push(asked->then_stmt->stmts, run);
+        run = asked;
+    }
+    const bool ends = s->kind == S_RETURN && held.count;
+    if (!before && !ends) return run;
+    stmt *block = given_new_stmt(S_BLOCK, s->at);
+    block->given_several = true;
+    if (before) vec_push(block->stmts, before);
+    vec_push(block->stmts, run);
+    if (ends) { // The entity has no such component: nothing ran
+        for (int i = 0; i < call->args.count; i++) {
+            const expr *made = call->args.items[i];
+            if (!made->is_out || made->kind != E_NAME) continue;
+            stmt *set = given_new_stmt(S_ASSIGN, s->at);
+            set->op = T_ASSIGN;
+            set->target = given_new_name(made->name, s->at);
+            set->value = given_new(E_DEFAULT, s->at);
+            vec_push(block->stmts, set);
+        }
+        stmt *none = given_new_stmt(S_RETURN, s->at);
+        none->value = given_new(E_DEFAULT, s->at);
+        vec_push(block->stmts, none);
+    }
+    return block;
+}
+
+static stmt *given_stmt(given_walk *w, stmt *s)
+{
+    if (!s) return NULL;
+    switch (s->kind) {
+    case S_BLOCK: {
+        const int count = s->stmts.count;
+        stmt **was = s->stmts.items;
+        bool same = true;
+        for (int i = 0; i < count; i++) {
+            const stmt_kind kind = was[i]->kind;
+            was[i] = given_stmt(w, was[i]);
+            same &= kind == S_BLOCK || was[i]->kind != S_BLOCK;
+        }
+        if (same) return s;
+        VEC(stmt *) all = {0}; // A statement that became several goes in as them
+        for (int i = 0; i < count; i++) {
+            const bool several = was[i]->kind == S_BLOCK && was[i]->given_several;
+            for (int k = 0; several && k < was[i]->stmts.count; k++) vec_push(all, was[i]->stmts.items[k]);
+            if (!several) vec_push(all, was[i]);
+        }
+        s->stmts.items = all.items;
+        s->stmts.count = all.count;
+        s->stmts.cap = all.cap;
+        return s;
+    }
+    case S_IF: {
+        given_expr(w, s->cond);
+        given_block(w, &s->then_stmt);
+        given_block(w, &s->else_stmt);
+        return s;
+    }
+    case S_SWITCH:
+        given_expr(w, s->cond);
+        for (int i = 0; i < s->cases.count; i++) {
+            switch_case *one = &s->cases.items[i];
+            for (int k = 0; k < one->labels.count; k++) given_expr(w, one->labels.items[k]);
+            for (int k = 0; k < one->body.count; k++) one->body.items[k] = given_stmt(w, one->body.items[k]);
+        }
+        return s;
+    case S_WHILE:
+    case S_FOR:
+        given_scan(w, s);
+        given_block(w, &s->init);
+        given_expr(w, s->cond);
+        given_block(w, &s->then_stmt);
+        given_block(w, &s->step);
+        return s;
+    case S_FOREACH:
+    case S_PARALLEL: {
+        given_note_name(w, s->name);
+        const given_need *query = given_query_named(w, s->value);
+        if (!query || s->by || s->offset) given_expr(w, s->value);
+        given_expr(w, s->by);
+        given_expr(w, s->offset);
+        given_scan(w, s->then_stmt);
+        if (query) {
+            const given_row row = {.name = s->name, .query = query};
+            vec_push(w->rows, row);
+        }
+        given_block(w, &s->then_stmt);
+        if (query) w->rows.count--;
+        return s;
+    }
+    case S_VAR:
+        given_note_name(w, s->name);
+        if (s->is_mut && w->mode == GIVEN_COLLECT) vec_push(w->code->assigned, s->name);
+        given_expr(w, s->value);
+        for (int i = w->spawned.count - 1; i >= 0; i--) // Another block's, of the same name
+            if (str_eq(w->spawned.items[i], s->name)) w->spawned.items[i] = (str){0};
+        if (s->value && !s->is_mut && given_is_spawn(given_uncast(s->value))) vec_push(w->spawned, s->name);
+        if (s->value && w->mode == GIVEN_COLLECT && given_reads_component(w, s->value)) {
+            vec_push(w->code->got, s->name);
+            vec_push(w->code->got_of, given_world_of(w, s->value));
+        }
+        return s;
+    case S_ASSIGN:
+        given_expr(w, s->target);
+        given_expr(w, s->value);
+        given_place_changed(w, s->target);
+        return s;
+    case S_EXPR:
+    case S_RETURN: {
+        expr *call = s->value;
+        const bool calls = call && (call->kind == E_CALL || call->kind == E_METHOD);
+        const given_opened cases = calls && s->kind == S_EXPR ? given_cases_at(w, call) : (given_opened){0};
+        if (cases.count) { // if (Has<C>(row.entity)) F(...) at row.entity; else ...
+            stmt *all = NULL;
+            for (int i = cases.count - 1; i >= 0; i--) {
+                stmt *run = given_new_stmt(S_EXPR, s->at);
+                run->value = cases.items[i].call;
+                if (!cases.items[i].has) {
+                    all = run;
+                    continue;
+                }
+                stmt *test = given_new_stmt(S_IF, s->at);
+                test->cond = cases.items[i].has;
+                test->then_stmt = run;
+                test->else_stmt = all;
+                all = test;
+            }
+            return given_stmt(w, all);
+        }
+        given_code *to = calls && w->mode == GIVEN_WRITE && given_in(call)->entity ? given_in(call)->callee : NULL;
+        given_value(w, call, to != NULL);
+        if (!to) return s;
+        if (!given_makes(w, call)) return given_statement_at(w, s, call, to);
+        given_call_value(w, call, to);
+        return s;
+    }
+    case S_FAIL:
+        given_expr(w, s->value);
+        return s;
+    default:
+        return s;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The program
+
+static given_code *given_registered(checker *c, decl *d, stmt **body)
+{
+    given_code *code = NEW(given_code);
+    code->code = d;
+    code->body = body;
+    d->given_code = code;
+    for (int i = 0; i < d->params.count; i++) {
+        const param *p = &d->params.items[i];
+        if (p->name.len) vec_push(code->names, p->name);
+        if (p->mode == PARAM_MUT || p->is_out) vec_push(code->assigned, p->name);
+        if (p->mode == PARAM_EVENT || p->mode == PARAM_SENDER || p->command_payload || p->is_out) continue;
+        given_need need;
+        if (!given_need_of(c, d->unit, p, &need)) continue;
+        need.asks = d;
+        if (d->kind == DECL_INPUT) { // Sample's own
+            if (given_of_entity(&need)) continue;
+        } else if (d->kind != DECL_SYSTEM) {
+            if (given_of_entity(&need)) continue; // An argument, of whatever entity the call says
+            need.fixed = true;
+        } else if (need.kind == GIVEN_ENTITY) {
+            continue; // Refused, with its own error
+        }
+        need.place = i;
+        vec_push(code->needs, need);
+    }
+    for (int i = 0; i < d->givens.count; i++) {
+        const param *p = &d->givens.items[i];
+        given_need need;
+        if (!given_need_of(c, d->unit, p, &need)) {
+            type builtin;
+            if (p->type_ref && !p->type_ref->args.count && !builtin_type_named(p->type_name, &builtin) && !str_eq_c(p->type_name, "string")
+                && !find_named(c, p->type_name, p->at, NAME_TYPE)) {
+                diag_error(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'", STR_ARG(p->type_name));
+                suggestion s = suggest_start(p->type_name);
+                suggest_decls(&s, c->prog, true, true, true);
+                suggest_note(&s);
+                continue;
+            }
+            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' can't be given a " STR_FMT ": a function is given "
+                       "components, singletons, the World and queries", STR_ARG(d->name), STR_ARG(p->type_name));
+            diag_note("write it among the function's own parameters, and pass it");
+            continue;
+        }
+        need.asks = d;
+        if (p->name.len) vec_push(code->names, p->name);
+        if (p->mode == PARAM_MUT) vec_push(code->assigned, p->name);
+        vec_push(code->needs, need);
+    }
+    return code;
+}
+
+// Whether a system, view, handler or command runs for entities, going by its parameters
+static bool given_per_entity(checker *c, const decl *d)
+{
+    for (int i = 0; i < d->params.count; i++) {
+        const param *p = &d->params.items[i];
+        if (p->ownership || p->scene) return true;
+        if (p->mode == PARAM_EVENT || p->mode == PARAM_SENDER || p->mode == PARAM_QUERY || p->command_payload) continue;
+        const decl *of = given_type_named(c, d->unit, p->type_name);
+        if (of && of->kind == DECL_COMPONENT) return true;
+    }
+    return false;
+}
+
+// Refused, with its error said: a body that says nothing more
+static void given_no_dispatch(decl *d)
+{
+    if (str_eq_c(d->return_type_name, "void")) return;
+    stmt *none = given_new_stmt(S_RETURN, d->at);
+    none->value = given_new(E_DEFAULT, d->at);
+    vec_push(d->body->stmts, none);
+}
+
+// A dispatch's tests, as the statements they stand for
+static void given_write_dispatch(checker *c, decl *d)
+{
+    const given_need *entity = NULL;
+    given_code *code = d->given_code;
+    for (int i = 0; i < code->needs.count; i++)
+        if (code->needs.items[i].kind == GIVEN_ENTITY && !code->needs.items[i].fixed) entity = &code->needs.items[i];
+    if (!entity) {
+        diag_error(d->at, "'" STR_FMT "' picks a function by its entity's components, so it has to be given the entity", STR_ARG(d->name));
+        diag_note("write 'given (Entity target)' after its parameters");
+        given_no_dispatch(d);
+        return;
+    }
+    const str target = entity->as.name;
+    if (d->dispatch.count > 1) {
+        const given_need world = {.kind = GIVEN_WORLD, .asks = d, .as = {.mode = PARAM_READ, .type_name = str_from("World"),
+                                  .name = str_from("purrWorld")}};
+        given_add(code, &world, d->at);
+    }
+    given_walk w = {.c = c, .code = code};
+    const bool nothing = str_eq_c(d->return_type_name, "void");
+    for (int i = 0; i < d->dispatch.count; i++) {
+        const dispatch_case *one = &d->dispatch.items[i];
+        const loc at = one->function->at;
+        decl *component = one->component.len ? given_type_named(c, d->unit, one->component) : NULL;
+        if (one->component.len && (!component || component->kind != DECL_COMPONENT)) {
+            diag_error(one->component_at, "unknown component '" STR_FMT "'", STR_ARG(one->component));
+            given_no_dispatch(d);
+            return;
+        }
+        expr *call = given_new(E_CALL, at);
+        call->name = one->function->name;
+        for (int k = 0; k < d->params.count; k++) {
+            expr *arg = given_new_name(d->params.items[k].name, at);
+            arg->is_out = d->params.items[k].is_out;
+            arg->out_at = at;
+            vec_push(call->args, arg);
+        }
+        // As an entity of that component, so that what the function reaches is only such an entity's to the schedule: a
+        // class nothing spawns is one no entity is of, and no mistake
+        const expr *whose = given_new_name(target, at);
+        given_of(call)->entity = component ? given_as(&w, whose, component) : (expr *)whose;
+        given_in(call)->entity->given_known = i < d->dispatch.count - 1;
+        stmt *block = given_new_stmt(S_BLOCK, at);
+        stmt *run = given_new_stmt(nothing ? S_EXPR : S_RETURN, at);
+        run->value = call;
+        vec_push(block->stmts, run);
+        if (i == d->dispatch.count - 1) { // Asked nothing first: an entity that isn't of it has nothing the call finds
+            vec_push(d->body->stmts, run);
+            break;
+        }
+        if (nothing) vec_push(block->stmts, given_new_stmt(S_RETURN, at));
+        stmt *test = given_new_stmt(S_IF, at);
+        test->cond = given_world_call(&w, "Has", component, given_copy(given_in(call)->entity));
+        test->then_stmt = block;
+        vec_push(d->body->stmts, test);
+    }
+}
+
+// A dispatch's own function (`IHurt_Hurt_any_Body` of `IHurt_Hurt_any`), which looks up what a body is handed
+static void given_names_hands(const decl *d, const given_code *runs)
+{
+    if (!runs || runs->code->name.len <= d->name.len + 1 || runs->code->name.ptr[d->name.len] != '_') return;
+    if (memcmp(runs->code->name.ptr, d->name.ptr, (size_t)d->name.len) == 0) runs->code->dispatch_hands = true;
+}
+
+// The functions of one name a call can't tell apart by how many arguments it has are given the same
+static void given_find_overloads(checker *c, given_code *code)
+{
+    const decl *d = code->code;
+    const decl_index *index = decls_by(c->prog, false);
+    const str ns = decl_ns(d);
+    const uint32_t h = name_hash(name_hash(NAME_HASH, ns.ptr, (size_t)ns.len), d->name.ptr, (size_t)d->name.len);
+    for (int i = index->first[h & (uint32_t)(index->buckets - 1)]; i >= 0; i = index->next[i]) {
+        decl *o = c->prog->decls.items[i];
+        if (o == d || !given_function(o) || !o->given_code || !str_eq(o->name, d->name) || !str_eq(decl_ns(o), ns)) continue;
+        vec_push(code->alike, o->given_code);
+        const int least = given_arguments(d, true), most = given_arguments(d, false);
+        if (given_arguments(o, false) >= least && given_arguments(o, true) <= most) vec_push(code->overloads, o->given_code);
+    }
+}
+
+// An input's Sample, Sanitize and Extrapolate
+static void given_register_input(checker *c, decl *input, given_codes *codes)
+{
+    stmt **bodies[] = {&input->body, &input->sanitize, &input->extrapolate};
+    static const char *const names[] = {"Sample", "Sanitize", "Extrapolate"};
+    for (int i = 0; i < 3; i++) {
+        if (!*bodies[i]) continue;
+        decl *d = input;
+        if (i) { // Of the two that take nothing
+            d = NEW(decl);
+            d->kind = DECL_METHOD;
+            d->name = str_from(names[i]);
+            d->at = input->at;
+            d->unit = input->unit;
+        }
+        given_code *made = given_registered(c, d, bodies[i]);
+        made->input = input;
+        made->order = codes->count;
+        vec_push(*codes, made);
+    }
+}
+
+// Its parameters as they come out: what it's given first, in one order for all the overloads, then its own
+static void given_write_params(checker *c, given_code *code)
+{
+    decl *d = code->code;
+    const bool system = d->kind == DECL_SYSTEM || d->kind == DECL_INPUT;
+    VEC(param) first = {0};
+    for (int i = 0; i < code->needs.count; i++) {
+        given_need *need = &code->needs.items[i];
+        if (need->fixed || (system && need->kind == GIVEN_ENTITY)) continue; // (Its entity is `this`)
+        param *p = &need->as;
+        if (need->place < 0 && need->asks != d && given_named(code, p->name)) p->name = given_name_of(code, need->of);
+        else if (need->place < 0 && need->asks != d && p->name.len) vec_push(code->names, p->name);
+        if (need->place >= 0) { // A system's own, which its calls may ask more of
+            param *own = &d->params.items[need->place];
+            if (own->mode == PARAM_WITH && p->mode != PARAM_WITH) {
+                if (given_named(code, p->name)) p->name = given_name_of(code, need->of);
+                else vec_push(code->names, p->name);
+                own->name = p->name;
+                own->name_at = need->at;
+            }
+            if (own->mode == PARAM_READ && p->mode == PARAM_MUT) own->mode_word = str_from("mut");
+            own->mode = p->mode;
+        } else if (need->asks != d) { // Brought by a call: said there, and its type as this file names it
+            p->at = p->type_at = p->type_qual_at = p->name_at = need->at;
+            p->given = true;
+            p->given_refused = need->refused;
+            p->function_param = !system;
+            if (need->kind == GIVEN_ENTITY) {
+                const type_ref *of = need->of ? given_ref(given_text(c, d->unit, need->of, NAME_TYPE), NULL, need->at) : NULL;
+                p->type_ref = given_ref(str_from("Entity"), of, need->at);
+                p->type_name = p->type_ref->text;
+            } else if (need->of) {
+                p->type_ref = NULL;
+                if (!need->unscaled) p->type_name = given_text(c, d->unit, need->of, NAME_TYPE);
+            }
+        }
+        if (need->kind == GIVEN_QUERY) {
+            for (int k = 0; k < p->query.count; k++) {
+                param *q = &p->query.items[k];
+                if (!need->parts.items[k]) continue;
+                q->type_name = given_text(c, d->unit, need->parts.items[k], NAME_TYPE);
+                q->type_ref = NULL;
+            }
+            if (need->place >= 0) {
+                param *own = &d->params.items[need->place];
+                own->query.items = p->query.items;
+                own->query.count = p->query.count;
+                own->query.cap = p->query.cap;
+            }
+        }
+        if (need->place < 0) vec_push(first, *p);
+    }
+    if (!first.count) return;
+    if (system) { // A handler's trigger and a command's sender stay the first
+        for (int i = 0; i < first.count; i++) vec_push(d->params, first.items[i]);
+        return;
+    }
+    d->given_count = first.count;
+    for (int i = 0; i < d->params.count; i++) vec_push(first, d->params.items[i]);
+    d->params.items = first.items;
+    d->params.count = first.count;
+    d->params.cap = first.cap;
+}
+
+static void given_refuse(checker *c, given_code *code)
+{
+    const decl *d = code->code;
+    const bool system = d->kind == DECL_SYSTEM;
+    const bool none = system && !given_per_entity(c, d);
+    for (int i = 0; i < code->needs.count; i++) {
+        const given_need *need = &code->needs.items[i];
+        if (need->fixed || need->place >= 0) continue;
+        if (code->input) {
+            const bool samples = d == code->input;
+            if (samples && need->as.mode == PARAM_READ
+                && (need->kind == GIVEN_DEVICES || (need->kind == GIVEN_SHARED && need->of->is_local))) continue;
+            bool said = false; // One line's call can bring several
+            for (int k = 0; k < i && !said; k++) said = code->needs.items[k].refused && code->needs.items[k].at.line == need->at.line;
+            code->needs.items[i].refused = true;
+            if (said) continue;
+            const host_word word = samples ? HW_GIVEN_SAMPLE : HW_GIVEN_SANITIZE;
+            diag_error_host(need->at, word, STR_ARG(code->input->name),
+                            diag_host_of(need->at) == DIAG_HOST_PURR ? given_what(need) : given_whose(need));
+            if (samples) diag_note_host(need->at, HW_GIVEN_SAMPLE_NOTE);
+            continue;
+        }
+        if (none && given_of_entity(need)) {
+            diag_error(need->at, "this needs %s, and '" STR_FMT "' runs for no entity", given_what(need), STR_ARG(d->name));
+            diag_note("'" STR_FMT "' is given it: say whose, '" STR_FMT "(...) at entity'", STR_ARG(need->asks->name),
+                      STR_ARG(need->asks->name));
+            return;
+        }
+        if (system && need->overload && need->kind == GIVEN_COMPONENT) { // It would run for fewer entities than it says
+            diag_error(need->at, "this may be another function of its name, '" STR_FMT "', which needs %s, and '" STR_FMT
+                       "' doesn't ask for one", STR_ARG(need->asks->name), given_what(need), STR_ARG(d->name));
+            diag_note("give the functions different names, or write 'with " STR_FMT "' in '" STR_FMT "'", STR_ARG(need->of->name),
+                      STR_ARG(d->name));
+            return;
+        }
+        if (code->method) {
+            diag_error(need->at, "this needs %s, and a method can't be given anything", given_what(need));
+            diag_note("make '" STR_FMT "' a function", STR_ARG(d->name));
+            return;
+        }
+        // A player's input, or what they saw: only code of one entity that's over by the tick's end has its owner's. A
+        // machine's own code reads its own devices whenever it runs
+        const bool seen = given_is_view_time(need);
+        if ((seen || given_is_input(need)) && !d->is_view && !d->is_local && (d->is_async || attribute_named(d, "Each"))) {
+            code->needs.items[i].refused = true;
+            const char *what = diag_host_of(need->at) == DIAG_HOST_PURR ? (seen ? "ViewTime" : need->kind == GIVEN_DEVICES ? "Devices" : "the input")
+                : seen ? "the world as its player saw it" : "the player's input or camera";
+            diag_error_host(need->at, d->is_async ? HW_GIVEN_INPUT_TASK : HW_GIVEN_INPUT_EACH, STR_ARG(need->asks->name), what, STR_ARG(d->name));
+            diag_note_host(need->at, HW_GIVEN_INPUT_NOTE);
+            return;
+        }
+        if (d->is_worker) {
+            code->needs.items[i].refused = true;
+            diag_error_host(need->at, HW_GIVEN_WORKER, STR_ARG(d->name),
+                            diag_host_of(need->at) == DIAG_HOST_PURR ? given_what(need) : given_whose(need));
+            diag_note_host(need->at, HW_GIVEN_WORKER_NOTE);
+            return;
+        }
+        if (d->is_virtual || d->is_override) {
+            diag_error(need->at, "'" STR_FMT "' is %s, whose parameters are those it's written with, and this needs %s",
+                       STR_ARG(d->name), d->is_override ? "an override" : "virtual", given_what(need));
+            diag_note("take it as a parameter");
+            return;
+        }
+    }
+}
+
+// Whether a value calls nothing, so that no query is gone through in it
+static bool given_calls_nothing(const expr *e)
+{
+    if (!e) return true;
+    if (e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_AWAIT || e->kind == E_BLOCK || e->kind == E_SWITCH || e->block || e->lambda_body) return false;
+    for (int i = 0; i < e->args.count; i++)
+        if (!given_calls_nothing(e->args.items[i])) return false;
+    for (int i = 0; i < e->inits.count; i++)
+        if (!given_calls_nothing(e->inits.items[i].value)) return false;
+    return given_calls_nothing(e->object) && given_calls_nothing(e->lhs) && given_calls_nothing(e->rhs) && given_calls_nothing(e->cond);
+}
+
+// Whether an async function waits before it calls anything or goes through a loop: a call that starts it then passes none
+// of its queries, and the code that starts it reads none of their entities.
+// One with a query written among its parameters is passed them as its author does.
+static bool given_waits_first(const given_code *code)
+{
+    if (!code->code->is_async || !given_function(code->code) || !*code->body || (*code->body)->kind != S_BLOCK) return false;
+    for (int i = 0; i < code->needs.count; i++)
+        if (code->needs.items[i].kind == GIVEN_QUERY && code->needs.items[i].fixed) return false;
+    for (int i = 0; i < (*code->body)->stmts.count; i++) {
+        const stmt *s = (*code->body)->stmts.items[i];
+        if (s->kind == S_VAR && given_calls_nothing(s->value)) continue;
+        if (s->kind == S_ASSIGN && given_calls_nothing(s->target) && given_calls_nothing(s->value)) continue;
+        const expr *wait = s->kind == S_EXPR && s->value && s->value->kind == E_AWAIT ? s->value->lhs : NULL;
+        if (!wait || wait->kind != E_METHOD || wait->args.count != 1 || wait->object->kind != E_NAME || !str_eq_c(wait->object->name, "Wait")
+            || given_named(code, wait->object->name) || !given_calls_nothing(wait->args.items[0])) return false;
+        if (str_eq_c(wait->name, "Seconds") || str_eq_c(wait->name, "UnscaledSeconds") || str_eq_c(wait->name, "Steps")) return true;
+        return str_eq_c(wait->name, "Ticks") && wait->args.items[0]->kind == E_INT && wait->args.items[0]->int_value >= 1;
+    }
+    return false;
+}
+
+static void given_queue(given_codes *line, given_code *code)
+{
+    if (code->queued) return;
+    code->queued = true;
+    vec_push(*line, code);
+}
+
+// Whether some query's rows are read by a name, which a change in their loop is seen through
+static bool given_reads_rows(const program *prog)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        for (int k = 0; k < d->params.count; k++) {
+            const param *p = &d->params.items[k];
+            for (int n = 0; p->mode == PARAM_QUERY && n < p->query.count; n++)
+                if (p->query.items[n].mode == PARAM_READ) return true;
+        }
+    }
+    return false;
+}
+
+// What the calls in `code`'s text are of, for the first time it's walked
+static void given_collect(checker *c, given_code *code)
+{
+    given_walk w = {.c = c, .code = code, .mode = GIVEN_COLLECT};
+    given_stmt(&w, *code->body);
+    for (int k = 0; k < code->calls.count; k++) {
+        expr *call = code->calls.items[k];
+        given_code *to = given_callee(c, code, call);
+        if (to) given_of(call)->callee = to;
+    }
+}
+
+// Whether anything in `code`'s text comes out otherwise than it's written, now that what each function is given is known
+static bool given_writes(const given_code *code)
+{
+    if (code->valued) return true;
+    for (int i = 0; i < code->needs.count; i++)
+        if (code->needs.items[i].kind == GIVEN_QUERY || code->needs.items[i].kind == GIVEN_ABOVE) return true;
+    for (int i = 0; i < code->calls.count; i++) {
+        const given_call *call = given_in(code->calls.items[i]);
+        if (call->entity || call->held) return true;
+        for (int k = 0; call->callee && k < call->callee->needs.count; k++)
+            if (!call->callee->needs.items[k].fixed) return true;
+    }
+    return false;
+}
+
+// An instance of generic `g`, read again from its text: given what `g` is, its calls written as `g`'s are
+static void given_write_instance(checker *c, const decl *g, decl *d)
+{
+    const given_code *of = g->given_code;
+    if (!of) return;
+    const unit *const was = c->unit;
+    c->unit = d->unit;
+    given_code *code = given_registered(c, d, &d->body);
+    given_collect(c, code);
+    code->needs.items = NULL;
+    code->needs.count = code->needs.cap = 0;
+    for (int i = 0; i < of->needs.count; i++) {
+        given_need need = of->needs.items[i];
+        if (need.asks == g) need.asks = d;
+        need.as.query.items = NULL;
+        need.as.query.count = need.as.query.cap = 0;
+        for (int k = 0; k < of->needs.items[i].as.query.count; k++) vec_push(need.as.query, of->needs.items[i].as.query.items[k]);
+        vec_push(code->needs, need);
+    }
+    for (int i = 0; i < of->changes.count; i++) vec_push(code->changes, of->changes.items[i]);
+    given_write_params(c, code);
+    given_walk w = {.c = c, .code = code, .mode = GIVEN_WRITE};
+    d->body = given_stmt(&w, d->body);
+    c->unit = was;
+}
+
+static void write_givens(checker *c)
+{
+    program *prog = c->prog;
+    if (!prog->uses_givens && !(prog->changes_world && given_reads_rows(prog))) return;
+    given_codes codes = {0};
+    const int declared = prog->decls.count;
+    for (int i = 0; i < declared; i++) {
+        decl *d = prog->decls.items[i];
+        if (d->kind == DECL_INPUT) given_register_input(c, d, &codes);
+        for (int k = -1; k < d->methods.count; k++) {
+            decl *code = k < 0 ? d : d->methods.items[k];
+            if (code->given_at.line && (k >= 0 || !given_function(d) || d->is_extern)) {
+                diag_error(code->given_at, "only an ordinary function can be given what its caller has");
+                diag_note("take it as a parameter, and pass it");
+                continue;
+            }
+            if (code->builtin || !code->body || code->is_extern || code->extern_system) continue;
+            if (code->kind != DECL_FUNCTION && code->kind != DECL_GENERIC && code->kind != DECL_SYSTEM && code->kind != DECL_METHOD) continue;
+            c->unit = code->unit;
+            given_code *made = given_registered(c, code, &code->body);
+            made->method = k >= 0;
+            made->order = codes.count;
+            vec_push(codes, made);
+        }
+    }
+    for (int i = 0; i < codes.count; i++) {
+        c->unit = codes.items[i]->code->unit;
+        if (given_function(codes.items[i]->code)) given_find_overloads(c, codes.items[i]);
+        if (codes.items[i]->code->dispatch.count) given_write_dispatch(c, codes.items[i]->code);
+    }
+    given_codes line = {0};
+    for (int i = 0; i < codes.count; i++) {
+        given_code *code = codes.items[i];
+        c->unit = code->code->unit;
+        given_collect(c, code);
+        code->waits = given_waits_first(code);
+        for (int k = 0; k < code->calls.count; k++) {
+            const expr *call = code->calls.items[k];
+            if (code->code->dispatch.count) given_names_hands(code->code, given_in(call)->callee);
+            if (given_in(call)->callee) vec_push(given_in(call)->callee->callers, code);
+            else if (given_in(call)->entity || given_in(call)->held) {
+                diag_error(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
+                           "'" STR_FMT "' isn't a function that can be given an entity's components", STR_ARG(call->name));
+                diag_note("only a call of one of the game's functions can be '%s'", given_in(call)->entity ? "at an entity" : "with a component");
+            }
+        }
+    }
+    // Callers after what they call, as far as the order they're written in goes: most of a program settles in one go
+    for (int i = codes.count - 1; i >= 0; i--) given_queue(&line, codes.items[i]);
+    for (int i = 0; i < line.count; i++) {
+        given_code *code = line.items[i];
+        code->queued = false;
+        bool more = false;
+        for (int k = 0; k < code->calls.count; k++) {
+            expr *call = code->calls.items[k];
+            if (given_in(call)->callee) more |= given_pull(code, call, given_in(call)->callee);
+        }
+        for (int k = 0; k < code->overloads.count; k++) {
+            given_code *other = code->overloads.items[k];
+            for (int n = 0; n < other->needs.count; n++) {
+                given_need need = other->needs.items[n];
+                need.overload = true;
+                if (!need.fixed) more |= given_add(code, &need, code->code->at);
+            }
+        }
+        if (!more && (i >= codes.count || !(code->needs.count || code->changes.count))) continue;
+        for (int k = 0; k < code->callers.count; k++) given_queue(&line, code->callers.items[k]);
+        for (int k = 0; k < code->overloads.count; k++) given_queue(&line, code->overloads.items[k]);
+    }
+    for (int i = 0; i < codes.count; i++) given_refuse(c, codes.items[i]);
+    for (int i = 0; i < codes.count; i++) { // One order for overloads: the first one's
+        given_code *code = codes.items[i];
+        given_code *first = code;
+        for (int k = 0; k < code->overloads.count; k++)
+            if (code->overloads.items[k]->order < first->order) first = code->overloads.items[k];
+        if (first == code) continue;
+        VEC(given_need) ordered = {0};
+        for (int k = 0; k < first->needs.count; k++) {
+            const given_need *had = first->needs.items[k].fixed ? NULL : given_find(code, &first->needs.items[k]);
+            if (had && !had->fixed) vec_push(ordered, *had);
+        }
+        for (int k = 0; k < code->needs.count; k++)
+            if (code->needs.items[k].fixed) vec_push(ordered, code->needs.items[k]);
+        for (int k = 0; k < code->calls.count; k++) { // A call for a row says which of them its query is
+            if (given_in(code->calls.items[k])->row < 1) continue;
+            given_call *in = given_of(code->calls.items[k]);
+            const str query = code->needs.items[in->row - 1].as.name;
+            in->row = 0;
+            for (int n = 0; n < ordered.count; n++)
+                if (ordered.items[n].kind == GIVEN_QUERY && str_eq(ordered.items[n].as.name, query)) in->row = n + 1;
+        }
+        code->needs.items = NULL;
+        code->needs.count = code->needs.cap = 0;
+        for (int k = 0; k < ordered.count; k++) vec_push(code->needs, ordered.items[k]);
+    }
+    for (int i = 0; i < codes.count; i++) given_write_params(c, codes.items[i]);
+    for (int i = 0; i < codes.count; i++) {
+        given_code *code = codes.items[i];
+        c->unit = code->code->unit;
+        if (code->input && code->code != code->input && code->needs.count) { // Said, and it takes no parameter to be of it
+            *code->body = given_new_stmt(S_BLOCK, (*code->body)->at);
+            continue;
+        }
+        if (!given_writes(code)) continue;
+        given_walk w = {.c = c, .code = code, .mode = GIVEN_WRITE};
+        *code->body = given_stmt(&w, *code->body);
+        for (int k = 0; code->code->kind == DECL_SYSTEM && k < code->needs.count; k++) { // A binding nothing reads after all
+            const given_need *need = &code->needs.items[k];
+            for (int n = 0; need->kind == GIVEN_QUERY && n < need->as.query.count; n++) {
+                param *p = &need->as.query.items[n];
+                if (p->mode != PARAM_READ || p->given_kept || !(p->given_reread || p->given_bound)) continue;
+                p->mode = PARAM_WITH;
+                p->name = (str){0};
+            }
+        }
+    }
+    for (int i = declared; i < prog->decls.count; i++) { // The functions made meanwhile, which make no others
+        decl *made = prog->decls.items[i];
+        if (!made->given_code) continue; // (A type first named there: an instance of one)
+        c->unit = made->unit;
+        given_write_params(c, made->given_code);
+        given_walk w = {.c = c, .code = made->given_code, .mode = GIVEN_WRITE};
+        made->body = given_stmt(&w, made->body);
+    }
+    c->unit = NULL;
+}

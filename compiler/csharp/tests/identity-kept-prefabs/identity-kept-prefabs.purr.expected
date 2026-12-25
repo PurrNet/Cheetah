@@ -37,7 +37,7 @@ system Barracks_Extra(Transform transform, Barracks barracks)
     if (barracks.first.prefab != default) Spawn(barracks.first.prefab);
     foreach (Tier tier in barracks.tiers)
     {
-        if (tier.level > 1) Barracks_Make(transform, tier.best);
+        if (tier.level > 1) Barracks_Make(tier.best);
     }
 }
 
@@ -45,7 +45,7 @@ system Barracks_Extra(Transform transform, Barracks barracks)
 system Barracks_More(Barracks barracks)
 {
     if (barracks.unitPrefabs.count > 1) Spawn(barracks.unitPrefabs[1]).SetParent(this, false);
-    var picked = Barracks_Cheapest(barracks);
+    var picked = Barracks_Cheapest();
     if (picked != default) Spawn(picked);
     if (barracks.unitPrefabs.count > 0)
     {
@@ -80,12 +80,12 @@ struct Tier
     int level;
 }
 
-void Barracks_Make(Transform transform, BuildOption option)
+void Barracks_Make(BuildOption option) given (Transform transform)
 {
     Spawn(option.prefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
 }
 
-Prefab<Unit> Barracks_Cheapest(Barracks barracks)
+Prefab<Unit> Barracks_Cheapest() given (Barracks barracks)
 {
     mut Prefab<Unit> found = default;
     mut int least = 2147483647;

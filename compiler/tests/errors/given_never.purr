@@ -1,0 +1,10 @@
+// expect: 9:57: error: no entity has both 'Unit' and 'Shield', so this is never there
+// expect: spawn them together, 'Spawn(Unit { ... }, Shield { ... })', or use a plain 'Entity' instead of Entity<Unit>
+scene Main { }
+component Unit { int hp; Entity<Unit> next; Entity<Ghost> ghost; }
+component Shield { int left; }
+component Ghost { int n; } // (Which nothing spawns yet: no mistake)
+event(EarlySpawned) Start(with Main) { Spawn(Unit); Spawn(Shield); }
+void Shield_wear(int by) given (mut Shield self) { self.left -= by; }
+[Tick] system Wears(Unit self) { Shield_wear(1) at self.next; }
+[Tick] system Haunts(Unit self) { Shield_wear(1) at self.ghost; }

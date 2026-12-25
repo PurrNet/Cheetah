@@ -68,25 +68,25 @@ component Walker
 }
 
 [Tick]
-system Walker_Tick(mut Transform transform, mut Walker walker, Time time, World world)
+system Walker_Tick(mut Transform transform, mut Walker walker, World world)
 {
-    Walker_Move(transform, walker, time, world.ParentToWorld(this));
-    walker.ahead = Walker_Ahead(transform, world.ParentToWorld(this), walker.speed);
+    Walker_Move();
+    walker.ahead = Walker_Ahead(walker.speed);
 }
 
-void Walker_Move(mut Transform transform, Walker walker, Time time, float4x4 parents)
+void Walker_Move() given (mut Transform transform, Walker walker, Time time, World world)
 {
-    Walker_Step(transform, walker, parents, time.delta);
+    Walker_Step(time.delta);
 }
 
-float3 Walker_Ahead(Transform transform, float4x4 parents, float far)
+float3 Walker_Ahead(float far) given (Transform transform, World world, Entity self)
 {
-    return transform.position + Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation)) * far;
+    return transform.position + Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation)) * far;
 }
 
-void Walker_Step(mut Transform transform, Walker walker, float4x4 parents, float seconds)
+void Walker_Step(float seconds) given (mut Transform transform, Walker walker, World world, Entity self)
 {
-    transform.position += Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation)) * walker.speed * seconds;
+    transform.position += Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation)) * walker.speed * seconds;
 }
 
 // Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.

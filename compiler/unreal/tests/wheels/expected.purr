@@ -83,7 +83,7 @@ system ACar_Drive(mut ACar self, mut World purrWorld)
     purrWorld.Edit<Box3D.Wheel>(self.FrontRight, purrOther) { purrOther.steerAngle = Math.Clamp(Steer, -360.0, 360.0); }
     foreach (var Wheel in self.Rear)
     {
-        ACar_Push(Wheel, (self.Gear == EGear.Drive) ? 400 : 0, purrWorld);
+        ACar_Push(Wheel, (self.Gear == EGear.Drive) ? 400 : 0);
         purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.brakeTorque = ((self.Gear == EGear.Stop) ? 2000 : 0) * 10000.0; }
     }
     if (purrWorld.Get<Box3D.Wheel>(self.Rear[0]).grounded)
@@ -112,11 +112,11 @@ system ACar_Wear(mut ACar self, Transform purrPlace, Box3D.Body purrBody, Box3D.
     float3 At = purrPlace.position;
     if (self.Ticks == 1)
     {
-        Debug.Log($"in the air {(!purrWorld.Get<Box3D.Wheel>(self.FrontLeft).grounded ? 1 : 0)}, {double(ACar_Load(self, purrWorld)):F0} N on the ground");
+        Debug.Log($"in the air {(!purrWorld.Get<Box3D.Wheel>(self.FrontLeft).grounded ? 1 : 0)}, {double(ACar_Load()):F0} N on the ground");
     }
     if (self.Ticks == 39)
     {
-        Debug.Log($"at rest at {double(At.z):F0}, its weight on the ground {((Math.Abs(ACar_Load(self, purrWorld) / (purrPhysics.MassOf(purrBody) * 9.8) - 1) < 0.05) ? 1 : 0)}, a wheel damped by {double(purrWorld.Get<Box3D.Wheel>(self.FrontRight).damper):F0}");
+        Debug.Log($"at rest at {double(At.z):F0}, its weight on the ground {((Math.Abs(ACar_Load() / (purrPhysics.MassOf(purrBody) * 9.8) - 1) < 0.05) ? 1 : 0)}, a wheel damped by {double(purrWorld.Get<Box3D.Wheel>(self.FrontRight).damper):F0}");
         Debug.Log($"the wheel at {double(UnrealWheelLocation(purrWorld, self.FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).z):F0}, off its rest by {double(Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).compression)):F1}, holding a quarter {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).sprungMass * 4 / purrPhysics.MassOf(purrBody) - 1) < 0.05) ? 1 : 0)}");
         Debug.Log($"it stands at {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).point.z):F0}, up is {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).normal.z):F0}, ahead {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward.x):F0}, right {double(UnrealWheelAside(purrWorld, self.FrontLeft).y):F0}");
     }
@@ -153,12 +153,12 @@ command(Entity Wheel) ACar_Unbolt(mut ACar self, with ownership)
     self.Loose = Wheel;
 }
 
-void ACar_Push(Entity Wheel, float Torque, mut World purrWorld)
+void ACar_Push(Entity Wheel, float Torque) given (mut World purrWorld)
 {
     purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.motorTorque = (Torque) * 10000.0; }
 }
 
-float ACar_Load(ACar self, World purrWorld)
+float ACar_Load() given (ACar self, World purrWorld)
 {
     return (purrWorld.Get<Box3D.Wheel>(self.FrontLeft).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.FrontRight).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.Rear[0]).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.Rear[1]).force / 100.0);
 }
@@ -195,7 +195,7 @@ system AMechanic_Look(mut AMechanic self, Box3D.Physics purrPhysics, mut World p
         Debug.Log($"one that code makes of the class at twice the size is as the level's {((Math.Distance(UnrealWheelRest(purrWorld, A), UnrealWheelRest(purrWorld, B)) < 0.01) ? 1 : 0)} {((Math.Abs(UnrealWheelLocation(purrWorld, A).z - UnrealWheelLocation(purrWorld, B).z) < 0.01) ? 1 : 0)} {((((purrWorld.Get<Box3D.Wheel>(A).radius / UnrealWheelSize(purrWorld, A)) == (purrWorld.Get<Box3D.Wheel>(B).radius / UnrealWheelSize(purrWorld, B))) && ((purrWorld.Get<Box3D.Wheel>(A).forceAppPointDistance / UnrealWheelSize(purrWorld, A)) == (purrWorld.Get<Box3D.Wheel>(B).forceAppPointDistance / UnrealWheelSize(purrWorld, B)))) ? 1 : 0)}");
         Debug.Log($"the big one is at rest at {double(purrWorld.LocalToWorld(self.Big).c3.xyz.z):F0}, its wheel at {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).z):F0}");
         Debug.Log($"on no Actor {(!purrWorld.Has<ASimulatedActor>(UnrealWheelGround(purrPhysics, purrWorld, purrWorld.Get<ACar>(self.Car).FrontLeft)) ? 1 : 0)}, it blocks {(((purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).mask & 1L) != 0) ? 1 : 0)} {(((purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).mask & 4L) != 0) ? 1 : 0)}");
-        AMechanic_Settings(purrWorld.Get<ACar>(self.Big).Rear[1], purrWorld);
+        AMechanic_Settings(purrWorld.Get<ACar>(self.Big).Rear[1]);
     }
     if (self.Ticks == 40)
     {
@@ -239,7 +239,7 @@ system AMechanic_Look(mut AMechanic self, Box3D.Physics purrPhysics, mut World p
     }
 }
 
-void AMechanic_Settings(Entity Wheel, mut World purrWorld)
+void AMechanic_Settings(Entity Wheel) given (mut World purrWorld)
 {
     float3 Rest = UnrealWheelRest(purrWorld, Wheel);
     purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.radius = Math.Max((purrOther.radius / UnrealWheelSize(purrWorld, Wheel)) + 5, 0.0) * UnrealWheelSize(purrWorld, Wheel); }

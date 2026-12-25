@@ -54,16 +54,16 @@ system Fighter__watch(mut Fighter fighter, Animator.Animated anim)
 
 [Tick]
 [After(Fighter__drive)]
-system Fighter__lean(Fighter fighter, mut Animator.Animated anim)
+system Fighter__lean(with Fighter)
 {
-    Fighter_set_speed(fighter, anim);
+    Fighter_set_speed();
 }
 
 [Tick]
 [Before(Fighter__watch)]
-system Fighter__glance(mut Fighter fighter, Animator.Animated anim)
+system Fighter__glance(with Fighter)
 {
-    Fighter_read_transition(fighter, anim);
+    Fighter_read_transition();
 }
 
 [Tick]
@@ -86,12 +86,12 @@ system Fighter__finish(Fighter fighter, mut Animator.Animated anim)
     Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (fighter.velocity > 1.0) ? 1.0 : 0.0);
 }
 
-void Fighter_set_speed(Fighter fighter, mut Animator.Animated anim)
+void Fighter_set_speed() given (Fighter fighter, mut Animator.Animated anim)
 {
     Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), fighter.velocity * 0.5);
 }
 
-void Fighter_read_transition(mut Fighter fighter, Animator.Animated anim)
+void Fighter_read_transition() given (mut Fighter fighter, Animator.Animated anim)
 {
     fighter.attacking = Animator.InTransition(anim, 0);
 }

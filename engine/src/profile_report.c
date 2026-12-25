@@ -14,12 +14,18 @@ typedef struct distribution {
     double samples[PURR_PROFILE_REPORT_SAMPLES];
 } distribution;
 
+// What a row's sources had taken by some moment of the frame `serial`
+typedef struct report_mark {
+    uint64_t serial, count, table_revision, row_revision;
+    double ms;
+} report_mark;
+
 typedef struct report_row {
     purr_profile_source source;
     uint32_t group;
-    uint64_t hash, serial, before_count, calls, frames;
-    uint64_t table_revision, row_revision;
-    double before_ms, total_ms, max_frame_ms;
+    uint64_t hash, calls, frames;
+    report_mark before, after;
+    double total_ms, max_frame_ms;
 } report_row;
 
 typedef struct report_state {
@@ -118,25 +124,28 @@ static void collect(report_state *s, const purr_profile *p, const bool before)
             if (!t->measurements && !t->source.name) continue;
             report_row *r = row_for(s, g, t);
             if (!r) continue;
-            if (before) {
-                r->serial = s->serial;
-                r->before_count = t->measurements;
-                r->before_ms = t->measured_ms;
-                r->table_revision = groups[g]->revision;
-                r->row_revision = t->revision;
-            } else {
-                const bool same = r->serial == s->serial && r->table_revision == groups[g]->revision && r->row_revision == t->revision
-                    && t->measurements >= r->before_count && t->measured_ms >= r->before_ms;
-                const uint64_t calls = t->measurements - (same ? r->before_count : 0u);
-                const double ms = t->measured_ms - (same ? r->before_ms : 0.0);
-                if (calls) {
-                    r->calls += calls;
-                    r->frames++;
-                    r->total_ms += ms;
-                    if (ms > r->max_frame_ms) r->max_frame_ms = ms;
-                }
-            }
+            // Several of the group may have one source (a method lowered for its class and again for one derived from it):
+            // they are one row, and what they took is added up
+            report_mark *const mark = before ? &r->before : &r->after;
+            if (mark->serial != s->serial) *mark = (report_mark){.serial = s->serial, .table_revision = groups[g]->revision};
+            mark->count += t->measurements;
+            mark->ms += t->measured_ms;
+            mark->row_revision += t->revision;
         }
+    }
+    for (uint32_t i = 0; !before && i < s->count; i++) {
+        report_row *r = &s->rows[i];
+        const report_mark *const was = &r->before, *const now = &r->after;
+        if (now->serial != s->serial) continue;
+        const bool same = was->serial == s->serial && was->table_revision == now->table_revision && was->row_revision == now->row_revision
+            && now->count >= was->count && now->ms >= was->ms;
+        const uint64_t calls = now->count - (same ? was->count : 0u);
+        const double ms = now->ms - (same ? was->ms : 0.0);
+        if (!calls) continue;
+        r->calls += calls;
+        r->frames++;
+        r->total_ms += ms;
+        if (ms > r->max_frame_ms) r->max_frame_ms = ms;
     }
 }
 

@@ -14,11 +14,10 @@ PCS0583 `scale?.Invoke(2)` may be null, which a simulated value can't be. Test i
 PCS0583 `onRing` holds methods added with `+=`, so it can't be passed on as one. Pass a lambda that raises it: `() => onRing?.Invoke()`.
 
 # A lambda that takes a local written after it
-PCS0580 The lambda `() => count += step` captures `step`, which is changed after the lambda takes it (line 41). Capture a copy (`var stepNow = step;`), or keep it in a field of `Keeper`.
+PCS0580 The lambda `() => count += step` captures `step`, which is changed after the lambda takes it (line 40). Capture a copy (`var stepNow = step;`), or keep it in a field of `Keeper`.
 
-# A call that can't end, and a method a call can't run
-PCS0582 `Keeper.Again` calls `looped` again every time (Keeper.cs line 71), so it never ends. Call it again only under a test, like `if (chain < 3)`.
-PCS0581 `Keeper.StartFade` starts a coroutine, which `fading` can't start. Use a method that sends an event (`entity.Send(new FadingCalled())`), and start the coroutine in its [On<T>] method.
+# A call that can't end
+PCS0582 `Keeper.Again` calls `looped` again every time (Keeper.cs line 67), so it never ends. Call it again only under a test, like `if (chain < 3)`.
 
 # This machine's code
 PCS0506 `Show` raises `onDone` only on this machine, so its simulated listeners aren't called. Raise it in a [Simulate], [On<T>] or [Command] method.

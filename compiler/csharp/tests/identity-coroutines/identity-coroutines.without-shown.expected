@@ -37,7 +37,7 @@ namespace Arena
         flasher.age += 1;
         if (flasher.age == 1)
         {
-            Flasher_Flash(flasher, 3);
+            Flasher_Flash(3);
             this.Send(Flasher_Later_Invoked { seconds = 0.5 });
         }
         if (flasher.age == 2) this.Send(Struck { damage = 4 });
@@ -78,9 +78,9 @@ namespace Arena
         reloader.age += 1;
         if (reloader.age == 1)
         {
-            Reloader_Reload(reloader, 3);
+            Reloader_Reload(3);
             reloader.startedAt = reloader.reloading ? reloader.age : -1;
-            reloader.counting = Reloader_Count(reloader);
+            reloader.counting = Reloader_Count();
         }
         if (reloader.age == 6 && reloader.counting != default)
         {
@@ -90,10 +90,10 @@ namespace Arena
         }
         if (reloader.age == 3)
         {
-            Reloader_Hurt(reloader);
+            Reloader_Hurt();
             reloader.hitsSeen = reloader.flashing ? reloader.hits : -1;
         }
-        if (reloader.age == 8) Reloader_Arm(this);
+        if (reloader.age == 8) Reloader_Arm();
         if (reloader.age == 30)
         {
             reloader.reload.Cancel();
@@ -115,7 +115,7 @@ namespace Arena
         if (turret.age == 1) this.Send(Turret_Aim_Repeated { seconds = 0.2, every = 0.5 });
     }
 
-    async void Flasher_Flash(mut Flasher flasher, int times)
+    async void Flasher_Flash(int times) given (mut Flasher flasher)
     {
         flasher.flashing = true;
         for (int i = 0; i < times; i++)
@@ -127,12 +127,12 @@ namespace Arena
         flasher.flashedAt = flasher.age;
     }
 
-    void Flasher_Later(mut Flasher flasher)
+    void Flasher_Later() given (mut Flasher flasher)
     {
         flasher.laterAt = flasher.age;
     }
 
-    async void Reloader_Reload(mut Reloader reloader, int rounds)
+    async void Reloader_Reload(int rounds) given (mut Reloader reloader)
     {
         reloader.reloading = true;
         await Wait.Seconds(reloader.reloadTime);
@@ -142,7 +142,7 @@ namespace Arena
         reloader.doneAt = reloader.age;
     }
 
-    async void Reloader_Count(mut Reloader reloader)
+    async void Reloader_Count() given (mut Reloader reloader)
     {
         while (true)
         {
@@ -151,25 +151,25 @@ namespace Arena
         }
     }
 
-    void Reloader_Hurt(mut Reloader reloader)
+    void Reloader_Hurt() given (mut Reloader reloader)
     {
-        Reloader_Flash(reloader);
+        Reloader_Flash();
         reloader.hits += 1;
     }
 
-    void Reloader_Arm(Entity self)
+    void Reloader_Arm() given (Entity self)
     {
         self.Send(Reloader_Fire_Invoked { seconds = 0.1 });
     }
 
-    void Turret_Aim(mut Transform transform, mut Turret turret, Reloader reloader, Time time)
+    void Turret_Aim() given (mut Transform transform, mut Turret turret, Reloader reloader, Time time)
     {
         transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, 90 * time.delta, 0) * 0.017453292));
         turret.aimed = reloader.ammo;
         turret.aims += 1;
     }
 
-    async void Reloader_Flash(mut Reloader reloader)
+    async void Reloader_Flash() given (mut Reloader reloader)
     {
         reloader.flashing = true;
         await Wait.Seconds(0.2);
@@ -177,20 +177,20 @@ namespace Arena
         reloader.flashedAt = reloader.age;
     }
 
-    void Reloader_Fire(mut Reloader reloader)
+    void Reloader_Fire() given (mut Reloader reloader)
     {
-        Reloader_Chain(reloader);
+        Reloader_Chain();
     }
 
-    async void Reloader_Chain(mut Reloader reloader)
+    async void Reloader_Chain() given (mut Reloader reloader)
     {
-        reloader.reload = Reloader_Reload(reloader, 1);
+        reloader.reload = Reloader_Reload(1);
         await reloader.reload;
         reloader.afterKept = reloader.age;
-        Task second = Reloader_Reload(reloader, 2);
+        Task second = Reloader_Reload(2);
         await second;
         {
-            Task started = Reloader_Reload(reloader, 4);
+            Task started = Reloader_Reload(4);
             await started;
         }
         reloader.afterStarted = reloader.age;
@@ -201,10 +201,10 @@ namespace Arena
         float seconds;
     }
 
-    async event(Flasher_Later_Invoked invoked) Flasher_Later_Invoke(mut Flasher flasher)
+    async event(Flasher_Later_Invoked invoked) Flasher_Later_Invoke(with Flasher)
     {
         await Wait.Seconds(invoked.seconds);
-        Flasher_Later(flasher);
+        Flasher_Later();
     }
 
     event Turret_Aim_Repeated
@@ -213,12 +213,12 @@ namespace Arena
         float every;
     }
 
-    async event(Turret_Aim_Repeated invoked) Turret_Aim_Repeat(mut Transform transform, mut Turret turret, Reloader reloader, Time time)
+    async event(Turret_Aim_Repeated invoked) Turret_Aim_Repeat(with Turret)
     {
         await Wait.Seconds(invoked.seconds);
         while (true)
         {
-            Turret_Aim(transform, turret, reloader, time);
+            Turret_Aim();
             await Wait.Seconds(invoked.every);
         }
     }
@@ -228,9 +228,9 @@ namespace Arena
         float seconds;
     }
 
-    async event(Reloader_Fire_Invoked invoked) Reloader_Fire_Invoke(mut Reloader reloader)
+    async event(Reloader_Fire_Invoked invoked) Reloader_Fire_Invoke(with Reloader)
     {
         await Wait.Seconds(invoked.seconds);
-        Reloader_Fire(reloader);
+        Reloader_Fire();
     }
 }

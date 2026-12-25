@@ -9,11 +9,11 @@ export const WORDS: ReadonlySet<string> = new Set([
 
 /** Words only before another name, so only a type or a function named so is written `@name`. */
 export const LEADING: ReadonlySet<string> = new Set([
-    "asset", "async", "build", "by", "cached", "chunk", "command", "const", "data", "dev", "entity", "enum", "event",
-    "extern", "external", "extrapolate", "fails", "flags", "get", "has", "in", "input", "local", "lookup", "machine",
-    "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab", "prepare", "previous",
-    "query", "sample", "sanitize", "scene", "set", "settings", "struct", "tree", "tweak", "using", "verified", "view",
-    "virtual", "where", "worker",
+    "asset", "async", "at", "build", "by", "cached", "chunk", "command", "const", "data", "dev", "entity", "enum",
+    "event", "extern", "external", "extrapolate", "fails", "flags", "get", "given", "has", "in", "input", "local",
+    "lookup", "machine", "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab",
+    "prepare", "previous", "query", "sample", "sanitize", "scene", "set", "settings", "struct", "tree", "tweak",
+    "using", "verified", "view", "virtual", "where", "worker",
 ]);
 
 /** What the language has built in: no type, function or constant can be named so. */

@@ -55,10 +55,7 @@ system Keeper_Tick(mut Keeper keeper, mut World world, KeeperStatics keeperStati
     {
         if (entry.key == world.Child(this, 0)) keeper.total += 100;
     }
-    world.Edit<Spot>(world.Child(this, 0), otherSpot)
-    {
-        Spot_Visit(otherSpot, 2);
-    }
+    Spot_Visit(2) at world.Child(this, 0);
     var made = UnityPlaced(Spawn(keeper.spark), this, false);
     if (made != default) keeper.rows[0].Add(made);
     keeper.kept = keeper.rows[0].count;
@@ -69,7 +66,7 @@ component Spot
     int visits;
 }
 
-void Spot_Visit(mut Spot spot, int by)
+void Spot_Visit(int by) given (mut Spot spot)
 {
     spot.visits += by;
 }

@@ -68,7 +68,7 @@ system Dier_FixedUpdate(mut Dier dier, Box2D.Body rb, mut World world)
     dier.ticks += 1;
     dier.place = rb.position;
     if (dier.dead && dier.fellAt == 0 && dier.place.y < -1) dier.fellAt = dier.ticks;
-    if (dier.ticks == dier.dieAt) Dier_Die(dier, world, this);
+    if (dier.ticks == dier.dieAt) Dier_Die();
 }
 
 event(Box2D.Touched touched) Dier_OnCollisionEnter2D(mut Dier dier)
@@ -209,7 +209,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Feeler, Box2D.Body { type = Box2D.BodyType.Static, position = float2(20, 0) }, Box2D.Box { friction = 0.2, bounce = 0.5, sensor = true });
 }
 
-void Dier_Die(mut Dier dier, mut World world, Entity self)
+void Dier_Die() given (mut Dier dier, mut World world, Entity self)
 {
     dier.dead = true;
     dier.diedAt = dier.ticks;

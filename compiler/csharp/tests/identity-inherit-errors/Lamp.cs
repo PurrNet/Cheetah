@@ -28,6 +28,12 @@ public class Lamp : SimulatedIdentity
         }
     }
 
+    protected virtual IEnumerator Fade()
+    {
+        yield return null;
+        glows -= 1;
+    }
+
     [Simulate]
     protected virtual void Update()
     {
@@ -37,6 +43,8 @@ public class Lamp : SimulatedIdentity
             StartCoroutine(nameof(Glow)); // expect: PCS0915
             StartCoroutine(nameof(Flicker)); // expect: PCS0915
             StartCoroutine(Flicker()); // expect: PCS0915
+            // Torch overrides it: which one runs is the entity's, and a name starts one of its class
+            StartCoroutine(nameof(Fade)); // expect: PCS0508
         }
         if (age == 3) StopGlow();
         // Started both ways, so its stop by the name ends tasks, which a class with classes under it can't yet

@@ -34,7 +34,7 @@ system Switch_Turn(mut Switch ownSwitch, mut World world)
     world.Edit<Beacon>(ownSwitch.beacon, beacon)
     {
         beacon.wantedTag = UnityEngine.Tag.Boss;
-        Beacon_Light(beacon);
+        Beacon_Light() at ownSwitch.beacon with beacon;
     }
     switch (ownSwitch.lamp)
     {
@@ -55,7 +55,7 @@ enum Lamp
     Full,
 }
 
-void Beacon_Light(mut Beacon beacon)
+void Beacon_Light() given (mut Beacon beacon)
 {
     beacon.lit++;
 }

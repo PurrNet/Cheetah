@@ -3,9 +3,7 @@
 # CheckErrors). Siren.cs and Listener.cs raise each.
 
 # A method subscribed that a raise can't call: said at its `+=`
-PCS0581 `Listener.Count` loops over entities, which it can't do when `Rang` calls it. Do that in a [Simulate] method of `Listener`, and store what it needs in a field.
 PCS0581 `Listener.Quiet` can't change the fields of `s`, which `Rang` passes as a copy. Change them in a method of `Siren`, like `s.Hit(...)`.
-PCS0581 `Listener.Fade` starts a coroutine, which `Rang` can't start. Use a method that sends an event (`entity.Send(new RangHeard())`), and start the coroutine in its [On<T>] method.
 PCS0581 `Asked` can't return a value in simulated code. Use `event Action<...>` or `UnityEvent<...>`.
 
 # A raise that can't end

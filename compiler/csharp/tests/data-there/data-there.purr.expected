@@ -31,27 +31,27 @@ system Ward_Tick(mut Ward ward)
     ward.ticks++;
     if (ward.ticks % 3 == 1 && ward.units.count < 6) ward.units.Add(Unit { id = ward.ticks });
     if (ward.ticks % 9 == 5) ward.byId[ward.ticks % 4] = Unit { id = ward.ticks };
-    Ward_Hit(ward, ward.boss, true, 5);
+    Ward_Hit(ward.boss, true, 5);
     {
         mut var taken = ward.units[ward.ticks % ward.units.count];
-        Ward_Hit(ward, taken, true, 2);
+        Ward_Hit(taken, true, 2);
         ward.units[ward.ticks % ward.units.count] = taken;
     }
     for (int unitAt = 0; unitAt < ward.units.count; unitAt++)
     {
         mut var unit = ward.units[unitAt];
-        Ward_Hit(ward, unit, true, unit.id % 2);
+        Ward_Hit(unit, true, unit.id % 2);
         ward.units[unitAt] = unit;
     }
     for (int guardAt = 0; guardAt < ward.guards.count; guardAt++)
     {
         mut var guard = ward.guards[guardAt];
-        Ward_Hit(ward, guard, true, 1);
+        Ward_Hit(guard, true, 1);
         ward.guards[guardAt] = guard;
     }
     {
         mut var taken = ward.guards[ward.ticks % 2];
-        Ward_Hit(ward, taken, true, 1);
+        Ward_Hit(taken, true, 1);
         ward.guards[ward.ticks % 2] = taken;
     }
     ward.read = Ward_Sure(ward.boss) + Ward_Sure(ward.units[0]);
@@ -64,12 +64,12 @@ system Ward_Tick(mut Ward ward)
     }
     {
         mut var hurt = ward.units[hurtAt];
-        Ward_Hit(ward, hurt, hurtAt >= 0, 3);
+        Ward_Hit(hurt, hurtAt >= 0, 3);
         ward.units[hurtAt] = hurt;
     }
     {
         mut var hurt = ward.units[hurtAt];
-        Ward_Twice(ward, hurt, hurtAt >= 0);
+        Ward_Twice(hurt, hurtAt >= 0);
         ward.units[hurtAt] = hurt;
     }
     mut int foundAt = -1;
@@ -81,33 +81,33 @@ system Ward_Tick(mut Ward ward)
     }
     {
         mut var found = ward.units[foundAt];
-        Ward_Hit(ward, found, foundAt >= 0, 4);
+        Ward_Hit(found, foundAt >= 0, 4);
         ward.units[foundAt] = found;
     }
     mut var made = Unit { };
-    Ward_Hit(ward, made, false, 9);
+    Ward_Hit(made, false, 9);
     int found2At = ward.ticks % 4 == 0 ? 0 : -1;
     {
         mut var found2 = ward.units[found2At];
-        Ward_Hit(ward, found2, found2At >= 0, 1);
+        Ward_Hit(found2, found2At >= 0, 1);
         ward.units[found2At] = found2;
     }
     if (ward.byId.Has(ward.ticks % 4))
     {
         mut var taken = ward.byId[ward.ticks % 4];
-        Ward_Hit(ward, taken, true, 2);
+        Ward_Hit(taken, true, 2);
         ward.byId[ward.ticks % 4] = taken;
     }
     bool found3Is = ward.byId.Has(ward.ticks % 5);
     {
         mut var taken = ward.byId[ward.ticks % 5];
-        Ward_Hit(ward, taken, found3Is, 1);
+        Ward_Hit(taken, found3Is, 1);
         if (found3Is) ward.byId[ward.ticks % 5] = taken;
     }
     bool found4Is = ward.byId.Has(3);
     {
         mut var taken = ward.byId[3];
-        Ward_Twice(ward, taken, found4Is);
+        Ward_Twice(taken, found4Is);
         if (found4Is) ward.byId[3] = taken;
     }
     {
@@ -125,7 +125,7 @@ system Ward_Tick(mut Ward ward)
     }
     {
         mut var best = ward.units[bestAt];
-        Ward_Hit(ward, best, bestAt >= 0, 2);
+        Ward_Hit(best, bestAt >= 0, 2);
         ward.units[bestAt] = best;
     }
     mut int found5At = -1;
@@ -159,7 +159,7 @@ struct Unit
     }
 }
 
-void Ward_Hit(mut Ward ward, mut Unit unit, bool unit_There, int amount)
+void Ward_Hit(mut Unit unit, bool unit_There, int amount) given (mut Ward ward)
 {
     if (!unit_There)
     {
@@ -176,10 +176,10 @@ int Ward_Sure(Unit unit)
     return unit.hp + unit.rage;
 }
 
-void Ward_Twice(mut Ward ward, mut Unit unit, bool unit_There)
+void Ward_Twice(mut Unit unit, bool unit_There) given (mut Ward ward)
 {
-    Ward_Hit(ward, unit, unit_There, 1);
-    Ward_Hit(ward, unit, unit_There, 2);
+    Ward_Hit(unit, unit_There, 1);
+    Ward_Hit(unit, unit_There, 2);
     if (unit_There) unit.rage++;
 }
 

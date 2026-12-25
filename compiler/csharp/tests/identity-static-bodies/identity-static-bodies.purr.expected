@@ -18,13 +18,13 @@ component Climber
 }
 
 [Tick]
-system Climber_OnTick(Transform transform, mut Climber climber, mut World world, BeaconStatics beaconStatics)
+system Climber_OnTick(Transform transform, mut Climber climber, mut World world)
 {
     if (transform.position.y < -10.0)
     {
         climber.lives--;
-        Beacon_SendBack(world, beaconStatics, this);
-        Beacon_Stop(world, this);
+        Beacon_SendBack(this);
+        Beacon_Stop(this);
     }
 }
 
@@ -36,7 +36,7 @@ event(EarlySpawned) Game_Setup(with Main)
     Spawn(Climber, Box2D.Body { position = float2(0, -20) }, Box2D.Box, Transform);
 }
 
-void Beacon_SendBack(mut World world, BeaconStatics beaconStatics, Entity who)
+void Beacon_SendBack(Entity who) given (mut World world, BeaconStatics beaconStatics)
 {
     mut Entity who2 = who;
     float3 at = world.Has<Beacon>(beaconStatics.last) ? world.LocalToWorld(beaconStatics.last).c3.xyz : float3(0, 0, 0);
@@ -51,7 +51,7 @@ void Beacon_SendBack(mut World world, BeaconStatics beaconStatics, Entity who)
     }
 }
 
-void Beacon_Stop(mut World world, Entity<Climber> who)
+void Beacon_Stop(Entity<Climber> who) given (mut World world)
 {
     var body = UnityRigidbody2DOn(world, who);
     world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)

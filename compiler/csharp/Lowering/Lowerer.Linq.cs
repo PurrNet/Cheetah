@@ -303,13 +303,10 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Whether the loop may stand before its statement ----
 
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
-        // (`made`: what of it is worked out already, on the line before: Identity.Before)
-        bool ChainQuiet(SyntaxNode body, bool lambdas = false, Func<SyntaxNode, bool> made = null)
+        bool ChainQuiet(SyntaxNode body, bool lambdas = false)
         {
-            foreach (var node in body.DescendantNodesAndSelf(n => made == null || !made(n)))
+            foreach (var node in body.DescendantNodesAndSelf())
             {
-                if (made != null && made(node))
-                    continue;
                 switch (node)
                 {
                     case AnonymousFunctionExpressionSyntax _ when !lambdas:

@@ -32,7 +32,7 @@ system Aimer_Aim(Transform transform, Aimer aimer, mut Animator.Animated anim, T
     if (aimer.part == 3) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9);
     if (aimer.part == 4) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9, 0.5);
     if (aimer.part == 5) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9, 0.5, 0.3);
-    Aimer_Plant(transform, aimer, anim, time, world.ParentToWorld(this));
+    Aimer_Plant();
 }
 
 component Fighter
@@ -241,9 +241,9 @@ event(Twice) Rules_Doubled()
 {
 }
 
-void Aimer_Plant(Transform transform, Aimer aimer, mut Animator.Animated anim, Time time, float4x4 parents)
+void Aimer_Plant() given (Transform transform, Aimer aimer, mut Animator.Animated anim, Time time, World world, Entity self)
 {
-    Animator.SetIKPosition(anim, time, Animator.BoneIndex(anim.controller, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot"), AnimatorIKPlace(Math.Mul(parents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.ground));
+    Animator.SetIKPosition(anim, time, Animator.BoneIndex(anim.controller, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot"), AnimatorIKPlace(Math.Mul(world.ParentToWorld(self), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.ground));
     Animator.SetIKPositionWeight(anim, time, Animator.BoneIndex(anim.controller, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot"), 1);
 }
 

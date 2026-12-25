@@ -144,7 +144,7 @@ function msbuildCompile(root, scripts) {
     const reference = (name) => join(msbuild, "obj", name, "Release", "ref", `${name}.dll`);
     const garbage = "not what csc was given";
     for (const path of [output("BuiltHere"), named("BuiltHere"), named("CachedSince"), reference("CachedSince")]) write(path, garbage);
-    for (const path of [output("BuiltHere"), named("BuiltHere")]) writtenAt(path, older);
+    for (const path of [output("BuiltHere"), named("BuiltHere"), named("CachedSince")]) writtenAt(path, older);
     mkdirSync(dirname(reference("BuiltHere")), { recursive: true });
     cpSync(builtHere, reference("BuiltHere"));
     cpSync(cachedSince, output("CachedSince"));

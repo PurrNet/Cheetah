@@ -1,6 +1,7 @@
 // What a change through a reference inside a larger expression still refuses (tests/identity-reach-inline has what
-// lowers): the simulation makes the call in an Edit on the line before, and each line here is one where that can't
-// keep C#'s order. Each says which part, and the line to write.
+// lowers, which is every place C# has a line run in turn): the lambda of a chain, which may be made for an element any
+// number of times or never, an assignment inside the same line, which is a statement of its own, and a list handed on
+// before a call that adds to it, which C# would hand with what is added.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -9,65 +10,41 @@ using PurrNet.Cheetah;
 public class Drawer : SimulatedIdentity
 {
     public Pile pile;
-    public Drawer other;
     public int seen, ticks;
     public List<int> kept = new List<int>();
-
-    // (Each method of the Pile, called where it lowers: a statement of its own)
-    [Simulate]
-    void Draws()
-    {
-        pile.Draw(); // expect: PCS0905
-        pile.Peel();
-        pile.Reserve();
-        pile.TakeAll();
-    }
-
-    // A `for` loop's test has no line before it that runs when it does
-    [Simulate]
-    void Loops()
-    {
-        for (int i = 0; pile.Reserve(); i++) // expect: PCS0528
-            seen++;
-    }
 
     // Inside a chain's lambda, which is a loop of its own (a list's ForEach is a `foreach`, whose body's lines lower)
     [Simulate]
     void Lambda() => seen = kept.Count(c => pile.Reserve()); // expect: PCS0550
 
-    // Where C# makes it only under a `??`, a `?.` or a `switch` expression, under which no Edit is written
+    // An assignment is a statement of its own
     [Simulate]
-    void Either() => seen = pile.Peel() ?? pile.Draw(); // expect: PCS0528 PCS0905
+    void Assigns() => seen = (ticks = 2) + pile.Draw(); // expect: PCS0200 PCS0905
 
+    // A list handed on before a call that adds to it: another's, this object's own, one an extension is called on
     [Simulate]
-    void Asked() => seen = pile?.Draw() ?? 0; // expect: PCS0528
-
-    [Simulate]
-    void Arm() => seen = ticks switch { 1 => pile.Draw(), _ => 0 }; // expect: PCS0528
-
-    // Its value is a list, which no local made before the line holds
-    [Simulate]
-    void Listed() => seen = pile.TakeAll().Count; // expect: PCS0528
-
-    // What stands before it on the line: an assignment, which is a statement of its own; the place a `+=` writes,
-    // which the call may change (`other` may be this Drawer); a list the call changes
-    [Simulate]
-    void Assigns() => seen = (ticks = 2) + pile.Draw(); // expect: PCS0528 PCS0200
-
-    [Simulate]
-    void Place() => seen += other.Step(); // expect: PCS0528
-
-    [Simulate]
-    void Handed() => seen = Sum(pile.cards, pile.Draw()); // expect: PCS0528 PCS0902
-
-    static int Sum(List<int> cards, int n) => cards.Count + n;
-
-    public int Step()
+    void Hands()
     {
-        seen += 1;
-        return seen;
+        seen = Sum(pile.cards, pile.Draw()); // expect: PCS0528 PCS0902 PCS0905
+        seen += Sum(kept, Keeps(3)); // expect: PCS0528
+        seen += kept.Most(Keeps(4) + 1); // expect: PCS0528
+        // (Worked out before, or a list the call leaves alone: each as C# has it)
+        var drawn = pile.Draw();
+        seen += Sum(pile.cards, drawn) + Sum(kept, pile.Draw()) + Sum(more: Keeps(5), of: kept); // expect: PCS0902
     }
 
-    [Simulate]
-    void Steps() => other.Step(); // expect: PCS0906
+    static int Sum(List<int> of, int more) => of.Count * 100 + more;
+
+    int Keeps(int card)
+    {
+        Keep(card);
+        return card;
+    }
+
+    void Keep(int card) => kept.Add(card);
+}
+
+public static class Lists
+{
+    public static int Most(this List<int> of, int more) => of.Count > more ? of.Count : more;
 }

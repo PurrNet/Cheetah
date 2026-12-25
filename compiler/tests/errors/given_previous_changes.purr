@@ -1,0 +1,5 @@
+// expect: 'Mark' changes what it's given, so it can't be called for an entity as it was
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+int Mark(int by) given (mut Unit self) { self.hp -= by; return self.hp; }
+system Tick(Unit u, mut World world) { int left = (Mark(2) at Previous(u.next)); }

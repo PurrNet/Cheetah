@@ -67,13 +67,13 @@ system AFaller_Step(mut AFaller self, Transform purrPlace, Box3D.Body purrBody, 
 }
 
 [Tick]
-system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+system ABridge_Step(mut ABridge self, mut World purrWorld)
 {
     Entity purrMe = this;
     self.Ticks++;
     if (self.Ticks == 25)
     {
-        ABridge_Say("whole", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("whole");
     }
     if (self.Ticks == 30)
     {
@@ -85,7 +85,7 @@ system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 35)
     {
-        ABridge_Say("half", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("half");
     }
     if (self.Ticks == 40)
     {
@@ -98,7 +98,7 @@ system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 65)
     {
-        ABridge_Say("only asked", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("only asked");
     }
     if (self.Ticks == 70)
     {
@@ -107,7 +107,7 @@ system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 75)
     {
-        ABridge_Say("only stops", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("only stops");
     }
     if (self.Ticks == 80)
     {
@@ -115,7 +115,7 @@ system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 81)
     {
-        ABridge_Say("all off", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("all off");
     }
     if (self.Ticks == 82)
     {
@@ -127,17 +127,17 @@ system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 95)
     {
-        ABridge_Say("again", self, purrPlace, purrPhysics, purrWorld);
+        ABridge_Say("again");
     }
 }
 
-void ABridge_Say(string When, ABridge self, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
+void ABridge_Say(string When) given (ABridge self, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
 {
     mut FHitResult Hit = FHitResult { };
     _ = Hit;
-    bool bLeft = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(90, 0, 30), purrPlace.position + float3(90, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
-    bool bRight = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(390, 0, 30), purrPlace.position + float3(390, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
-    bool bPawn = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(90, 0, 30), purrPlace.position + float3(90, 0, -30), default, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    bool bLeft = UnrealTrace(purrPhysics, purrWorld, purrPlace.localPosition + float3(90, 0, 30), purrPlace.localPosition + float3(90, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    bool bRight = UnrealTrace(purrPhysics, purrWorld, purrPlace.localPosition + float3(390, 0, 30), purrPlace.localPosition + float3(390, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    bool bPawn = UnrealTrace(purrPhysics, purrWorld, purrPlace.localPosition + float3(90, 0, 30), purrPlace.localPosition + float3(90, 0, -30), default, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
     Debug.Log($"bridge {When}: a trace meets left {(bLeft ? 1 : 0)} right {(bRight ? 1 : 0)}, on {((UnrealCollisionOf(purrWorld, self.Left) != 0) ? 1 : 0)} {((UnrealCollisionOf(purrWorld, self.Rights[0]) != 0) ? 1 : 0)}, stops {((UnrealCollisionOf(purrWorld, self.Left) >= 2) ? 1 : 0)}, asked {((UnrealCollisionOf(purrWorld, self.Left) % 2 != 0) ? 1 : 0)}, by Pawns {(bPawn ? 1 : 0)}");
 }
 
@@ -158,16 +158,16 @@ event(FParted Touch) ABridge_Leave(ABridge self, World purrWorld)
 }
 
 [Tick]
-system ASwitchman_Pull(mut ASwitchman self, mut World purrWorld)
+system ASwitchman_Pull(mut ASwitchman self, World purrWorld)
 {
     self.Ticks++;
     if ((self.Ticks == 90) && (purrWorld.Has<ABridge>(self.Bridge)))
     {
-        ASwitchman_Turn(purrWorld.Get<ABridge>(self.Bridge).Rights[0], true, purrWorld);
+        ASwitchman_Turn(purrWorld.Get<ABridge>(self.Bridge).Rights[0], true);
     }
     if (self.Ticks == 90)
     {
-        ASwitchman_Turn(default, true, purrWorld);
+        ASwitchman_Turn(default, true);
     }
     if ((self.Ticks == 91) && (purrWorld.Parent(purrWorld.Get<ABridge>(self.Bridge).Left) == self.Bridge))
     {
@@ -175,7 +175,7 @@ system ASwitchman_Pull(mut ASwitchman self, mut World purrWorld)
     }
 }
 
-void ASwitchman_Turn(Entity What, bool bOn, mut World purrWorld)
+void ASwitchman_Turn(Entity What, bool bOn) given (mut World purrWorld)
 {
     if (purrWorld.Has<UPrimitiveComponent>(What))
     {

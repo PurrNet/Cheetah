@@ -755,14 +755,14 @@ event(Spawned) AHeavyLoad_Begin(mut AHeavyLoad self, Transform purrPlace, World 
 }
 
 [Tick]
-system AGantry_Step(mut AGantry self, mut Transform purrPlace, World purrWorld)
+system AGantry_Step(AGantry self, mut Transform purrPlace, World purrWorld)
 {
     Entity purrMe = this;
     if (self.Said.count > 0)
     {
         return;
     }
-    AGantry_Work(self);
+    AGantry_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
@@ -809,42 +809,42 @@ system AGantry_Told(AGantry self, Time purrTime, mut World purrWorld, query (Tra
     }
 }
 
-void AGantry_Work(mut AGantry self)
+void AGantry_Work()
 {
-    AGantry_Kept(self);
-    AGantry_Asked(self);
-    AGantry_Joined(self);
-    AGantry_Turned(self);
-    AGantry_Library(self);
-    AGantry_Matrices(self);
+    AGantry_Kept();
+    AGantry_Asked();
+    AGantry_Joined();
+    AGantry_Turned();
+    AGantry_Library();
+    AGantry_Matrices();
 }
 
-void AGantry_Kept(mut AGantry self)
+void AGantry_Kept() given (mut AGantry self)
 {
-    AGantry_Say__5("home", self.Home, self);
-    AGantry_Say__5("plain", self.Plain, self);
-    AGantry_Say__5("hook", AGantry_Hook, self);
+    AGantry_Say__5("home", self.Home);
+    AGantry_Say__5("plain", self.Plain);
+    AGantry_Say__5("hook", AGantry_Hook);
     self.Plain = self.Home;
     FTransform_SetLocation(self.Plain, float3(1, 2, 3));
     AGantry_Move(self.Plain, float3(10, 0, 0));
-    AGantry_Say__5("moved", self.Plain, self);
+    AGantry_Say__5("moved", self.Plain);
     FTransform_SetRotation(self.Plain, quaternion.AxisAngle(float3(0, 0, 1), 3.1415927));
     FTransform_SetScale3D(self.Plain, float3(1, 2, 3));
     FTransform_MultiplyScale3D(self.Plain, float3(2, 2, 2));
     FTransform_ScaleTranslation__2(self.Plain, 0.5);
     FTransform_ScaleTranslation(self.Plain, float3(1, 2, 1));
     FTransform_ConcatenateRotation(self.Plain, quaternion.AxisAngle(float3(0, 0, 1), 1.5707964));
-    AGantry_Say__5("changed", self.Plain, self);
+    AGantry_Say__5("changed", self.Plain);
     FTransform_CopyTranslation(self.Plain, self.Home);
     FTransform_CopyRotation(self.Plain, self.Home);
     FTransform_RemoveScaling(self.Plain);
-    AGantry_Say__5("copied", self.Plain, self);
+    AGantry_Say__5("copied", self.Plain);
     FTransform_SetComponents(self.Plain, quaternion.identity, float3(4, 5, 6), float3(7, 8, 9));
-    AGantry_Say__5("set", self.Plain, self);
+    AGantry_Say__5("set", self.Plain);
     FTransform_SetTranslationAndScale3D(self.Plain, float3(1, 1, 1), float3(2, 2, 2));
-    AGantry_Say__5("set again", self.Plain, self);
+    AGantry_Say__5("set again", self.Plain);
     FTransform_SetIdentity(self.Plain);
-    AGantry_Say__6("none", FTransform_Equals(self.Plain, FTransform_Identity, 1.0e-4), self);
+    AGantry_Say__6("none", FTransform_Equals(self.Plain, FTransform_Identity, 1.0e-4));
     for (mut int i = 0; i < 3; i++)
     {
         float3 purrGiven1 = float3(0, i * 90, 0);
@@ -858,185 +858,185 @@ void AGantry_Kept(mut AGantry self)
     self.Stops[2] = FTransform_Op_mul(self.Stops[2], self.Stops[1]);
     foreach (var Stop in self.Stops)
     {
-        AGantry_Say__5("stop", Stop, self);
+        AGantry_Say__5("stop", Stop);
     }
     self.Last.Where = self.Stops[2];
     FTransform_SetLocation(self.Last.Where, float3(9, 9, 9));
-    AGantry_Say__5("last", self.Last.Where, self);
+    AGantry_Say__5("last", self.Last.Where);
     float3 purrGiven5 = float3(1, 2, 3);
     mut FTransform Here = FTransform { Translation = purrGiven5 };
     quaternion purrGiven6 = quaternion.AxisAngle(float3(1, 0, 0), 1.5707964);
     Here = FTransform { Rotation = purrGiven6 };
-    AGantry_Say__5("here", Here, self);
+    AGantry_Say__5("here", Here);
     float3 purrGiven7 = float3(10, 20, 30);
-    AGantry_Say__3("rotator", FTransform_Rotator(FTransform { Rotation = UnrealRotator(purrGiven7) }), self);
+    AGantry_Say__3("rotator", FTransform_Rotator(FTransform { Rotation = UnrealRotator(purrGiven7) }));
 }
 
-void AGantry_Asked(mut AGantry self)
+void AGantry_Asked()
 {
     float3 At = float3(1, 2, 3);
-    AGantry_Say__2("position", FTransform_TransformPosition(Tilted, At), self);
-    AGantry_Say__2("position, no scale", FTransform_TransformPositionNoScale(Tilted, At), self);
-    AGantry_Say__2("vector", FTransform_TransformVector(Tilted, At), self);
-    AGantry_Say__2("vector, no scale", FTransform_TransformVectorNoScale(Tilted, At), self);
-    AGantry_Say__4("rotation", FTransform_TransformRotation(Tilted, quaternion.AxisAngle(float3(0, 1, 0), 0.5)), self);
-    AGantry_Say__2("back", FTransform_InverseTransformPosition(Tilted, At), self);
-    AGantry_Say__2("back, no scale", FTransform_InverseTransformPositionNoScale(Tilted, At), self);
-    AGantry_Say__2("vector back", FTransform_InverseTransformVector(Tilted, At), self);
-    AGantry_Say__2("vector back, no scale", FTransform_InverseTransformVectorNoScale(Tilted, At), self);
-    AGantry_Say__4("rotation back", FTransform_InverseTransformRotation(Tilted, quaternion.AxisAngle(float3(0, 1, 0), 0.5)), self);
-    AGantry_Say__2("x", FTransform_GetUnitAxis(Tilted, EAxis.X), self);
-    AGantry_Say__2("y", FTransform_GetScaledAxis(Tilted, EAxis.Y), self);
-    AGantry_Say("widest", FTransform_GetMaximumAxisScale(Tilted), self);
-    AGantry_Say("narrowest", FTransform_GetMinimumAxisScale(Tilted), self);
-    AGantry_Say__5("larger", FTransform_GetScaled(Tilted, 3), self);
-    AGantry_Say__5("larger by each", FTransform_GetScaled__2(Tilted, float3(1, 2, 3)), self);
-    AGantry_Say("determinant", FTransform_GetDeterminant(Tilted), self);
+    AGantry_Say__2("position", FTransform_TransformPosition(Tilted, At));
+    AGantry_Say__2("position, no scale", FTransform_TransformPositionNoScale(Tilted, At));
+    AGantry_Say__2("vector", FTransform_TransformVector(Tilted, At));
+    AGantry_Say__2("vector, no scale", FTransform_TransformVectorNoScale(Tilted, At));
+    AGantry_Say__4("rotation", FTransform_TransformRotation(Tilted, quaternion.AxisAngle(float3(0, 1, 0), 0.5)));
+    AGantry_Say__2("back", FTransform_InverseTransformPosition(Tilted, At));
+    AGantry_Say__2("back, no scale", FTransform_InverseTransformPositionNoScale(Tilted, At));
+    AGantry_Say__2("vector back", FTransform_InverseTransformVector(Tilted, At));
+    AGantry_Say__2("vector back, no scale", FTransform_InverseTransformVectorNoScale(Tilted, At));
+    AGantry_Say__4("rotation back", FTransform_InverseTransformRotation(Tilted, quaternion.AxisAngle(float3(0, 1, 0), 0.5)));
+    AGantry_Say__2("x", FTransform_GetUnitAxis(Tilted, EAxis.X));
+    AGantry_Say__2("y", FTransform_GetScaledAxis(Tilted, EAxis.Y));
+    AGantry_Say("widest", FTransform_GetMaximumAxisScale(Tilted));
+    AGantry_Say("narrowest", FTransform_GetMinimumAxisScale(Tilted));
+    AGantry_Say__5("larger", FTransform_GetScaled(Tilted, 3));
+    AGantry_Say__5("larger by each", FTransform_GetScaled__2(Tilted, float3(1, 2, 3)));
+    AGantry_Say("determinant", FTransform_GetDeterminant(Tilted));
     quaternion purrGiven1 = quaternion.identity;
     float3 purrGiven2 = float3(0);
     float3 purrGiven4 = float3(1, 0, 1);
-    AGantry_Say__2("flat", FTransform_InverseTransformPosition(FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = purrGiven4 }, At), self);
+    AGantry_Say__2("flat", FTransform_InverseTransformPosition(FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = purrGiven4 }, At));
 }
 
-void AGantry_Joined(mut AGantry self)
+void AGantry_Joined() given (mut AGantry self)
 {
     FTransform Both = FTransform_Op_mul(Tilted, self.Home);
-    AGantry_Say__5("both", Both, self);
-    AGantry_Say__5("between", FTransform_GetRelativeTransform(Both, self.Home), self);
-    AGantry_Say__6("the same", FTransform_Equals(FTransform_GetRelativeTransform(Both, self.Home), Tilted, 0.01), self);
-    AGantry_Say__5("inverse", FTransform_Inverse(self.Home), self);
-    AGantry_Say__6("undone", FTransform_Equals(FTransform_Op_mul(self.Home, FTransform_Inverse(self.Home)), FTransform_Identity, 0.001), self);
+    AGantry_Say__5("both", Both);
+    AGantry_Say__5("between", FTransform_GetRelativeTransform(Both, self.Home));
+    AGantry_Say__6("the same", FTransform_Equals(FTransform_GetRelativeTransform(Both, self.Home), Tilted, 0.01));
+    AGantry_Say__5("inverse", FTransform_Inverse(self.Home));
+    AGantry_Say__6("undone", FTransform_Equals(FTransform_Op_mul(self.Home, FTransform_Inverse(self.Home)), FTransform_Identity, 0.001));
     mut FTransform Twice = self.Home;
     FTransform_Op_muleq(Twice, self.Home);
-    AGantry_Say__5("twice", Twice, self);
+    AGantry_Say__5("twice", Twice);
     float3 purrGiven1 = float3(0, 30, 0);
     float3 purrGiven2 = float3(5, 0, 0);
     float3 purrGiven3 = float3(-1, 1, 1);
     FTransform Mirror = FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 };
-    AGantry_Say__5("mirrored", FTransform_Op_mul(Tilted, Mirror), self);
-    AGantry_Say__5("mirrored between", FTransform_GetRelativeTransform(self.Home, Mirror), self);
+    AGantry_Say__5("mirrored", FTransform_Op_mul(Tilted, Mirror));
+    AGantry_Say__5("mirrored between", FTransform_GetRelativeTransform(self.Home, Mirror));
     mut FTransform Way = FTransform { };
     FTransform_Blend(Way, FTransform_Identity, self.Home, 0.25);
-    AGantry_Say__5("a quarter", Way, self);
+    AGantry_Say__5("a quarter", Way);
     FTransform_BlendWith(Way, self.Home, 1);
-    AGantry_Say__6("all", FTransform_Equals(Way, self.Home, 1.0e-4), self);
-    AGantry_Say__6("placed as", FTransform_TranslationEquals(Way, self.Home, 1.0e-4), self);
-    AGantry_Say__6("sized as", FTransform_Scale3DEquals(Way, Tilted, 1.0e-4), self);
+    AGantry_Say__6("all", FTransform_Equals(Way, self.Home, 1.0e-4));
+    AGantry_Say__6("placed as", FTransform_TranslationEquals(Way, self.Home, 1.0e-4));
+    AGantry_Say__6("sized as", FTransform_Scale3DEquals(Way, Tilted, 1.0e-4));
     quaternion purrGiven4 = quaternion.AxisAngle(float3(0, 0, -1), 3.1415927 * 1.5);
-    AGantry_Say__6("turned as", FTransform_RotationEquals(Way, FTransform { Rotation = purrGiven4 }, 1.0e-4), self);
+    AGantry_Say__6("turned as", FTransform_RotationEquals(Way, FTransform { Rotation = purrGiven4 }, 1.0e-4));
     float3 purrGiven5 = float3(1, 2, 3);
     self.Said.Add(FTransform_ToString(FTransform { Translation = purrGiven5 }));
     float3 purrGiven6 = float3(1, 2, 3);
     self.Said.Add(FTransform_ToHumanReadableString(FTransform { Translation = purrGiven6 }).Replace("\r\n", "; "));
 }
 
-void AGantry_Turned(mut AGantry self)
+void AGantry_Turned()
 {
     quaternion Tilt = UnrealRotator(float3(30, 45, 10));
     quaternion Up = quaternion.AxisAngle(float3(0, 0, 1), 1.5707964);
-    AGantry_Say__2("axis x", Math.Rotate(Tilt, float3(1, 0, 0)), self);
-    AGantry_Say__2("axis y", Math.Rotate(Tilt, float3(0, 1, 0)), self);
-    AGantry_Say__2("axis z", Math.Rotate(Tilt, float3(0, 0, 1)), self);
-    AGantry_Say("angle", (UnrealAcos((Tilt).value.w) * 2.0), self);
-    AGantry_Say__2("around", UnrealAxisOf(Tilt), self);
-    AGantry_Say__2("around nothing", UnrealAxisOf(quaternion.identity), self);
-    AGantry_Say("apart", UnrealAngularDistance(Tilt, Up), self);
-    AGantry_Say__2("euler", (UnrealDegrees(Tilt)).zxy, self);
-    AGantry_Say__4("of euler", UnrealRotator((float3(10, 20, 30)).yzx), self);
-    AGantry_Say__2("euler of a rotator", (float3(1, 2, 3)).zxy, self);
-    AGantry_Say__3("rotator of euler", (float3(1, 2, 3)).yzx, self);
-    AGantry_Say__4("between", UnrealBetween(float3(1, 0, 0), float3(0, 1, 1)), self);
-    AGantry_Say__4("between opposite", UnrealBetween(float3(1, 0, 0), float3(-2, 0, 0)), self);
-    AGantry_Say__4("between opposite ups", UnrealBetweenOf(float3(0, 0, 1), float3(0, 0, -1), 1.0), self);
-    AGantry_Say__4("fast", Math.Normalize(UnrealFastLerp(Tilt, Up, 0.25)), self);
-    AGantry_Say__6("same", UnrealSameQuat(Up, quaternion.AxisAngle(float3(0, 0, -1), 3.1415927 * 1.5), 0.0001), self);
-    AGantry_Say__6("not same", UnrealSameQuat(Up, Tilt, 0.0001), self);
-    AGantry_Say__6("identity", UnrealSameQuat(quaternion.identity, quaternion.identity, 0.00000001), self);
-    AGantry_Say__6("normalized", (Math.Abs(1.0 - Math.LengthSq((quaternion(1, 1, 0, 0)).value)) < 0.01), self);
+    AGantry_Say__2("axis x", Math.Rotate(Tilt, float3(1, 0, 0)));
+    AGantry_Say__2("axis y", Math.Rotate(Tilt, float3(0, 1, 0)));
+    AGantry_Say__2("axis z", Math.Rotate(Tilt, float3(0, 0, 1)));
+    AGantry_Say("angle", (UnrealAcos((Tilt).value.w) * 2.0));
+    AGantry_Say__2("around", UnrealAxisOf(Tilt));
+    AGantry_Say__2("around nothing", UnrealAxisOf(quaternion.identity));
+    AGantry_Say("apart", UnrealAngularDistance(Tilt, Up));
+    AGantry_Say__2("euler", (UnrealDegrees(Tilt)).zxy);
+    AGantry_Say__4("of euler", UnrealRotator((float3(10, 20, 30)).yzx));
+    AGantry_Say__2("euler of a rotator", (float3(1, 2, 3)).zxy);
+    AGantry_Say__3("rotator of euler", (float3(1, 2, 3)).yzx);
+    AGantry_Say__4("between", UnrealBetween(float3(1, 0, 0), float3(0, 1, 1)));
+    AGantry_Say__4("between opposite", UnrealBetween(float3(1, 0, 0), float3(-2, 0, 0)));
+    AGantry_Say__4("between opposite ups", UnrealBetweenOf(float3(0, 0, 1), float3(0, 0, -1), 1.0));
+    AGantry_Say__4("fast", Math.Normalize(UnrealFastLerp(Tilt, Up, 0.25)));
+    AGantry_Say__6("same", UnrealSameQuat(Up, quaternion.AxisAngle(float3(0, 0, -1), 3.1415927 * 1.5), 0.0001));
+    AGantry_Say__6("not same", UnrealSameQuat(Up, Tilt, 0.0001));
+    AGantry_Say__6("identity", UnrealSameQuat(quaternion.identity, quaternion.identity, 0.00000001));
+    AGantry_Say__6("normalized", (Math.Abs(1.0 - Math.LengthSq((quaternion(1, 1, 0, 0)).value)) < 0.01));
     mut quaternion Long = quaternion(1, 1, 0, 0);
     Long = Math.Normalize(Long);
-    AGantry_Say__4("made so", Long, self);
-    AGantry_Say__2("unturned", Math.Rotate(Math.Inverse(Tilt), float3(1, 2, 3)), self);
-    AGantry_Say__4("summed", quaternion(quaternion(quaternion(Tilt.value + quaternion(Up.value * 2.0).value).value - quaternion.identity.value).value / 2.0), self);
-    AGantry_Say("dot", Math.Dot(Tilt.value, Up.value), self);
-    AGantry_Say("part", Tilt.value.x + Tilt.value.w, self);
+    AGantry_Say__4("made so", Long);
+    AGantry_Say__2("unturned", Math.Rotate(Math.Inverse(Tilt), float3(1, 2, 3)));
+    AGantry_Say__4("summed", quaternion(quaternion(quaternion(Tilt.value + quaternion(Up.value * 2.0).value).value - quaternion.identity.value).value / 2.0));
+    AGantry_Say("dot", Math.Dot(Tilt.value, Up.value));
+    AGantry_Say("part", Tilt.value.x + Tilt.value.w);
     mut float3 Way = float3(3, 0, 4);
     Way = Math.Normalize(Way);
     if ((Way != default))
     {
-        AGantry_Say__2("way", Way, self);
+        AGantry_Say__2("way", Way);
     }
     mut float3 None = float3(0, 0, 0);
     None = Math.Normalize(None);
-    AGantry_Say__6("no way", (None != default), self);
+    AGantry_Say__6("no way", (None != default));
     mut float3 Over = float3(0, 270, -190);
     Over = UnrealNormalized(Over);
-    AGantry_Say__3("over", Over, self);
-    AGantry_Say("least", UnrealLeast(float3(-3, 2, 1)), self);
-    AGantry_Say("most", UnrealMost(float3(-3, 2, 1)), self);
-    AGantry_Say("least of size", UnrealLeast(Math.Abs(float3(-3, 2, 1))), self);
-    AGantry_Say("most of size", UnrealMost(Math.Abs(float3(-3, 2, 1))), self);
-    AGantry_Say__2("each least", Math.Min(float3(-3, 2, 1), float3(0, 0, 0)), self);
-    AGantry_Say__2("each most", Math.Max(float3(-3, 2, 1), float3(0, 0, 0)), self);
+    AGantry_Say__3("over", Over);
+    AGantry_Say("least", UnrealLeast(float3(-3, 2, 1)));
+    AGantry_Say("most", UnrealMost(float3(-3, 2, 1)));
+    AGantry_Say("least of size", UnrealLeast(Math.Abs(float3(-3, 2, 1))));
+    AGantry_Say("most of size", UnrealMost(Math.Abs(float3(-3, 2, 1))));
+    AGantry_Say__2("each least", Math.Min(float3(-3, 2, 1), float3(0, 0, 0)));
+    AGantry_Say__2("each most", Math.Max(float3(-3, 2, 1), float3(0, 0, 0)));
 }
 
-void AGantry_Library(mut AGantry self)
+void AGantry_Library() given (AGantry self)
 {
     FTransform Made = UKismetMathLibrary_MakeTransform(float3(1, 2, 3), float3(10, 20, 30), float3(2, 2, 2));
-    AGantry_Say__5("made", Made, self);
-    AGantry_Say__2("location", UKismetMathLibrary_TransformLocation(Made, float3(1, 0, 0)), self);
-    AGantry_Say__2("direction", UKismetMathLibrary_TransformDirection(Made, float3(1, 0, 0)), self);
-    AGantry_Say__3("rotation", UKismetMathLibrary_TransformRotation(Made, float3(0, 90, 0)), self);
-    AGantry_Say__2("location back", UKismetMathLibrary_InverseTransformLocation(Made, float3(1, 0, 0)), self);
-    AGantry_Say__2("direction back", UKismetMathLibrary_InverseTransformDirection(Made, float3(1, 0, 0)), self);
-    AGantry_Say__3("rotation back", UKismetMathLibrary_InverseTransformRotation(Made, float3(0, 90, 0)), self);
-    AGantry_Say__5("composed", UKismetMathLibrary_ComposeTransforms(Made, self.Home), self);
-    AGantry_Say__5("relative", UKismetMathLibrary_MakeRelativeTransform(Made, self.Home), self);
-    AGantry_Say__5("inverted", UKismetMathLibrary_InvertTransform(Made), self);
-    AGantry_Say__6("near", UKismetMathLibrary_NearlyEqual_TransformTransform(Made, Made, 1.0e-4, 1.0e-4, 1.0e-4), self);
-    AGantry_Say__5("halfway", UKismetMathLibrary_TLerp(self.Home, Made, 0.5, ELerpInterpolationMode.QuatInterp), self);
-    AGantry_Say__5("halfway by angles", UKismetMathLibrary_TLerp(self.Home, Made, 0.5, ELerpInterpolationMode.EulerInterp), self);
-    AGantry_Say__5("halfway as a screw", UKismetMathLibrary_TLerp(self.Home, Made, 0.3, ELerpInterpolationMode.DualQuatInterp), self);
-    AGantry_Say__5("toward", UKismetMathLibrary_TInterpTo(self.Home, Made, 0.1, 2), self);
-    AGantry_Say__5("at once", UKismetMathLibrary_TInterpTo(self.Home, Made, 0.1, 0), self);
-    AGantry_Say__3("looks", UKismetMathLibrary_FindLookAtRotation(float3(1, 1, 0), float3(4, 5, 5)), self);
-    AGantry_Say__3("less", UKismetMathLibrary_NormalizedDeltaRotator(float3(0, 170, 0), float3(0, -170, 0)), self);
-    AGantry_Say__3("turned twice", UKismetMathLibrary_ComposeRotators(float3(10, 0, 0), float3(0, 90, 0)), self);
-    AGantry_Say__3("shortest", UKismetMathLibrary_RLerp(float3(0, 170, 0), float3(0, -170, 0), 0.25, true), self);
-    AGantry_Say__3("longest", UKismetMathLibrary_RLerp(float3(0, 170, 0), float3(0, -170, 0), 0.25, false), self);
-    AGantry_Say__2("forward", UKismetMathLibrary_GetForwardVector(float3(10, 20, 30)), self);
-    AGantry_Say__2("right", UKismetMathLibrary_GetRightVector(float3(10, 20, 30)), self);
-    AGantry_Say__2("up", UKismetMathLibrary_GetUpVector(float3(10, 20, 30)), self);
-    AGantry_Say__2("the way", UKismetMathLibrary_GetDirectionUnitVector(float3(1, 0, 0), float3(1, 3, 4)), self);
+    AGantry_Say__5("made", Made);
+    AGantry_Say__2("location", UKismetMathLibrary_TransformLocation(Made, float3(1, 0, 0)));
+    AGantry_Say__2("direction", UKismetMathLibrary_TransformDirection(Made, float3(1, 0, 0)));
+    AGantry_Say__3("rotation", UKismetMathLibrary_TransformRotation(Made, float3(0, 90, 0)));
+    AGantry_Say__2("location back", UKismetMathLibrary_InverseTransformLocation(Made, float3(1, 0, 0)));
+    AGantry_Say__2("direction back", UKismetMathLibrary_InverseTransformDirection(Made, float3(1, 0, 0)));
+    AGantry_Say__3("rotation back", UKismetMathLibrary_InverseTransformRotation(Made, float3(0, 90, 0)));
+    AGantry_Say__5("composed", UKismetMathLibrary_ComposeTransforms(Made, self.Home));
+    AGantry_Say__5("relative", UKismetMathLibrary_MakeRelativeTransform(Made, self.Home));
+    AGantry_Say__5("inverted", UKismetMathLibrary_InvertTransform(Made));
+    AGantry_Say__6("near", UKismetMathLibrary_NearlyEqual_TransformTransform(Made, Made, 1.0e-4, 1.0e-4, 1.0e-4));
+    AGantry_Say__5("halfway", UKismetMathLibrary_TLerp(self.Home, Made, 0.5, ELerpInterpolationMode.QuatInterp));
+    AGantry_Say__5("halfway by angles", UKismetMathLibrary_TLerp(self.Home, Made, 0.5, ELerpInterpolationMode.EulerInterp));
+    AGantry_Say__5("halfway as a screw", UKismetMathLibrary_TLerp(self.Home, Made, 0.3, ELerpInterpolationMode.DualQuatInterp));
+    AGantry_Say__5("toward", UKismetMathLibrary_TInterpTo(self.Home, Made, 0.1, 2));
+    AGantry_Say__5("at once", UKismetMathLibrary_TInterpTo(self.Home, Made, 0.1, 0));
+    AGantry_Say__3("looks", UKismetMathLibrary_FindLookAtRotation(float3(1, 1, 0), float3(4, 5, 5)));
+    AGantry_Say__3("less", UKismetMathLibrary_NormalizedDeltaRotator(float3(0, 170, 0), float3(0, -170, 0)));
+    AGantry_Say__3("turned twice", UKismetMathLibrary_ComposeRotators(float3(10, 0, 0), float3(0, 90, 0)));
+    AGantry_Say__3("shortest", UKismetMathLibrary_RLerp(float3(0, 170, 0), float3(0, -170, 0), 0.25, true));
+    AGantry_Say__3("longest", UKismetMathLibrary_RLerp(float3(0, 170, 0), float3(0, -170, 0), 0.25, false));
+    AGantry_Say__2("forward", UKismetMathLibrary_GetForwardVector(float3(10, 20, 30)));
+    AGantry_Say__2("right", UKismetMathLibrary_GetRightVector(float3(10, 20, 30)));
+    AGantry_Say__2("up", UKismetMathLibrary_GetUpVector(float3(10, 20, 30)));
+    AGantry_Say__2("the way", UKismetMathLibrary_GetDirectionUnitVector(float3(1, 0, 0), float3(1, 3, 4)));
 }
 
-void AGantry_Matrices(mut AGantry self)
+void AGantry_Matrices() given (AGantry self)
 {
     float3 Look = float3(20, 30, 0);
     FRotationMatrix Turned = FRotationMatrix_Make(float3(0, Look.y, 0));
-    AGantry_Say__2("ahead", FRotationMatrix_GetUnitAxis(Turned, EAxis.X), self);
-    AGantry_Say__2("aside", FRotationMatrix_GetUnitAxis(FRotationMatrix_Make(Look), EAxis.Y), self);
-    AGantry_Say__2("above", FRotationMatrix_GetScaledAxis(FRotationMatrix_Make(Look), EAxis.Z), self);
-    AGantry_Say__3("as a rotator", FRotationMatrix_Rotator(FRotationMatrix_Make(float3(10, 20, 30))), self);
-    AGantry_Say__4("as a quat", FRotationMatrix_ToQuat(FRotationMatrix_Make(float3(10, 20, 30))), self);
-    AGantry_Say__4("of a quat", FMatrix_ToQuat(FRotationMatrix_MakeFromXZ(float3(1, 1, 0), float3(0, 0, 1))), self);
+    AGantry_Say__2("ahead", FRotationMatrix_GetUnitAxis(Turned, EAxis.X));
+    AGantry_Say__2("aside", FRotationMatrix_GetUnitAxis(FRotationMatrix_Make(Look), EAxis.Y));
+    AGantry_Say__2("above", FRotationMatrix_GetScaledAxis(FRotationMatrix_Make(Look), EAxis.Z));
+    AGantry_Say__3("as a rotator", FRotationMatrix_Rotator(FRotationMatrix_Make(float3(10, 20, 30))));
+    AGantry_Say__4("as a quat", FRotationMatrix_ToQuat(FRotationMatrix_Make(float3(10, 20, 30))));
+    AGantry_Say__4("of a quat", FMatrix_ToQuat(FRotationMatrix_MakeFromXZ(float3(1, 1, 0), float3(0, 0, 1))));
     FMatrix Scaled = FTransform_ToMatrixWithScale(Tilted);
-    AGantry_Say__2("point", FMatrix_TransformPosition(Scaled, float3(1, 2, 3)).xyz, self);
-    AGantry_Say__2("way", FMatrix_TransformVector(FTransform_ToMatrixNoScale(Tilted), float3(1, 2, 3)).xyz, self);
-    AGantry_Say__2("size", FMatrix_GetScaleVector(Scaled), self);
-    AGantry_Say__5("as a transform", FTransform_Make__6(Scaled), self);
+    AGantry_Say__2("point", FMatrix_TransformPosition(Scaled, float3(1, 2, 3)).xyz);
+    AGantry_Say__2("way", FMatrix_TransformVector(FTransform_ToMatrixNoScale(Tilted), float3(1, 2, 3)).xyz);
+    AGantry_Say__2("size", FMatrix_GetScaleVector(Scaled));
+    AGantry_Say__5("as a transform", FTransform_Make__6(Scaled));
     float3 purrGiven1 = float3(0, 30, 0);
     float3 purrGiven2 = float3(5, 0, 0);
     float3 purrGiven3 = float3(1, -1, 1);
-    AGantry_Say__5("mirrored", FTransform_Make__6(FTransform_ToMatrixWithScale(FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 })), self);
-    AGantry_Say__2("origin", FMatrix_GetOrigin(FMatrix_Op_mul(Scaled, FTransform_ToMatrixWithScale(self.Home))), self);
+    AGantry_Say__5("mirrored", FTransform_Make__6(FTransform_ToMatrixWithScale(FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 })));
+    AGantry_Say__2("origin", FMatrix_GetOrigin(FMatrix_Op_mul(Scaled, FTransform_ToMatrixWithScale(self.Home))));
     float3 A = float3(1, 2, 3);
     float3 B = float3(-2, 1, 0.5);
     float3 Up = float3(0, 0, 5);
     List<float3> All = [UKismetMathLibrary_MakeRotFromX(A), UKismetMathLibrary_MakeRotFromY(A), UKismetMathLibrary_MakeRotFromZ(A), UKismetMathLibrary_MakeRotFromXY(A, B), UKismetMathLibrary_MakeRotFromXZ(A, B), UKismetMathLibrary_MakeRotFromYX(A, B), UKismetMathLibrary_MakeRotFromYZ(A, B), UKismetMathLibrary_MakeRotFromZX(A, B), UKismetMathLibrary_MakeRotFromZY(A, B), UKismetMathLibrary_MakeRotFromX(Up), UKismetMathLibrary_MakeRotFromXZ(Up, Up * 2), UKismetMathLibrary_MakeRotationFromAxes(float3(0, 2, 0), float3(-1, 0, 0), float3(0, 0, 3)), UKismetMathLibrary_RotatorFromAxisAndAngle(float3(0, 1, 1), 40), UKismetMathLibrary_FindRelativeLookAtRotation(self.Home, A)];
     foreach (var One in All)
     {
-        AGantry_Say__3("made of axes", One, self);
+        AGantry_Say__3("made of axes", One);
     }
 }
 
@@ -1045,35 +1045,35 @@ void AGantry_Move(mut FTransform What, float3 By)
     FTransform_AddToTranslation(What, By);
 }
 
-void AGantry_Say(string What, double Number, mut AGantry self)
+void AGantry_Say(string What, double Number) given (mut AGantry self)
 {
     self.Said.Add($"{What} {double(AGantry_Flat(float(Number))):F2}");
 }
 
-void AGantry_Say__2(string What, float3 V, mut AGantry self)
+void AGantry_Say__2(string What, float3 V) given (mut AGantry self)
 {
     self.Said.Add($"{What} {double(AGantry_Flat(V.x)):F2} {double(AGantry_Flat(V.y)):F2} {double(AGantry_Flat(V.z)):F2}");
 }
 
-void AGantry_Say__3(string What, float3 R, mut AGantry self)
+void AGantry_Say__3(string What, float3 R)
 {
-    AGantry_Say__2(What, float3(R.x, R.y, R.z), self);
+    AGantry_Say__2(What, float3(R.x, R.y, R.z));
 }
 
-void AGantry_Say__4(string What, quaternion Q, mut AGantry self)
+void AGantry_Say__4(string What, quaternion Q) given (mut AGantry self)
 {
     float Way = (Q.value.w < 0) ? -1 : 1;
     self.Said.Add($"{What} {double(AGantry_Flat(Q.value.x * Way)):F3} {double(AGantry_Flat(Q.value.y * Way)):F3} {double(AGantry_Flat(Q.value.z * Way)):F3} {double(AGantry_Flat(Q.value.w * Way)):F3}");
 }
 
-void AGantry_Say__5(string What, FTransform T, mut AGantry self)
+void AGantry_Say__5(string What, FTransform T)
 {
-    AGantry_Say__2(What, FTransform_GetLocation(T), self);
-    AGantry_Say__4("  turned", FTransform_GetRotation(T), self);
-    AGantry_Say__2("  sized", FTransform_GetScale3D(T), self);
+    AGantry_Say__2(What, FTransform_GetLocation(T));
+    AGantry_Say__4("  turned", FTransform_GetRotation(T));
+    AGantry_Say__2("  sized", FTransform_GetScale3D(T));
 }
 
-void AGantry_Say__6(string What, bool bIt, mut AGantry self)
+void AGantry_Say__6(string What, bool bIt) given (mut AGantry self)
 {
     self.Said.Add($"{What} {(bIt ? "yes" : "no")}");
 }

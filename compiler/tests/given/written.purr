@@ -1,0 +1,184 @@
+// given.purr's game with every parameter and argument written out, as each front end wrote its own before purrc did
+settings { title = "given"; }
+scene Main { }
+component Weapon { int level = 1; int timer; int shots; }
+component Aura { int radius = 2; int pulses; }
+component Blade { int swings; }
+component Unit { int hp = 10; int ticks; int strength; Entity<Unit> target; Entity<Weapon> gear; }
+component Harvester { int carried; int hits; }
+component Elite { int rank = 1; }
+singleton UnitStatics { int made; int seen; }
+struct Pick { Entity<Unit> who; }
+
+int Weapon_power(Weapon purrSelf) { return purrSelf.level; }
+int Aura_power(Aura purrSelf, Weapon purrWeapon) { return Weapon_power(purrWeapon) * purrSelf.radius; }
+void Aura_fire(mut Aura purrSelf, Weapon purrWeapon) { purrSelf.pulses += purrSelf.radius * purrWeapon.level; }
+void Blade_fire(mut Blade purrSelf, mut Weapon purrWeapon) { purrSelf.swings += 1; purrWeapon.level = purrSelf.swings / 4 + 1; }
+int Weapon_power_any(Entity<Weapon> purrTarget, World purrWorld)
+{
+    if (purrWorld.Has<Aura>(Entity<Aura>(purrTarget))) { return Aura_power(purrWorld.Get<Aura>(Entity<Aura>(purrTarget)), purrWorld.Get<Weapon>(Entity<Weapon>(purrTarget))); }
+    return Weapon_power(purrWorld.Get<Weapon>(Entity<Weapon>(purrTarget)));
+}
+
+[Tick] system Aura_swing(mut Weapon purrSelf, mut Aura purrAura)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0) { purrSelf.timer = 3; Aura_fire(purrAura, purrSelf); purrSelf.shots += 1; }
+}
+[Tick] system Blade_swing(mut Weapon purrSelf, mut Blade purrBlade)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0) { purrSelf.timer = 3; Blade_fire(purrBlade, purrSelf); purrSelf.shots += 1; }
+}
+
+void Unit_takeDamage(mut Unit purrSelf, mut UnitStatics purrStatics, int amount) { purrSelf.hp -= amount; purrStatics.seen += amount; }
+void Harvester_takeDamage(mut Harvester purrSelf, mut Unit purrUnit, mut UnitStatics purrStatics, int amount) { Unit_takeDamage(purrUnit, purrStatics, amount); purrSelf.hits += 1; }
+int Unit_hit(mut Unit purrSelf, int amount) { purrSelf.hp -= amount; return purrSelf.hp; }
+void Unit_takeDamage_any(Entity<Unit> purrTarget, mut World purrWorld, mut UnitStatics purrStatics, int amount)
+{
+    if (purrWorld.Has<Harvester>(Entity<Harvester>(purrTarget)))
+    {
+        purrWorld.Edit<Harvester>(Entity<Harvester>(purrTarget), purrHeld1), purrWorld.Edit<Unit>(Entity<Unit>(purrTarget), purrHeld2) { Harvester_takeDamage(purrHeld1, purrHeld2, purrStatics, amount); }
+        return;
+    }
+    purrWorld.Edit<Unit>(Entity<Unit>(purrTarget), purrHeld3) { Unit_takeDamage(purrHeld3, purrStatics, amount); }
+}
+Pick Unit_pick(Unit purrSelf) { return Pick { who = purrSelf.target }; }
+
+[Tick] system Unit_tick(mut Unit purrSelf, mut World purrWorld, mut UnitStatics purrStatics)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.gear != default) purrSelf.strength = Weapon_power_any(Entity<Weapon>(purrSelf.gear), purrWorld);
+    Entity<Unit> t = purrSelf.target;
+    if (t != default && purrSelf.ticks % 3 == 0) Unit_takeDamage_any(Entity<Unit>(t), purrWorld, purrStatics, 2);
+    purrWorld.Edit<Unit>(Entity<Unit>(Unit_pick(purrSelf).who), purrHeld1) { Unit_hit(purrHeld1, 1); }
+    purrSelf.strength += purrAt_Unit_hit(purrWorld, Entity<Unit>(Unit_pick(purrSelf).who), 1);
+}
+event(EarlySpawned) Start(with Main)
+{
+    Entity<Weapon> aura = Entity<Weapon>(Spawn(Aura { radius = 3 }, Weapon));
+    Entity<Weapon> blade = Entity<Weapon>(Spawn(Blade, Weapon { level = 2 }, Transform));
+    Entity<Unit> a = Entity<Unit>(Spawn(Unit { hp = 20, gear = blade }));
+    Entity<Unit> h = Entity<Unit>(Spawn(Harvester { carried = 2 }, Unit { hp = 15, target = a, gear = aura }, Transform));
+    Spawn(Elite, Unit { hp = 30, target = h }, Owner);
+}
+
+// A query one of its functions only counts and the other reads; Time through two calls; each other's callers
+int Unit_total(query (Unit purrUnit) purrAllUnit) { mut int n = 0; foreach (var row in purrAllUnit) n += row.purrUnit.hp; return n; }
+int Unit_count(query (with Unit) purrAllUnit) { mut int n = 0; foreach (var row in purrAllUnit) n += 1; return n; }
+int Unit_mean(query (Unit purrUnit) purrAllUnit) { return Unit_total(purrAllUnit) / Unit_count(purrAllUnit); }
+int Unit_ticks(Time time) { return int(time.tick); }
+int Unit_later(Time time) { return Unit_ticks(time) + 1; }
+[Tick, After(Unit_tick)] system Tally(mut UnitStatics purrStatics, query (Unit purrUnit) units, Time time)
+{
+    foreach (var row in units) purrStatics.made += 1;
+    purrStatics.made += Unit_mean(units) + Unit_later(time);
+}
+int Unit_age(Unit purrSelf) { return purrSelf.ticks; }
+[Tick, After(Tally)] system Ages(mut UnitStatics purrStatics, query (Unit purrUnit, without Elite) plain)
+{
+    foreach (var row in plain) purrStatics.made += Unit_age(row.purrUnit);
+}
+local singleton Keys { int turned = 3; }
+int Pad_held(Devices devices, Keys keys) { return devices.keyboard.space.down ? keys.turned : 0; }
+input Pad { int held; Sample(Devices devices, Keys keys) { held = Pad_held(devices, keys); } }
+[Tick, After(Ages)] system Pads(mut Unit purrSelf, Pad pad, with Owner) { purrSelf.ticks += pad.held; }
+
+component Never { int n; }
+int Never_power(Never purrSelf) { return purrSelf.n; }
+int Weapon_strength_any(World purrWorld, Entity<Weapon> purrTarget)
+{
+    if (purrWorld.Has<Never>(Entity<Never>(purrTarget))) { return Never_power(purrWorld.Get<Never>(Entity<Never>(purrTarget))); }
+    return Weapon_power(purrWorld.Get<Weapon>(Entity<Weapon>(purrTarget)));
+}
+[Tick, After(Pads)] system Strengths(mut Unit purrSelf, World purrWorld) { purrSelf.strength += Weapon_strength_any(purrWorld, Entity<Weapon>(purrSelf.gear)); }
+
+void Unit_lift(mut Transform transform, float by) { transform.position += float3(0, by, 0); }
+float Unit_raise(mut Transform transform, Unit purrSelf, float by) { transform.position += float3(0, by, 0); return transform.position.y * purrSelf.hp; }
+[Tick, After(Strengths)] system Turns(mut Transform transform, with Weapon) { transform.position += float3(1, 0, 0); }
+[Tick, After(Strengths)] system Lifts(Unit purrSelf, mut UnitStatics purrStatics, mut World purrWorld)
+{
+    purrWorld.Edit<Transform>(purrSelf.target, purrHeld1) { Unit_lift(purrHeld1, 1); }
+    if (purrAt_Unit_raise(purrWorld, Entity<Unit>(Unit_pick(purrSelf).who), 1) > 100) purrStatics.made += 1;
+}
+
+[Tick, After(Lifts)] system Mends(query (with Unit, with Owner) owned, mut World purrWorld)
+{
+    foreach (var row in owned) { if (Unit_age(purrWorld.Get<Unit>(row.entity)) > 5) purrWorld.Edit<Unit>(row.entity, purrHeld1) { Unit_hit(purrHeld1, -1); } }
+}
+[Tick, After(Mends)] system Strikes(query (with Unit) every, query (with Unit, with Harvester) carts, query (Weapon purrWeapon, without Aura) blades, mut UnitStatics purrStatics, mut World purrWorld)
+{
+    foreach (var row in every)
+    {
+        if (purrWorld.Has<Harvester>(row.entity)) purrWorld.Edit<Harvester>(row.entity, purrHeld1), purrWorld.Edit<Unit>(row.entity, purrHeld2) { Harvester_takeDamage(purrHeld1, purrHeld2, purrStatics, 1); }
+        else purrWorld.Edit<Unit>(row.entity, purrHeld3) { Unit_takeDamage(purrHeld3, purrStatics, 1); }
+    }
+    foreach (var row in carts) purrWorld.Edit<Harvester>(row.entity, purrHeld4), purrWorld.Edit<Unit>(row.entity, purrHeld5) { Harvester_takeDamage(purrHeld4, purrHeld5, purrStatics, purrStatics.made % 2); }
+    foreach (var row in blades) purrStatics.made += Weapon_power(row.purrWeapon);
+}
+int Unit_worth(Unit purrSelf) { return purrSelf.hp + purrSelf.ticks; }
+int Harvester_worth(Unit purrSelf, Harvester purrHarvester) { return purrSelf.hp * purrHarvester.carried; }
+int Unit_worth_any(World purrWorld, Entity<Unit> purrTarget)
+{
+    if (purrWorld.Has<Harvester>(Entity<Harvester>(purrTarget))) { return Harvester_worth(purrWorld.Get<Unit>(Entity<Unit>(purrTarget)), purrWorld.Get<Harvester>(Entity<Harvester>(purrTarget))); }
+    return Unit_worth(purrWorld.Get<Unit>(Entity<Unit>(purrTarget)));
+}
+[Tick, After(Strikes)] system Worths(query (Unit purrUnit) every, mut UnitStatics purrStatics, World purrWorld)
+{
+    foreach (var row in every) purrStatics.seen += purrWorld.Has<Harvester>(row.entity) ? Harvester_worth(row.purrUnit, purrWorld.Get<Harvester>(row.entity)) : Unit_worth(row.purrUnit);
+}
+[Tick, After(Mends)] system Rests(query (with Unit) every, mut World purrWorld)
+{
+    foreach (var row in every) purrWorld.Edit<Unit>(row.entity, held) { held.hp += 1; held.ticks = held.hp; }
+}
+void Unit_give(mut UnitStatics purrStatics, mut World purrWorld, mut Unit from, Entity<Unit> whose, int by)
+{
+    purrWorld.Edit<Harvester>(whose, purrHeld1) { Harvester_takeDamage(purrHeld1, from, purrStatics, by); }
+    from.strength += Unit_hit(from, by);
+}
+void Unit_lose(mut Unit from, Entity<Unit> whose) { Unit_hit(from, 1); }
+[Tick, After(Rests)] system Trades(query (with Unit, with Elite) elites, mut World purrWorld, mut UnitStatics purrStatics)
+{
+    foreach (var row in elites)
+    {
+        mut Entity<Unit> mate = purrWorld.Get<Unit>(row.entity).target;
+        purrWorld.Edit<Unit>(mate, held)
+        {
+            held.hp -= 1;
+            Unit_hit(held, Unit_age(held));
+            held.strength += Unit_hit(held, 2);
+            purrWorld.Edit<Transform>(mate, purrHeld1) { Unit_lift(purrHeld1, 1); }
+            purrWorld.Edit<Harvester>(mate, purrHeld2) { Harvester_takeDamage(purrHeld2, held, purrStatics, 3); }
+            Unit_give(purrStatics, purrWorld, held, mate, 2);
+            Unit_lose(held, mate);
+            if (purrWorld.TryGet<Harvester>(mate, out var worker)) purrStatics.seen += Harvester_worth(held, worker);
+            mate = row.entity;
+            purrWorld.Edit<Unit>(Entity<Unit>(mate), purrHeld3) { Unit_hit(purrHeld3, 3); }
+        }
+    }
+}
+
+bool Unit_marks<T>(mut Unit purrSelf, T mark, T other) where T : comparable { purrSelf.hp -= Unit_hit(purrSelf, 1) % 2; return mark == other; }
+bool Unit_seen<T>(mut Unit purrSelf, T mark) where T : comparable { return Unit_marks<T>(purrSelf, mark, mark); }
+[Tick, After(Trades)] system Marks(mut Unit purrSelf, with Elite, World purrWorld, mut UnitStatics purrStatics)
+{
+    if (purrWorld.TryGet<Harvester>(this, out var worker)) purrStatics.made += Harvester_worth(purrSelf, worker);
+    if (Unit_marks(purrSelf, 2, 2) && Unit_seen(purrSelf, 1.5)) purrStatics.made += 1;
+}
+[Tick, After(Marks)] system Sights(Unit purrSelf, mut World purrWorld, mut UnitStatics purrStatics)
+{
+    purrWorld.Edit<Unit>(Entity<Unit>(purrSelf.target), purrHeld1) { Unit_marks(purrHeld1, 3, purrSelf.hp); }
+    purrWorld.Edit<Unit>(Maybe(Entity<Unit>(purrSelf.target)), purrHeld2) { Unit_hit(purrHeld2, 1); }
+    if (purrWorld.Has<Unit>(Entity<Unit>(purrSelf.target))) { Unit_tell(purrWorld.Get<Unit>(Maybe(Entity<Unit>(purrSelf.target))), purrStatics); }
+}
+void Unit_tell(Unit purrSelf, mut UnitStatics purrStatics) { purrStatics.made += purrSelf.hp + 1; }
+int purrAt_Unit_hit(mut World purrWorld, Entity<Unit> purrTarget, int amount)
+{
+    purrWorld.Edit<Unit>(Entity<Unit>(purrTarget), purrHeld1) { return Unit_hit(purrHeld1, amount); }
+    return default;
+}
+float purrAt_Unit_raise(mut World purrWorld, Entity<Unit> purrTarget, float by)
+{
+    purrWorld.Edit<Transform>(purrTarget, purrHeld1) { return Unit_raise(purrHeld1, purrWorld.Get<Unit>(Entity<Unit>(purrTarget)), by); }
+    return default;
+}

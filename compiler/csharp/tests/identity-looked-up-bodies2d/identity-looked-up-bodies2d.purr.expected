@@ -49,10 +49,10 @@ system Loose2D_Pushed(mut Loose2D loose2D, Time time, Box2D.Physics physics2D, m
 }
 
 [Tick]
-system Loose2D_Helped(mut Loose2D loose2D, Time time, mut World world)
+system Loose2D_Helped(mut Loose2D loose2D, mut World world)
 {
     loose2D.ticks++;
-    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)) Loose2D_Push(time, world, Entity<Box2D.Body>(this));
+    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)) Loose2D_Push(Entity<Box2D.Body>(this));
 }
 
 scene Main { }
@@ -63,7 +63,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Loose2D);
 }
 
-void Loose2D_Push(Time time, mut World world, Entity<Box2D.Body> of)
+void Loose2D_Push(Entity<Box2D.Body> of) given (Time time, mut World world)
 {
     world.Edit<Box2D.Body>(of, rigidbody2D)
     {

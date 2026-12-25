@@ -87,9 +87,9 @@ system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
     }
     if (gun.ticks == 11)
     {
-        Gun_Return(gun, world, gun.pool[1]);
-        Gun_Return(gun, world, gun.pool[2]);
-        Gun_Return(gun, world, gun.shots[0]);
+        Gun_Return(gun.pool[1]);
+        Gun_Return(gun.pool[2]);
+        Gun_Return(gun.shots[0]);
     }
     if (gun.ticks == 12)
     {
@@ -252,7 +252,7 @@ system Shot_OnTick(mut Shot shot, without UnityEngine.Inactive)
     shot.updates += 1;
 }
 
-void Gun_Return(mut Gun gun, World world, Entity obj)
+void Gun_Return(Entity obj) given (mut Gun gun, World world)
 {
     if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(obj))) return;
     obj.Send(UnityEngine.Disabling { });

@@ -45,7 +45,7 @@ PURR_TEST(task_queries_handed_to_a_function_are_of_the_tick_the_task_is_in)
     purr_world_tick(&w); // Tick 4: 16 is spawned, tagged
     PURR_CHECK(w.Tally.counted == 707071511);
     PURR_CHECK(w.Tally.hp == 4 * 7 + 2 + 3);    // What it wrote through the World it was handed
-    PURR_CHECK(w.Tally.later == 34);            // Its tasks, in the rows' order, with what each row read
+    PURR_CHECK(w.Tally.later == 23);            // Its tasks, in the rows' order, with what each row held by then
     purr_world_tick(&w); // Tick 5: Sweep's last
     PURR_CHECK(w.Tally.counted == 70707151127);
     PURR_CHECK(w.Tally.last == 2704016);    // (27 * 100 + 4) * 1000, and the tagged one that is there now
@@ -71,7 +71,7 @@ PURR_TEST(task_queries_handed_to_a_function_go_through_the_world_the_task_is_in)
     PURR_CHECK(copy.Tally.last == 0 && copy.Tally.heardLater == 0 && copy.Tally.pulsed == 0);
     for (int i = 0; i < 3; i++) purr_world_tick(&copy);
     PURR_CHECK(copy.Tally.last == 2704016 && copy.Tally.heardLater == 1108 && copy.Tally.pulsed == 112);
-    PURR_CHECK(copy.Tally.both == 1627 && copy.Tally.later == 34 && copy.Tally.hp == 4 * 7 + 2 * 5);
+    PURR_CHECK(copy.Tally.both == 1627 && copy.Tally.later == 23 && copy.Tally.hp == 4 * 7 + 2 * 5);
     PURR_CHECK(purr_world_hash(&copy) == purr_world_hash(&w));
     purr_world_free(&copy);
     purr_world_free(&w);

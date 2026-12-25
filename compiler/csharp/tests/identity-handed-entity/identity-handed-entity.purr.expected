@@ -89,7 +89,7 @@ event Emptied
 
 void Helper_Consume(mut Bag bag, Entity bagEntity, int cost)
 {
-    Bag_Remove(bag, bagEntity, cost);
+    Bag_Remove(cost) at bagEntity with bag;
 }
 
 data Recipe
@@ -105,7 +105,7 @@ struct Ledger
     mut void Charge(mut Bag bag, Entity bagEntity, int cost)
     {
         charged += cost;
-        Bag_Remove(bag, bagEntity, cost);
+        Bag_Remove(cost) at bagEntity with bag;
     }
 }
 
@@ -116,25 +116,25 @@ void Helper_Through(mut Bag from, Entity fromEntity, int cost)
 
 void Station_Take(mut Bag from, Entity fromEntity)
 {
-    Bag_Remove(from, fromEntity, 2);
+    Bag_Remove(2) at fromEntity with from;
 }
 
 void Helper_Fill(mut Bag bag, int n)
 {
-    Bag_Add(bag, n);
+    Bag_Add(n) with bag;
 }
 
 void Recipe_Consume(Recipe self, mut Bag bag, Entity bagEntity)
 {
-    Bag_Remove(bag, bagEntity, self.cost);
+    Bag_Remove(self.cost) at bagEntity with bag;
 }
 
 void Helper_Discard(mut Bag bag, Entity bagEntity)
 {
-    Bag_Drop(bag, bagEntity);
+    Bag_Drop() at bagEntity with bag;
 }
 
-void Bag_Remove(mut Bag bag, Entity self, int n)
+void Bag_Remove(int n) given (mut Bag bag, Entity self)
 {
     bag.count -= n;
     bag.taken += n;
@@ -142,12 +142,12 @@ void Bag_Remove(mut Bag bag, Entity self, int n)
     if (bag.count <= 0) self.Send(Emptied { by = n });
 }
 
-void Bag_Add(mut Bag bag, int n)
+void Bag_Add(int n) given (mut Bag bag)
 {
     bag.count += n;
 }
 
-void Bag_Drop(mut Bag bag, Entity self)
+void Bag_Drop() given (mut Bag bag, Entity self)
 {
     bag.count = 0;
     self.Destroy();

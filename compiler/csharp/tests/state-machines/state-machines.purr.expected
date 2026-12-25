@@ -23,8 +23,8 @@ event(EarlySpawned) Door_Setup(with Main)
 [Tick]
 system Door_Tick(mut Door door, Time time)
 {
-    Door_Lock_Run(door, time);
-    if (door.lockState == LockState.Free) Door_Swing_Run(door, time, this);
+    Door_Lock_Run();
+    if (door.lockState == LockState.Free) Door_Swing_Run();
 }
 
 event Alarm { }
@@ -50,7 +50,7 @@ event(EarlySpawned) Guard_Setup(with Main)
 [Tick]
 system Guard_Think(mut Transform transform, mut Guard guard, Time time)
 {
-    Guard_Machine_Run(guard, time, transform, this);
+    Guard_Machine_Run();
 }
 
 [Each]
@@ -73,17 +73,17 @@ enum LockState
 
 scene Main { }
 
-void Door_Unlock(mut Door door)
+void Door_Unlock() given (mut Door door)
 {
     door.Freed += 1;
 }
 
-void Door_Opening(mut Door door)
+void Door_Opening() given (mut Door door)
 {
     door.Opened += 1;
 }
 
-void Door_Wait(mut Door door, Time time, Entity self)
+void Door_Wait() given (mut Door door, Time time, Entity self)
 {
     door.Waited += 1;
     if (door.purrMachine_Swing.TicksIn(time.tick) >= 10) door.door = DoorState.Shut;
@@ -97,34 +97,34 @@ enum State
     Stunned,
 }
 
-void Guard_Patrol(mut Guard guard)
+void Guard_Patrol() given (mut Guard guard)
 {
     guard.Steps += 1;
     if (guard.SeesTarget) guard.state = State.Chase;
 }
 
-void Guard_Shout(mut Guard guard)
+void Guard_Shout() given (mut Guard guard)
 {
     guard.Shouts += 1;
 }
 
-void Guard_Chase(mut Transform transform, mut Guard guard, Time time, Entity self)
+void Guard_Chase() given (mut Transform transform, mut Guard guard, Time time, Entity self)
 {
     transform.position += float3(0, 0, 1) * guard.Speed * time.delta;
     if (guard.purrMachine_Machine.TicksIn(time.tick) >= 30) guard.state = State.Attack;
 }
 
-void Guard_Calm(mut Guard guard)
+void Guard_Calm() given (mut Guard guard)
 {
     guard.Speed = 0;
 }
 
-void Guard_Ready(mut Guard guard)
+void Guard_Ready() given (mut Guard guard)
 {
     guard.Readies += 1;
 }
 
-void Guard_Swing(mut Guard guard)
+void Guard_Swing() given (mut Guard guard)
 {
     guard.Swings += 1;
     if (guard.Hit)
@@ -135,36 +135,36 @@ void Guard_Swing(mut Guard guard)
     if (!guard.SeesTarget) guard.state = State.Patrol;
 }
 
-void Guard_Stop(mut Guard guard)
+void Guard_Stop() given (mut Guard guard)
 {
     guard.Speed = 0;
 }
 
-void Door_Swing_Run(mut Door purrSelf, Time purrTime, Entity purrEntity)
+void Door_Swing_Run() given (mut Door purrSelf, Time purrTime)
 {
     machine (purrSelf.purrMachine_Swing, purrSelf.door, purrTime.tick)
     {
         case DoorState.Shut:
-        case DoorState.Open: enter Door_Opening(purrSelf); simulate Door_Wait(purrSelf, purrTime, purrEntity);
+        case DoorState.Open: enter Door_Opening(); simulate Door_Wait();
     }
 }
 
-void Door_Lock_Run(mut Door purrSelf, Time purrTime)
+void Door_Lock_Run() given (mut Door purrSelf, Time purrTime)
 {
     machine (purrSelf.purrMachine_Lock, purrSelf.lockState, purrTime.tick)
     {
         case LockState.Locked:
-        case LockState.Free: enter Door_Unlock(purrSelf);
+        case LockState.Free: enter Door_Unlock();
     }
 }
 
-void Guard_Machine_Run(mut Guard purrSelf, Time purrTime, mut Transform purrTransform, Entity purrEntity)
+void Guard_Machine_Run() given (mut Guard purrSelf, Time purrTime)
 {
     machine (purrSelf.purrMachine_Machine, purrSelf.state, purrTime.tick)
     {
-        case State.Patrol: simulate Guard_Patrol(purrSelf);
-        case State.Chase: enter Guard_Shout(purrSelf); simulate Guard_Chase(purrTransform, purrSelf, purrTime, purrEntity); exit Guard_Calm(purrSelf);
-        case State.Attack: enter Guard_Ready(purrSelf); simulate Guard_Swing(purrSelf);
-        case State.Stunned: enter Guard_Stop(purrSelf);
+        case State.Patrol: simulate Guard_Patrol();
+        case State.Chase: enter Guard_Shout(); simulate Guard_Chase(); exit Guard_Calm();
+        case State.Attack: enter Guard_Ready(); simulate Guard_Swing();
+        case State.Stunned: enter Guard_Stop();
     }
 }

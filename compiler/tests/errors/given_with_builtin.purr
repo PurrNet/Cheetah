@@ -1,0 +1,4 @@
+// expect: 'Abs' isn't a function that can be given an entity's components
+scene Main { }
+component Unit { int hp; }
+system Tick(mut Unit u) { u.hp = Abs(u.hp) with u; }

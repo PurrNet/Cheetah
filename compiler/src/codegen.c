@@ -3119,7 +3119,9 @@ static bool qmut_unconditional_in(const stmt *s, const str qvar, const str qent,
     if (s->kind == S_BLOCK) {
         for (int i = 0; i < s->stmts.count; i++) {
             const stmt *st = s->stmts.items[i];
-            if (qmut_unconditional_in(st, qvar, qent, comp)) return true;
+            const expr *first = st->kind == S_IF ? st->cond : st->kind == S_VAR || st->kind == S_ASSIGN || st->kind == S_EXPR || st->kind == S_RETURN ? st->value : NULL;
+            while (first && first->kind == E_BINARY) first = first->lhs; // Worked out whatever the rest comes to
+            if (qmut_unconditional_in(first && first->kind == E_BLOCK ? first->block : st, qvar, qent, comp)) return true;
             if (st->kind == S_RETURN || st->kind == S_BREAK || st->kind == S_CONTINUE || st->kind == S_FAIL
                 || st->kind == S_IF || st->kind == S_SWITCH || st->kind == S_WHILE || st->kind == S_FOR
                 || st->kind == S_FOREACH || st->kind == S_PARALLEL) return false;
@@ -3936,6 +3938,7 @@ static const char *component_owner_world(gen *g, const expr *e)
 {
     const char *logged = gather_owner(g, e, true); // A row's component a gathering system logged: the match's
     if (logged) return logged;
+    if (got_from_world(e)) return e->type_decl->is_local ? "purr_l" : "purr_w";
     const param *p = query_component(e);
     if (!p && e->bind == BIND_PARAM) p = e->param;
     if (!p) return "NULL"; // Invalid detached use is diagnosed before generation.
@@ -3961,6 +3964,7 @@ static void gen_component_owner(gen *g, sb *o, const expr *e)
     const char *logged = gather_owner(g, e, false); // A row's component a gathering system logged, with its entity
     const param *p = query_component(e);
     if (logged) sb_put(o, logged);
+    else if (got_from_world(e)) gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
     else if (p) sb_printf(o, "%s.entity", local_cname(g, e->object->name));
     else if (e->bind == BIND_PARAM && e->param->edit) sb_put(o, owner_name(g, e->param, "entity")); // An Edit's entity
     else if (e->bind == BIND_PARAM && e->param->function_param && !e->param->task_ref) sb_put(o, owner_name(g, e->param, "entity"));
@@ -8189,7 +8193,8 @@ static bool block_writes(const stmt *s, const stmt *block)
         for (int i = 0; i < s->value->args.count; i++) {
             if (holds_writer(s->value->args.items[i])) return true;
         }
-    } else if (holds_writer(s->value) || holds_writer(s->cond)) return true;
+    } else if (s->kind == S_EXPR && s->value->edit_binding) return true; // A call at an entity it changes (given.inc)
+    else if (holds_writer(s->value) || holds_writer(s->cond)) return true;
     for (int i = 0; i < s->stmts.count; i++) {
         if (block_writes(s->stmts.items[i], block)) return true;
     }
@@ -8370,11 +8375,29 @@ static bool is_place(const expr *e)
     return e->kind == E_NAME && (e->bind == BIND_LOCAL || e->bind == BIND_PARAM || e->bind == BIND_FIELD);
 }
 
-// A variable an expression reads by value: when it runs. Anything else it's
-// given there is a value worked out in its turn.
+// world.Get<Pile>(other): another entity's component, out of its row
+static bool gets_component(const expr *e)
+{
+    return e->kind == E_METHOD && e->call == CALL_WORLD && !e->world_previous && e->type.kind == TY_COMPONENT && str_eq_c(e->name, "Get");
+}
+
+// Whether `e` names a part of another entity's component: world.Get<Pile>(other).cards.
+static bool is_got_place(const expr *e)
+{
+    if (e->kind != E_MEMBER && e->kind != E_INDEX) return false;
+    while (e->kind == E_MEMBER || e->kind == E_INDEX) {
+        if (e->kind == E_MEMBER && e->data_field) return false;
+        e = e->object;
+    }
+    return gets_component(e);
+}
+
+// A variable an expression reads by value: when it runs, and so is a part of
+// another entity's component. Anything else it's given there is a value worked
+// out in its turn.
 static operand_role use_of(const expr *e)
 {
-    return is_place(e) ? USED : TAKEN;
+    return is_place(e) || is_got_place(e) ? USED : TAKEN;
 }
 
 // Whether a place is in a list's element or a map's value, which is changed through a pointer at its slot (gen_slot):
@@ -8409,8 +8432,9 @@ static void take(operand_list *ops, expr *e)
 // out in the order written, and `args` is in the parameters' order: names
 // can put them in another (arg_order), and the defaults of the parameters the
 // call left out, constants, come after.
-static int arg_in_turn(const expr *e, const int n)
+static int arg_in_turn(const expr *e, int n)
 {
+    if (e->given && e->given->first) n = (n + e->given->first) % e->args.count; // What the function is given, last
     if (e->arg_order.count == 0) return n;
     if (n < e->arg_order.count) return e->arg_order.items[n];
     int left = n - e->arg_order.count;
@@ -8531,8 +8555,9 @@ static void collect_operands(ordering *out, const operand_list *ops, const bool 
 static bool holds_ordered(expr *e);
 
 // What keeps its order in `e`, in the order it runs. `later`: `e` is a
-// variable or a part of one, and a call that writes runs after its own
-// operands (an element's index) are worked out.
+// variable or a part of one, or of another entity's component, and a call that
+// writes runs after its own operands (an element's index, that entity) are
+// worked out.
 static void collect_ordered(expr *e, ordering *out, const bool later)
 {
     if (!e) return;
@@ -8609,7 +8634,7 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             break;
         }
         call_operands(e, &ops);
-        collect_operands(out, &ops, false);
+        collect_operands(out, &ops, later && gets_component(e)); // (Whose component it is, before; the component, as it's used)
         const decl *m = e->call == CALL_FUNCTION || e->call == CALL_METHOD ? e->method : NULL;
         // IsDead(Hurt(1)) in a method: the value it runs on is read as it's called
         for (int i = 0; out->strict && m && m->owner && e->kind == E_CALL && !m->is_mut_method && i < e->args.count; i++) {
@@ -21316,6 +21341,10 @@ static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const
         }
         return;
     }
+    if (e->kind == E_BLOCK) {
+        collect_qrow_edits_stmt(g, e->block, qvar, qent, out, count, cap);
+        return;
+    }
     collect_qrow_edits_expr(g, e->object, qvar, qent, out, count, cap);
     collect_qrow_edits_expr(g, e->lhs, qvar, qent, out, count, cap);
     collect_qrow_edits_expr(g, e->rhs, qvar, qent, out, count, cap);
@@ -21332,6 +21361,7 @@ static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const
         for (int i = 0; i < s->stmts.count; i++) collect_qrow_edits_stmt(g, s->stmts.items[i], qvar, qent, out, count, cap);
         return;
     case S_IF:
+        collect_qrow_edits_expr(g, s->cond, qvar, qent, out, count, cap);
         collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
         collect_qrow_edits_stmt(g, s->else_stmt, qvar, qent, out, count, cap);
         return;
@@ -21344,7 +21374,7 @@ static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const
     case S_WHILE: case S_FOR:
         collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
         return;
-    case S_EXPR:
+    case S_EXPR: case S_VAR: case S_ASSIGN: case S_RETURN: // (A call at the row that changes it leaves its value from an Edit)
         collect_qrow_edits_expr(g, s->value, qvar, qent, out, count, cap);
         return;
     default:
@@ -26513,6 +26543,7 @@ static int cost_callees;
 static uint64_t expr_cost(const expr *e)
 {
     if (!e) return 0;
+    if (e->kind == E_CALL && e->ctor == CTOR_ENTITY_OF && e->args.count == 1) return expr_cost(e->args.items[0]); // The same handle
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);

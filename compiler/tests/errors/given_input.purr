@@ -1,0 +1,12 @@
+// expect: 'Held' takes the input, which is a tick's, and 'Begin' is a task, which goes on after it
+// expect: read it in a tick's system, and keep what's needed in a component
+// expect: 'Held' takes the input, which is one player's, and 'Joined' runs for every entity at once
+scene Main { }
+component Unit { int hp; }
+input Pad { int a; Sample(Devices devices) { a = devices.keyboard.space.down ? 1 : 0; } }
+int Held() given (Pad pad) { return pad.a; }
+int Twice() { return Held() * 2; }
+[Tick] system Go(mut Unit self, with Owner) { self.hp += Twice(); }
+async event(Spawned) Begin(mut Unit self, with Owner) { await Wait.Steps(1); self.hp += Held(); }
+[Each] event(PlayerJoined) Joined(mut Unit self, with Owner) { self.hp += Twice(); }
+event(EarlySpawned) Start(with Main) { Spawn(Unit, Owner); }

@@ -281,7 +281,7 @@ system Player_Update(mut Player player, Devices devices, with Owner)
     player.look = float2(UnityEngine.Axes.Mouse_0020X.Raw(devices), UnityEngine.Axes.Mouse_0020Y.Raw(devices));
     player.zoom += UnityEngine.Axes.Mouse_0020ScrollWheel.Raw(devices);
     player.zoom += devices.mouse.scroll.y * 100;
-    Player_Pick(player, devices);
+    Player_Pick();
 }
 
 [Tick]
@@ -322,7 +322,7 @@ event Hit
     int amount;
 }
 
-void Player_Pick(mut Player player, Devices devices)
+void Player_Pick() given (mut Player player, Devices devices)
 {
     for (int i = 0; i < 9; i++)
     {

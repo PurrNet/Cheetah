@@ -9,10 +9,7 @@ command() Cards_Play(mut Cards cards, PlayerID sender, mut World world)
 {
     if (cards.inHand == 0) return;
     cards.inHand--;
-    world.Edit<Fighter>(cards.owner, owner)
-    {
-        Fighter_Spend(owner, 1);
-    }
+    Fighter_Spend(1) at cards.owner;
 }
 
 component Fighter
@@ -40,10 +37,7 @@ component Shield
 
 command() Shield_Raise(Shield shield, PlayerID sender, mut World world)
 {
-    world.Edit<Fighter>(shield.owner, owner)
-    {
-        Fighter_Guard(owner, 5);
-    }
+    Fighter_Guard(5) at shield.owner;
 }
 
 component Turns
@@ -61,53 +55,41 @@ event(EarlySpawned) Turns_OnEarlySpawned(mut TurnsStatics turnsStatics, with Tur
 
 command() Turns_EndTurn(mut Turns turns, PlayerID sender, mut World world)
 {
-    world.Edit<Cards>(turns.cards, cards)
-    {
-        Cards_DiscardAll(cards);
-    }
-    world.Edit<Fighter>(turns.player, player)
-    {
-        Fighter_Rest(player);
-    }
-    Turns_EnemyTurn(turns, world);
+    Cards_DiscardAll() at turns.cards;
+    Fighter_Rest() at turns.player;
+    Turns_EnemyTurn();
 }
 
-void Fighter_Spend(mut Fighter fighter, int amount)
+void Fighter_Spend(int amount) given (mut Fighter fighter)
 {
     fighter.energy -= amount;
 }
 
-void Fighter_Guard(mut Fighter fighter, int amount)
+void Fighter_Guard(int amount) given (mut Fighter fighter)
 {
     fighter.guard += amount;
 }
 
-void Cards_DiscardAll(mut Cards cards)
+void Cards_DiscardAll() given (mut Cards cards)
 {
     cards.discarded += cards.inHand;
     cards.inHand = 0;
 }
 
-void Fighter_Rest(mut Fighter fighter)
+void Fighter_Rest() given (mut Fighter fighter)
 {
     fighter.rested++;
 }
 
-async void Turns_EnemyTurn(mut Turns turns, mut World world)
+async void Turns_EnemyTurn() given (mut Turns turns, mut World world)
 {
     turns.turn++;
     await Wait.Seconds(0.5);
-    world.Edit<Fighter>(turns.player, player)
-    {
-        Fighter_Hit(player, 3);
-    }
-    world.Edit<Fighter>(turns.enemy, enemy)
-    {
-        Fighter_Guard(enemy, 2);
-    }
+    Fighter_Hit(3) at turns.player;
+    Fighter_Guard(2) at turns.enemy;
 }
 
-void Fighter_Hit(mut Fighter fighter, int amount)
+void Fighter_Hit(int amount) given (mut Fighter fighter)
 {
     fighter.hp -= amount;
 }

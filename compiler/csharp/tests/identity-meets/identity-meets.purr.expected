@@ -68,11 +68,11 @@ event(EarlySpawned) Walker_OnEarlySpawned(Walker walker)
 }
 
 [Tick]
-system Walker_OnTick(mut Walker walker, World world, StallStatics stallStatics)
+system Walker_OnTick(mut Walker walker, World world)
 {
     walker.age++;
-    if (Walker_IsEnemy(world, this)) walker.enemyTicks++;
-    if (Walker_Served(world, stallStatics)) walker.served++;
+    if (Walker_IsEnemy()) walker.enemyTicks++;
+    if (Walker_Served()) walker.served++;
     if (walker.hp == 3 && walker.age == 4) this.Destroy();
 }
 
@@ -93,10 +93,10 @@ component Watch
     Entity<Walker> first;
 }
 
-event(Spawned) Watch_OnSpawned(mut Watch watch, query (with Walker) everyWalker, World world)
+event(Spawned) Watch_OnSpawned(mut Watch watch, World world)
 {
-    Watch_Sweep(watch, world);
-    Watch_Hear(watch, world, everyWalker);
+    Watch_Sweep();
+    Watch_Hear();
 }
 
 [Tick]
@@ -142,17 +142,17 @@ Order Order_New2(int cost, float time)
     return Order { cost = cost, time = time };
 }
 
-bool Walker_IsEnemy(World world, Entity self)
+bool Walker_IsEnemy() given (World world, Entity self)
 {
     return world.Has<UnityEngine.Tags.Enemy>(self);
 }
 
-bool Walker_Served(World world, StallStatics stallStatics)
+bool Walker_Served() given (World world, StallStatics stallStatics)
 {
     return world.Has<Stall>(stallStatics.Only) && world.Get<Stall>(stallStatics.Only).paid > 0;
 }
 
-async void Watch_Sweep(mut Watch watch, World world, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
+async void Watch_Sweep() given (mut Watch watch, World world, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
 {
     await Wait.Seconds(0.2);
     mut List<Entity> enemyKept = [];
@@ -171,7 +171,7 @@ async void Watch_Sweep(mut Watch watch, World world, query (with UnityEngine.Tag
     watch.sweptAt = watch.age;
 }
 
-async void Watch_Hear(mut Watch watch, World world, query (with Walker) everyWalker)
+async void Watch_Hear() given (mut Watch watch, World world, query (with Walker) everyWalker)
 {
     mut List<Entity<Walker>> walkerKept = [];
     foreach (var walker in everyWalker) walkerKept.Add(walker.entity);

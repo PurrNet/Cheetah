@@ -1,0 +1,6 @@
+// expect: 'by' is no component this code has
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+void Hit(int by) given (mut Unit self) { self.hp -= by; }
+void Trade(mut Unit from, Entity<Unit> whose, int by) { Hit(by) at whose with by; }
+system Tick(mut World world, Unit u) { world.Edit<Unit>(u.next, next) { Trade(next, u.next, 2); } }

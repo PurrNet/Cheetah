@@ -24,24 +24,24 @@ component Hunter
 }
 
 [Tick]
-system Hunter_Look(mut Hunter hunter, query (with Enemy) everyEnemy, World world)
+system Hunter_Look(mut Hunter hunter, World world)
 {
-    hunter.seen += Hunter_Count(everyEnemy) * 10 + Hunter_FirstHp(world, everyEnemy);
-    var nearest = Hunter_Nearest(everyEnemy);
+    hunter.seen += Hunter_Count() * 10 + Hunter_FirstHp();
+    var nearest = Hunter_Nearest();
     if (world.TryGet<Enemy>(nearest, out var enemy)) hunter.seen += enemy.hp;
 }
 
-int Hunter_Count(query (with Enemy) everyEnemy)
+int Hunter_Count() given (query (with Enemy) everyEnemy)
 {
     return CountOfEnemy(everyEnemy);
 }
 
-int Hunter_FirstHp(World world, query (with Enemy) everyEnemy)
+int Hunter_FirstHp() given (World world, query (with Enemy) everyEnemy)
 {
     return world.Has<Enemy>(FirstOfEnemy(everyEnemy)) ? world.Get<Enemy>(FirstOfEnemy(everyEnemy)).hp : 0;
 }
 
-Entity<Enemy> Hunter_Nearest(query (with Enemy) everyEnemy)
+Entity<Enemy> Hunter_Nearest() given (query (with Enemy) everyEnemy)
 {
     return FirstOfEnemy(everyEnemy);
 }

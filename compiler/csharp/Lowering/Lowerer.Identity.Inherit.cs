@@ -216,8 +216,8 @@ namespace PurrNet.Cheetah.CSharp
             bool changed = false;
             if (site.Through == null)
             {
-                // Open call on this entity (`ApplyEffect(player)`): per-view components/statics/queries are
-                // added in Extend(), while argument mutations & handed-entity needs are settled here.
+                // Open call on this entity (`ApplyEffect(player)`): what its bodies reach is purrc's to hand on; what they
+                // change of what they're passed, and which entities they need of it, is settled here
                 foreach (var target in targets)
                 {
                     if (!facts.TryGetValue(target, out var callee))
@@ -251,41 +251,22 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!facts.TryGetValue(target, out var callee))
                     continue;
-                if (callee.Time && callee.TimeParameter == null && !f.Time)
-                    f.Time = changed = true;
                 if (callee.WorldParameter == null)
                     changed |= Raise(ref f.World, callee.World);
-                if (callee.PhysicsParameter == null)
-                    changed |= Raise(ref f.Physics, callee.Physics);
-                if (callee.Physics2DParameter == null)
-                    changed |= Raise(ref f.Physics2D, callee.Physics2D);
                 if (GodotWrites(callee))
                     changed |= Raise(ref f.World, Access.Write);
-                foreach (var kept in callee.Statics)
-                {
-                    f.Statics.TryGetValue(kept.Key, out var mine);
-                    if (kept.Value > mine || !f.Statics.ContainsKey(kept.Key))
-                    {
-                        f.Statics[kept.Key] = Max(mine, kept.Value);
-                        changed = true;
-                    }
-                }
-                if (!callee.Entry && !WaitsFirst(callee.Method))
-                {
-                    foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
-                    {
-                        f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named, Read = query.Read, Changed = query.Changed });
-                        changed = true;
-                    }
-                }
                 // ...and through an interface, the components of the class the body is of (Identity.Interfaces)
                 if ((through ?? InterfaceHeld(site, target, f)) is Held by)
                     changed |= ReachLineage(f, by, callee);
                 // What it is handed, its caller holds, as Reach does for a call that runs one body
                 foreach (var argument in site.Arguments)
                 {
-                    if (argument.Parameter.Ordinal >= target.Parameters.Length || !callee.Aliases.TryGetValue(target.Parameters[argument.Parameter.Ordinal], out var parameter)
-                        || IsReferenceParameter(argument.Parameter))
+                    if (argument.Parameter.Ordinal >= target.Parameters.Length || IsReferenceParameter(argument.Parameter))
+                        continue;
+                    // (the entity, where a body it may run takes that: Dispatcher.Whole)
+                    if (HandedWhole(argument.Parameter, new[] { target }))
+                        changed |= EntityPassed(f, argument);
+                    if (!callee.Aliases.TryGetValue(target.Parameters[argument.Parameter.Ordinal], out var parameter))
                         continue;
                     var use = Max(parameter.Use, Access.Read);
                     if (argument.Bound != null)
@@ -657,26 +638,26 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Commands ----
 
         // A [Command] is one, sent to an entity by its name, whatever class the entity is: it isn't split by class as
-        // what runs every tick is. One that is overridden, or whose code calls on its own entity a method a class
-        // under it overrides, is refused with what to write: an event its [On<T>] handles, which runs as each class's.
+        // what runs every tick is. One that is overridden is refused with what to write: a virtual method it calls, which
+        // runs as each class's (PicksItsOwn).
         bool CommandKept(MethodDeclarationSyntax syntax, IMethodSymbol method)
         {
             if (!Inherits || method.IsStatic || !IsIdentity(method.ContainingType))
                 return true;
             var own = method.ContainingType;
-            string send = $"Send an event from it (`this.{EntityWord}.Send(new {method.Name}Sent {{ ... }});`), and override the method that hears it: `[On<{method.Name}Sent>] protected virtual void On{method.Name}({method.Name}Sent sent)` in `{Slot(method).ContainingType.Name}`.";
+            string call = $"Make it call a method that can, and override that: `protected virtual void Do{method.Name}()` in `{Slot(method).ContainingType.Name}`.";
             if (method.IsOverride || Overridable(method) && Overriders(method, own).Count > 0)
             {
-                Report(syntax.Identifier, "PCS0501", $"`{method.Name}` is a [Command], which can't be {(method.IsOverride ? "an override" : "overridden")}. {send}");
+                Report(syntax.Identifier, "PCS0501", $"`{method.Name}` is a [Command], which can't be {(method.IsOverride ? "an override" : "overridden")}. {call}");
                 return false;
             }
-            var open = OpenSlots(Known(method), own, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)).FirstOrDefault();
-            if (open == null)
-                return true;
-            var by = Overriders(open, own).First();
-            Report(syntax.Identifier, "PCS0501", $"`{method.Name}` is a [Command], so it can't call `{open.Name}`, which `{by.Name}` overrides. {send}");
-            return false;
+            return true;
         }
+
+        // A command is one, whichever class its entity is (a system has a copy for each region: EntryRegions). What it calls
+        // of its own entity that a class under its own overrides, itself or through what it calls, is picked as it is for
+        // another entity's, and so is a property it reads.
+        bool PicksItsOwn => Inherits && viewed == null && code != null && code.Entry && Has(code.Method, "Command");
 
         // ---- Added and removed ----
 
@@ -908,193 +889,59 @@ namespace PurrNet.Cheetah.CSharp
                 yield return "without " + ComponentName(w);
         }
 
-        // ---- Views: what a body is handed where its calls resolve for one class ----
+        // ---- Views: what a body reads where its properties resolve for one class ----
 
-        // A body's facts as Facts.Study left them, while it's lowered in a view: what its open calls reach there is
-        // added for the lowering, and taken back after it.
+        // A body's components as Facts.Study left them, while it's lowered in a view: those the properties a class under
+        // overrides are read from there are added for the lowering, and taken back after it. (What its calls reach is purrc's
+        // to work out, whichever bodies they run: `given`.)
         sealed class Saved
         {
             public Facts F;
-            public Access Transform, World, Self, Physics, Physics2D, GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
-            public bool Time, Entity, Above;
-            public string AboveName, PhysicsName, Physics2DName;
-            public int Components, Queries;
-            public List<Access> Uses;
-            public List<bool> Needed;
-            public Dictionary<INamedTypeSymbol, Access> Statics;
-            public Dictionary<INamedTypeSymbol, string> StaticsNames;
+            public Access Self;
+            public List<(Access Use, bool Needed)> Components;
             public HashSet<string> Taken;
         }
 
-        readonly List<Saved> extended = new List<Saved>();
+        Saved viewing;
 
-        sealed class Reach_
+        // Takes back what the view added: before the next body, and once the lowering is done.
+        void Unview()
         {
-            public Access Transform, World, Physics, Physics2D, GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
-            public bool Time, Entity, Above;
-            public readonly List<(INamedTypeSymbol Type, Access Use, bool Needed, SyntaxNode At, IMethodSymbol By)> Components = new List<(INamedTypeSymbol, Access, bool, SyntaxNode, IMethodSymbol)>();
-            public readonly Dictionary<INamedTypeSymbol, Access> Statics = new Dictionary<INamedTypeSymbol, Access>(SymbolEqualityComparer.Default);
-            public readonly List<FoundQuery> Queries = new List<FoundQuery>();
-            public bool Any => Transform != Access.None || World != Access.None || Physics != Access.None || Physics2D != Access.None
-                || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
-                || Time || Entity || Above || Components.Count > 0 || Statics.Count > 0 || Queries.Count > 0;
-        }
-
-        // What the open calls a body makes reach, where it runs for `root`'s entities: each body they run, in the
-        // caller's terms, and what those bodies' own open calls reach.
-        void Collect(Facts f, INamedTypeSymbol root, Reach_ into, HashSet<IMethodSymbol> seen)
-        {
-            if (f == null || !seen.Add(f.Method))
+            if (viewing == null)
                 return;
-            // The component each property it reads of its own entity is read from, for these entities
-            foreach (var getter in OwnGetters(f))
-                if (Resolve(root, getter) is IMethodSymbol read && !read.IsAbstract)
-                    into.Components.Add((read.ContainingType, Access.Read, true, f.Syntax, f.Method));
-            foreach (var site in f.Calls)
-            {
-                if (site.Through != null || site.Looked != null)
-                    continue;
-                if (openSites.ContainsKey(site))
-                {
-                    var target = Resolve(root, site.Callee);
-                    if (!facts.TryGetValue(target, out var callee))
-                        continue;
-                    Called(callee, into);
-                    Collect(callee, root, into, seen);
-                }
-                else if (facts.TryGetValue(site.Callee, out var callee))
-                {
-                    Collect(callee, root, into, seen);
-                }
-            }
+            var f = viewing.F;
+            f.Self.Use = viewing.Self;
+            f.Components.RemoveRange(viewing.Components.Count, f.Components.Count - viewing.Components.Count);
+            for (int i = 0; i < f.Components.Count; i++)
+                (f.Components[i].Use, f.Components[i].Needed) = viewing.Components[i];
+            f.Taken = viewing.Taken;
+            viewing = null;
         }
 
-        void Called(Facts callee, Reach_ into)
+        // Begin's: the body about to be lowered, in the view it's lowered in (its own class's where none is said).
+        void Viewed(Facts f)
         {
-            into.Transform = Max(into.Transform, callee.Transform);
-            into.GodotBody3D = Max(into.GodotBody3D, callee.GodotBody3D);
-            into.GodotBody2D = Max(into.GodotBody2D, callee.GodotBody2D);
-            into.GodotChar3D = Max(into.GodotChar3D, callee.GodotChar3D);
-            into.GodotChar2D = Max(into.GodotChar2D, callee.GodotChar2D);
-            into.GodotLayers = Max(into.GodotLayers, callee.GodotLayers);
-            into.GodotVehicle = Max(into.GodotVehicle, callee.GodotVehicle);
-            if (callee.WorldParameter == null)
-                into.World = Max(into.World, callee.World);
-            if (callee.PhysicsParameter == null)
-                into.Physics = Max(into.Physics, callee.Physics);
-            if (callee.Physics2DParameter == null)
-                into.Physics2D = Max(into.Physics2D, callee.Physics2D);
-            into.Time |= callee.Time && callee.TimeParameter == null;
-            into.Entity |= callee.Entity;
-            into.Above |= callee.AboveHanded;
-            if (callee.Self != null && callee.Self.Use != Access.None)
-                into.Components.Add((callee.Self.Type, callee.Self.Use, true, callee.Syntax, callee.Method));
-            foreach (var need in callee.Components.Where(b => (b.Parameter == null || callee.Entry) && b.Use != Access.None))
-                into.Components.Add((need.Type, need.Use, need.Needed, need.At, need.By ?? callee.Method));
-            foreach (var kept in callee.Statics)
+            if (f?.Self == null || f.Identity == null || !PropertiesOverridden)
+                return;
+            var read = OwnGetters(f).Select(getter => Resolve(view ?? f.Identity, getter)).Where(m => m != null && !m.IsAbstract).ToList();
+            if (read.Count == 0)
+                return;
+            viewing = new Saved { F = f, Self = f.Self.Use, Components = f.Components.Select(b => (b.Use, b.Needed)).ToList(), Taken = new HashSet<string>(f.Taken, StringComparer.Ordinal) };
+            foreach (var getter in read)
             {
-                into.Statics.TryGetValue(kept.Key, out var cur);
-                into.Statics[kept.Key] = Max(cur, kept.Value);
-            }
-            if (!callee.Entry && !WaitsFirst(callee.Method))
-            {
-                foreach (var q in callee.Queries)
-                    if (!into.Queries.Any(e => SameQuery(e, q)))
-                        into.Queries.Add(q);
-            }
-        }
-
-        // Adds to `f` what its open calls reach for `root`'s entities. Null where they reach nothing it isn't handed.
-        Saved Extend(Facts f, INamedTypeSymbol root)
-        {
-            if (!AnyOpen || f == null || f.Self == null || root == null)
-                return null;
-            var reach = new Reach_();
-            Collect(f, root, reach, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default));
-            if (!reach.Any)
-                return null;
-            var saved = new Saved
-            {
-                F = f, Transform = f.Transform, World = f.World, Self = f.Self.Use,
-                Physics = f.Physics, Physics2D = f.Physics2D, PhysicsName = f.PhysicsName, Physics2DName = f.Physics2DName,
-                GodotBody3D = f.GodotBody3D, GodotBody2D = f.GodotBody2D, GodotChar3D = f.GodotChar3D, GodotChar2D = f.GodotChar2D, GodotLayers = f.GodotLayers, GodotVehicle = f.GodotVehicle,
-                Time = f.Time, Entity = f.Entity, Above = f.Above, AboveName = f.AboveName,
-                Components = f.Components.Count, Queries = f.Queries.Count,
-                Uses = f.Components.Select(b => b.Use).ToList(), Needed = f.Components.Select(b => b.Needed).ToList(),
-                Statics = new Dictionary<INamedTypeSymbol, Access>(f.Statics, SymbolEqualityComparer.Default),
-                StaticsNames = new Dictionary<INamedTypeSymbol, string>(f.StaticsNames, SymbolEqualityComparer.Default),
-                Taken = new HashSet<string>(f.Taken, StringComparer.Ordinal),
-            };
-            f.Transform = Max(f.Transform, reach.Transform);
-            f.GodotBody3D = Max(f.GodotBody3D, reach.GodotBody3D);
-            f.GodotBody2D = Max(f.GodotBody2D, reach.GodotBody2D);
-            f.GodotChar3D = Max(f.GodotChar3D, reach.GodotChar3D);
-            f.GodotChar2D = Max(f.GodotChar2D, reach.GodotChar2D);
-            f.GodotLayers = Max(f.GodotLayers, reach.GodotLayers);
-            f.GodotVehicle = Max(f.GodotVehicle, reach.GodotVehicle);
-            if (f.WorldParameter == null)
-                f.World = Max(f.World, reach.World);
-            if (f.PhysicsParameter == null && reach.Physics != Access.None)
-            {
-                f.Physics = Max(f.Physics, reach.Physics);
-                if (f.PhysicsName == null)
-                    f.PhysicsName = Taking(f, "physics");
-            }
-            if (f.Physics2DParameter == null && reach.Physics2D != Access.None)
-            {
-                f.Physics2D = Max(f.Physics2D, reach.Physics2D);
-                if (f.Physics2DName == null)
-                    f.Physics2DName = Taking(f, "physics2D");
-            }
-            f.Time |= reach.Time;
-            f.Entity |= reach.Entity;
-            if (reach.Above && !f.Above)
-            {
-                f.Above = true;
-                f.AboveName = Taking(f, "parents");
-                if (f.Entry)
-                    f.World = Max(f.World, Access.Read);
-                else if (f.World != Access.Write)
-                    f.Entity = true;
-            }
-            foreach (var (type, use, needed, at, by) in reach.Components)
-            {
-                if (Same(type, f.Self.Type))
+                if (Same(getter.ContainingType, f.Self.Type))
                 {
-                    f.Self.Use = Max(f.Self.Use, use);
+                    f.Self.Use = Max(f.Self.Use, Access.Read);
                     continue;
                 }
-                var bound = f.Find(type);
+                var bound = f.Find(getter.ContainingType);
                 if (bound == null)
                 {
-                    bound = f.Bind(type, needed, at, by);
-                    // One of the package's own physics components is named as Unity's is (PhysicsName), so that
-                    // the two write the same Purr
-                    bound.Name = Taking(f, Camel(PhysicsName(type)));
+                    bound = f.Bind(getter.ContainingType, true, f.Syntax, f.Method);
+                    bound.Name = Taking(f, Camel(getter.ContainingType.Name));
                 }
-                bound.Use = Max(bound.Use, use);
+                bound.Use = Max(bound.Use, Access.Read);
             }
-            foreach (var kept in reach.Statics)
-            {
-                f.Statics.TryGetValue(kept.Key, out var cur);
-                f.Statics[kept.Key] = Max(cur, kept.Value);
-                if (!f.StaticsNames.ContainsKey(kept.Key))
-                    f.StaticsNames[kept.Key] = Taking(f, Camel(RecordOf(kept.Key).Name));
-            }
-            foreach (var q in reach.Queries)
-            {
-                if (f.Queries.Any(mine => SameQuery(mine, q)))
-                    continue;
-                var added = new FoundQuery
-                {
-                    Type = q.Type, Tag = q.Tag, Inactive = q.Inactive, Named = q.Named, Read = q.Read, Changed = q.Changed,
-                    Name = Taking(f, q.Name ?? ("every" + (q.Type?.Name ?? "Row"))),
-                    Binding = q.Binding ?? Camel(q.Type?.Name ?? "row"),
-                };
-                f.Queries.Add(added);
-            }
-            extended.Add(saved);
-            return saved;
         }
 
         static string Taking(Facts f, string wanted)
@@ -1106,55 +953,31 @@ namespace PurrNet.Cheetah.CSharp
             return name;
         }
 
-        void Restore(Saved saved)
+        // Whether `it` is so of a body where it runs for `root`'s entities, or of one it calls for its own entity there.
+        // (Its facts have what the calls that run one body reach, but which body an open call runs is the entity's.)
+        bool RunsAny(Facts f, INamedTypeSymbol root, Func<Facts, bool> it, HashSet<IMethodSymbol> seen) =>
+            f != null && seen.Add(f.Method) && (it(f)
+                || openSites.Count > 0 && f.Calls.Any(site => site.Through == null && site.Looked == null
+                    && RunsAny(Known(openSites.ContainsKey(site) ? Resolve(root, site.Callee) : site.Callee), root, it, seen)));
+
+        // ...of the code being lowered, for the entities it's lowered for
+        bool RunsAny(Func<Facts, bool> it) =>
+            RunsAny(code, view ?? code.Identity, it, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default));
+
+        bool MovesItself => RunsAny(f => f.Transform == Access.Write);
+
+        // Whether the code changes something through the World (asked at each test: Identity.Tested)
+        bool ChangesWorld
         {
-            if (saved == null || !extended.Remove(saved))
-                return;
-            var f = saved.F;
-            f.Transform = saved.Transform;
-            f.World = saved.World;
-            f.Physics = saved.Physics;
-            f.Physics2D = saved.Physics2D;
-            f.PhysicsName = saved.PhysicsName;
-            f.Physics2DName = saved.Physics2DName;
-            f.GodotBody3D = saved.GodotBody3D;
-            f.GodotBody2D = saved.GodotBody2D;
-            f.GodotChar3D = saved.GodotChar3D;
-            f.GodotChar2D = saved.GodotChar2D;
-            f.GodotLayers = saved.GodotLayers;
-            f.GodotVehicle = saved.GodotVehicle;
-            f.Self.Use = saved.Self;
-            f.Time = saved.Time;
-            f.Entity = saved.Entity;
-            f.Above = saved.Above;
-            f.AboveName = saved.AboveName;
-            f.Components.RemoveRange(saved.Components, f.Components.Count - saved.Components);
-            for (int i = 0; i < saved.Components; i++)
+            get
             {
-                f.Components[i].Use = saved.Uses[i];
-                f.Components[i].Needed = saved.Needed[i];
+                if (changesWorld.Of != code || !Same(changesWorld.For, view))
+                    changesWorld = (code, view, RunsAny(f => f.World == Access.Write && (f == code || f.WorldParameter == null)));
+                return changesWorld.Is;
             }
-            f.Queries.RemoveRange(saved.Queries, f.Queries.Count - saved.Queries);
-            f.Statics.Clear();
-            foreach (var kv in saved.Statics) f.Statics[kv.Key] = kv.Value;
-            f.StaticsNames.Clear();
-            foreach (var kv in saved.StaticsNames) f.StaticsNames[kv.Key] = kv.Value;
-            f.Taken = saved.Taken;
         }
 
-        // Takes back what every view added: before the next body, and once the lowering is done.
-        void Unview()
-        {
-            for (int i = extended.Count - 1; i >= 0; i--)
-                Restore(extended[i]);
-        }
-
-        // Begin's: the body about to be lowered, in the view it's lowered in (its own class's where none is said).
-        void Viewed(Facts f)
-        {
-            if (f != null && f.Identity != null && AnyOpen)
-                Extend(f, view ?? f.Identity);
-        }
+        (Facts Of, INamedTypeSymbol For, bool Is) changesWorld;
 
         // ---- Functions compiled again for a view, and the bodies `base.M()` calls ----
 
@@ -1213,22 +1036,19 @@ namespace PurrNet.Cheetah.CSharp
         // The function a method Purr runs is compiled as where an override calls it with `base.`
         static string BodyName(IMethodSymbol method, INamedTypeSymbol at) => ViewNameFor(method, at) + "_base";
 
-        // A method Purr runs as a function of one entity, for `base.M()` in an override: handed what the method is,
-        // with its parameters as written.
+        // A method Purr runs as a function of one entity, for `base.M()` in an override, with its parameters as written.
         void BaseBody(MethodDeclarationSyntax syntax, IMethodSymbol method)
         {
             Begin(syntax, "function");
             var f = code;
             if (f == null)
                 return;
-            var taken = EntryHidden(f);
-            string own = Parameters(method.Parameters, syntax);
-            if (own.Length > 0)
-                taken.Add(own);
+            var given = new List<string>();
+            Hidden(f, given, "Entity " + f.EntityName);
             Declare(method, syntax, syntax.Identifier);
             identityNames.Add(viewedName);
             Line(0, $"// `{method.ContainingType.Name}.{method.Name}` as a function, for `base.{method.Name}(...)` in an override");
-            Line(0, (IsWaiting(method) ? "async " : "") + "void " + viewedName + "(" + string.Join(", ", taken) + ")");
+            Line(0, (IsWaiting(method) ? "async " : "") + "void " + viewedName + "(" + Parameters(method.Parameters, syntax) + ")" + Given(given));
             bool heard = f.Heard;
             f.Heard = true; // Its entity is `self`: there's no `this` in a function
             try
@@ -1239,48 +1059,6 @@ namespace PurrNet.Cheetah.CSharp
             {
                 f.Heard = heard;
             }
-        }
-
-        // What a method Purr runs is handed beside its parameters, as a function's are: its Transform, its components,
-        // the clock, the World, its entity and the statics it uses (`Manager.Instance`: Identity.Statics). A query
-        // it goes over is refused for `base.` (InheritedCall)
-        List<string> EntryHidden(Facts f)
-        {
-            var list = new List<string>();
-            if (f.Transform != Access.None)
-                list.Add((f.Transform == Access.Write ? "mut " : "") + "Transform " + f.TransformName);
-            if (f.Self != null && f.Self.Use != Access.None)
-                list.Add((f.Self.Use == Access.Write ? "mut " : "") + ComponentName(f.Self.Type) + " " + f.Self.Name);
-            foreach (var component in f.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                list.Add((component.Use == Access.Write ? "mut " : "") + ComponentName(component.Type) + " " + component.Name);
-            if (f.Time && f.TimeParameter == null)
-                list.Add("Time " + f.TimeName);
-            if (f.World != Access.None && f.WorldParameter == null)
-                list.Add((f.World == Access.Write ? "mut " : "") + "World " + f.WorldName);
-            if (f.Entity)
-                list.Add("Entity " + f.EntityName);
-            list.AddRange(StaticsParameters(f));
-            return list;
-        }
-
-        // ...and what a call passes for them.
-        List<string> EntryHiddenArguments(Facts callee)
-        {
-            var list = new List<string>();
-            if (callee.Transform != Access.None)
-                list.Add(code.TransformName);
-            if (callee.Self != null && callee.Self.Use != Access.None)
-                list.Add(code.Find(callee.Self.Type)?.Name ?? "default");
-            foreach (var component in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                list.Add(code.Find(component.Type)?.Name ?? "default");
-            if (callee.Time && callee.TimeParameter == null)
-                list.Add(code.TimeName);
-            if (callee.World != Access.None && callee.WorldParameter == null)
-                list.Add(code.WorldName);
-            if (callee.Entity)
-                list.Add(code.Own);
-            list.AddRange(StaticsArguments(callee));
-            return list;
         }
 
         // ---- Calls ----
@@ -1302,6 +1080,11 @@ namespace PurrNet.Cheetah.CSharp
                 return null; // Through a reference: ThroughCall's
             var at = view ?? code.Identity;
             var target = baseCall ? original : Resolve(at, original);
+            if (!baseCall && PicksItsOwn && !Entries.Any(k => Has(target, k)) && Dispatches(original, at))
+            {
+                var d = DispatcherOf(original, at);
+                return Standing(call, Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")");
+            }
             if (target.IsAbstract)
                 return RefuseAt(call, "PCS0501", $"`{original.Name}` is abstract, and no class this runs for overrides it. Override it in a class that derives from `{original.ContainingType.Name}` (`{OverrideOf(original)} {{ ... }}`), or give it a body and make it `virtual`.");
             bool entry = Entries.Any(k => Has(target, k));
@@ -1310,7 +1093,7 @@ namespace PurrNet.Cheetah.CSharp
             var callee = Known(target);
             if (callee == null)
                 return RefuseAt(call, "PCS0513", $"`{original.Name}` has no code the simulation can run.");
-            if (entry && (callee.Filters.Count > 0 || callee.Candidates.Values.Any(c => c.Leading) || callee.Queries.Count > 0 || callee.Heard))
+            if (entry && (callee.Filters.Count > 0 || callee.Candidates.Values.Any(c => c.Leading) || callee.Heard))
                 return RefuseAt(call, "PCS0501", $"`base.{original.Name}()` can't run `{original.ContainingType.Name}.{original.Name}`, because it chooses which entities it runs for, or loops over FindAll. Move its code into a method that both `{original.Name}`s call.");
             var v = ViewOf(target, at);
             bool home = Same(v, target.ContainingType);
@@ -1319,21 +1102,8 @@ namespace PurrNet.Cheetah.CSharp
                 Want(target, v, entry);
             else
                 Reach(target);
-            // Bound on the component of the class the body is of: the code's own, or one above or (an override found
-            // for a region) under it
-            string on = code.Find(target.ContainingType)?.Name ?? (Same(target.ContainingType, code.Self?.Type) ? code.Self.Name : null);
-            var saved = Extend(callee, v);
-            try
-            {
-                var passed = entry ? EntryHiddenArguments(callee) : HiddenArguments(callee, on, call);
-                passed.AddRange(CallArguments(call, target));
-                var of = SpaceOf(target);
-                return (of.Length == 0 || of == space ? name : of + "." + name) + "(" + string.Join(", ", passed) + ")";
-            }
-            finally
-            {
-                Restore(saved);
-            }
+            var of = SpaceOf(target);
+            return Called(of.Length == 0 || of == space ? name : of + "." + name, callee, CallArguments(call, target), call);
         }
 
         // ---- Through a reference: a function that tests the entity ----
@@ -1352,13 +1122,10 @@ namespace PurrNet.Cheetah.CSharp
             public INamedTypeSymbol Over;       // The class the reference names
             public string Name;
             public readonly List<Case> Cases = new List<Case>();
-            public bool Time, Writes;
-            public Access Physics, Physics2D;
-            public readonly Dictionary<INamedTypeSymbol, Access> Statics = new Dictionary<INamedTypeSymbol, Access>(SymbolEqualityComparer.Default);
-            public readonly List<FoundQuery> Queries = new List<FoundQuery>();
             public string MovesBy;              // The first case's class whose body moves its transform (Identity.Entities)
-            public string Refused;
-            public SyntaxNode At;
+            // The parameters of an identity's type it takes as that entity, though the method called takes its component:
+            // a body it may run uses it as one, or needs its entity (`HandedOn`)
+            public readonly HashSet<int> Whole = new HashSet<int>();
         }
 
         readonly Dictionary<string, Dispatcher> dispatchers = new Dictionary<string, Dispatcher>(StringComparer.Ordinal);
@@ -1378,13 +1145,22 @@ namespace PurrNet.Cheetah.CSharp
                 && (callee.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, callee.Self.Type)) || Cuts(callee, over, new List<INamedTypeSymbol>()).Count > 0);
         }
 
-        Dispatcher DispatcherOf(IMethodSymbol original, INamedTypeSymbol over, SyntaxNode at)
+        // What the function that picks a member's body for an entity of `over` is called, which no member of `over` is
+        static string AnyName(INamedTypeSymbol over, string member)
+        {
+            string name = member + "_any";
+            while (Lineage(over).Append(over).Any(type => type.GetMembers(name).Length > 0)) // (An interface is of no lineage)
+                name += "_";
+            return over.Name + "_" + name;
+        }
+
+        Dispatcher DispatcherOf(IMethodSymbol original, INamedTypeSymbol over)
         {
             original = original.OriginalDefinition;
             string key = original.ToDisplayString() + " through " + over.ToDisplayString();
             if (dispatchers.TryGetValue(key, out var made))
                 return made;
-            var d = new Dispatcher { Method = original, Over = over, At = at, Name = over.Name + "_" + NameSaid(original) + "_any" };
+            var d = new Dispatcher { Method = original, Over = over, Name = AnyName(over, NameSaid(original)) };
             dispatchers[key] = d;
             d.Cases.AddRange(CasesOf(original, over));
             Settle(d);
@@ -1431,139 +1207,66 @@ namespace PurrNet.Cheetah.CSharp
             return cases;
         }
 
-        // What a dispatcher's cases are handed (the clock, the World to change), whether one reaches more of its entity
-        // than can be handed through the World, and the bodies it runs, which are the simulation's. Queued to be written.
+        // The bodies a dispatcher runs are the simulation's, and it is queued to be written.
         void Settle(Dispatcher d)
         {
             foreach (var c in d.Cases)
             {
-                var callee = Known(c.Target);
-                if (callee == null)
+                if (!(Known(c.Target) is Facts callee))
                     continue;
-                var saved = Extend(callee, c.View);
-                try
-                {
-                    d.Time |= callee.Time && callee.TimeParameter == null;
-                    if (callee.PhysicsParameter == null)
-                        d.Physics = Max(d.Physics, callee.Physics);
-                    if (callee.Physics2DParameter == null)
-                        d.Physics2D = Max(d.Physics2D, callee.Physics2D);
-                    if (callee.Self != null && callee.Self.Use == Access.Write || callee.Components.Any(b => b.Use == Access.Write)
-                        || callee.World == Access.Write && callee.WorldParameter == null || callee.Transform == Access.Write
-                        || GodotWrites(callee))
-                        d.Writes = true;
-                    foreach (var kept in callee.Statics)
-                    {
-                        d.Statics.TryGetValue(kept.Key, out var cur);
-                        d.Statics[kept.Key] = Max(cur, kept.Value);
-                    }
-                    if (!callee.Entry && !WaitsFirst(callee.Method))
-                    {
-                        foreach (var q in callee.Queries)
-                            if (!d.Queries.Any(e => SameQuery(e, q)))
-                                d.Queries.Add(new FoundQuery { Type = q.Type, Tag = q.Tag, Inactive = q.Inactive, Named = q.Named, Read = q.Read, Changed = q.Changed, Binding = q.Binding });
-                    }
-                    if (callee.Transform == Access.Write)
-                        d.MovesBy ??= c.Target.ContainingType.Name;
-                    // The components of the case's classes, its root's and those above it, are handed through the World,
-                    // and so are its Transform and its other components (Identity.Entities, Beyond)
-                }
-                finally
-                {
-                    Restore(saved);
-                }
+                if (RunsAny(callee, c.View, f => f.Transform == Access.Write, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
+                    d.MovesBy ??= c.Target.ContainingType.Name;
                 if (Same(c.View, c.Target.ContainingType))
                     Reach(c.Target);
                 else
                     Want(c.Target, c.View, false);
-                d.Refused ??= HandedRefused(d, c);
             }
-            if (d.Refused == null)
-                dispatchQueue.Enqueue(d);
+            foreach (var p in d.Method.Parameters)
+                if (HandedWhole(p, d.Cases.Select(c => c.Target)))
+                    d.Whole.Add(p.Ordinal);
+            dispatchQueue.Enqueue(d);
         }
+
+        // Whether one of these bodies uses the parameter as an entity, or needs its entity, where the method they are
+        // called as takes the component
+        bool HandedWhole(IParameterSymbol p, IEnumerable<IMethodSymbol> bodies) =>
+            IsIdentity(p.Type) && !IsReferenceParameter(p) && bodies.Any(body => p.Ordinal < body.Parameters.Length && body.Parameters[p.Ordinal] is IParameterSymbol theirs
+                && (IsReferenceParameter(theirs) || HandedParameter(theirs) != null));
 
         // ThroughCall's: the call, where it goes through such a function. Null where it doesn't.
-        // A coroutine, or a method that starts one, called for another entity through such a function (`target.Hurt(2)`
-        // with `Hurt` overridden under `Unit`, or a body of a class above another's): the function's own Edits would
-        // start the task, which isn't built yet. Ahead of the start in an Edit of the statement's (Identity.Clock,
-        // `TaskThroughRefused`), whose words are for a call that is no such pick.
-        string PickedTaskRefused(SyntaxNode call, IMethodSymbol original, Held held, ExpressionSyntax receiver, string name)
+        string DispatchCall(SyntaxNode call, IMethodSymbol original, Held held, ExpressionSyntax receiver, Func<Dispatcher, IEnumerable<string>> arguments)
         {
-            if (held == null || held.Kind != Hold.Reference || held.Previous || held.Transform || !Dispatches(original, held.Type))
+            if (held == null || (held.Kind != Hold.Reference && held.Kind != Hold.Found && held.Kind != Hold.Row && held.Kind != Hold.Edited) || held.Transform || !Dispatches(original, held.Type))
                 return null;
-            var slot = Slot(original.OriginalDefinition);
-            var over = Overriders(original, held.Type);
-            var resolved = Resolve(held.Type, original);
-            var starter = over.Select(c => Declared(c, slot)).Prepend(resolved).FirstOrDefault(m => m != null && (IsEnumerator(m.ReturnType) || StartsTasks(m)));
-            if (starter == null)
-                return null;
-            string what = IsEnumerator(original.ReturnType) ? "is a coroutine" : $"starts a coroutine (in `{starter.ContainingType.Name}.{name}`)";
-            return RefuseAt(call, "PCS0508", $"`{name}` {what}, which can't be started for `{receiver}`, because its class picks which `{name}` runs. Send it an event (`{receiver}.{EntityWord}.Send(new ...)`), and call `{name}` from an [On<T>] method of `{held.Type.Name}`.");
-        }
-
-        string DispatchCall(SyntaxNode call, IMethodSymbol original, Held held, ExpressionSyntax receiver, Func<IEnumerable<string>> arguments)
-        {
-            if (held == null || (held.Kind != Hold.Reference && held.Kind != Hold.Found) || held.Transform || !Dispatches(original, held.Type))
-                return null;
-            if (held.Previous)
-                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{original.Name}` can't be called, because it's overridden. Call it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax now ? now.Expression.ToString() : "target")}.{original.Name}(...)`.");
-            var d = DispatcherOf(original, held.Type, call);
-            if (d.Refused != null)
-                return RefuseAt(call, "PCS0522", d.Refused);
-            MovedThrough(call, d, original.Name, receiver, true);
-            string selfEntity = held.Kind == Hold.Reference
-                ? SaidToBe(held.Entity, held.Type, EntityOf(held, call))
-                : "Entity<" + ComponentName(held.Type) + ">(" + EntityOf(held, call) + ")";
-            var passed = new List<string> { selfEntity };
-            if (d.Time)
-                passed.Add(code.TimeName);
-            if (d.Physics != Access.None)
-                passed.Add(code.PhysicsName);
-            if (d.Physics2D != Access.None)
-                passed.Add(code.Physics2DName);
-            passed.Add(code.WorldName);
-            foreach (var owner in d.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-                passed.Add(code.StaticsNames.TryGetValue(owner, out var sname) ? sname : "default");
-            foreach (var q in d.Queries)
-                passed.Add(code.Queries.FirstOrDefault(mine => SameQuery(mine, q))?.Name ?? "default");
-            passed.AddRange(arguments());
-            var of = SpaceOf(original);
-            return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "(" + string.Join(", ", passed) + ")";
-        }
-
-        // An identity a dispatcher is handed, as it hands it to a case's body: as it is, or that entity's component where
-        // the dispatcher is handed the entity (a method of an interface's) and the body reads the component's fields.
-        string HandedOn(IParameterSymbol p, IMethodSymbol target)
-        {
-            if (!IsIdentity(p.Type) || p.Ordinal >= target.Parameters.Length)
-                return p.Name;
-            var theirs = target.Parameters[p.Ordinal];
-            if (!IsReferenceParameter(p) || IsReferenceParameter(theirs))
-                return p.Name;
-            // A body that reads nothing of it is handed nothing that costs a lookup
-            return Known(target) is Facts callee && callee.Aliases.TryGetValue(theirs, out var bound) && bound.Use != Access.None
-                ? "world.Get<" + ComponentName(theirs.Type) + ">(" + p.Name + ")"
-                : "default";
-        }
-
-        // Where a case's body takes an identity otherwise than the dispatcher can hand it on.
-        string HandedRefused(Dispatcher d, Case c)
-        {
-            foreach (var p in d.Method.Parameters.Where(p => IsIdentity(p.Type) && p.Ordinal < c.Target.Parameters.Length))
+            // The component an Edit's block has says nothing of its entity's class
+            if (held.Kind == Hold.Edited)
             {
-                var theirs = c.Target.Parameters[p.Ordinal];
-                bool reference = IsReferenceParameter(p), kept = IsReferenceParameter(theirs);
-                string body = $"`{c.Target.ContainingType.Name}.{c.Target.Name}`";
-                if (reference && !kept && Known(c.Target) is Facts callee && callee.Aliases.TryGetValue(theirs, out var bound) && bound.Use == Access.Write)
-                    return $"{body} changes the fields of `{theirs.Name}`, which it can't do when it's called through `{d.Over.Name}`. Change them in a method of `{p.Type.Name}` (`{theirs.Name}.Hit(...)`), or send it an event.";
-                if (!reference && kept)
-                    return $"{body} stores, compares or passes on `{theirs.Name}`, but `{d.Method.ContainingType.Name}.{d.Method.Name}` only reads its fields, so a call through `{d.Over.Name}` can't run both. Use `{theirs.Name}` the same way in both, or pass the value {body} needs instead.";
+                ReachEach(original, held.Type);
+                return RefuseAt(call, "PCS0522", $"`{original.Name}` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `{receiver}`. Call `{original.Name}` on a reference to the entity.");
             }
-            return null;
+            if (held.Previous)
+                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{original.Name}` can't be called, because it's overridden. Call it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax from ? from.Expression : receiver)}.{original.Name}(...)`.");
+            var d = DispatcherOf(original, held.Type);
+            MovedThrough(call, d, original.Name, receiver, true);
+            return CallAt(Dispatched(d) + "(" + string.Join(", ", arguments(d)) + ")", held, call, EntityEditing(held));
         }
 
-        // `Unit_TakeDamage_any(Entity<Unit> self, ..., mut World world, ...)`: a test for each region the entity may be
-        // in, deepest first, and in each the body that runs there, handed the entity's components through Edits.
+        // Each body a call that is refused may run is the simulation's all the same: nothing they do is plain C#
+        void ReachEach(IMethodSymbol method, INamedTypeSymbol over)
+        {
+            foreach (var each in Subtree(over))
+                Reach(Resolve(each, method));
+        }
+
+        string Dispatched(Dispatcher d)
+        {
+            var of = SpaceOf(d.Method);
+            return of.Length == 0 || of == space ? d.Name : of + "." + d.Name;
+        }
+
+        // `void Unit_TakeDamage_any(int amount) given (Entity<Unit> self) = Harvester: Harvester_TakeDamage, Unit_TakeDamage;`:
+        // a case for each region the entity may be in, deepest first, and the body that runs there. purrc makes the tests
+        // and hands each body that entity's components.
         void WriteDispatcher(Dispatcher d)
         {
             var original = d.Method;
@@ -1581,181 +1284,123 @@ namespace PurrNet.Cheetah.CSharp
             names[space + "/" + d.Name] = original;
             if (output.Length > 0)
                 output.Append('\n');
-            string returns = original.ReturnsVoid ? "void" : TypeOf(original, original.ReturnType, syntax);
-            var head = new List<string> { SelfOf(d.Over) + " self" };
-            var takenHead = new HashSet<string>(original.Parameters.Select(p => p.Name).Concat(new[] { "self", "time", "world" }), StringComparer.Ordinal);
-            if (d.Time)
-                head.Add("Time time");
-            string physName = null, phys2DName = null;
-            if (d.Physics != Access.None)
-            {
-                physName = "physics";
-                for (int n = 2; takenHead.Contains(physName); n++) physName = "physics" + n;
-                takenHead.Add(physName);
-                head.Add((d.Physics == Access.Write ? "mut " : "") + "Box3D.Physics " + physName);
-            }
-            if (d.Physics2D != Access.None)
-            {
-                phys2DName = "physics2D";
-                for (int n = 2; takenHead.Contains(phys2DName); n++) phys2DName = "physics2D" + n;
-                takenHead.Add(phys2DName);
-                head.Add((d.Physics2D == Access.Write ? "mut " : "") + "Box2D.Physics " + phys2DName);
-            }
-            head.Add((d.Writes ? "mut " : "") + "World world");
-            var staticsParamNames = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
-            foreach (var owner in d.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-            {
-                string sn = Camel(RecordOf(owner).Name);
-                for (int n = 2; takenHead.Contains(sn) || IsLanguages(sn); n++) sn = Camel(RecordOf(owner).Name) + n;
-                takenHead.Add(sn);
-                staticsParamNames[owner] = sn;
-                head.Add((d.Statics[owner] == Access.Write ? "mut " : "") + StaticsType(owner) + " " + sn);
-            }
-            var queryParamNames = new List<(FoundQuery Query, string Name)>();
-            foreach (var q in d.Queries)
-            {
-                string qn = "every" + (q.Type?.Name ?? "Row");
-                for (int n = 2; takenHead.Contains(qn) || IsLanguages(qn); n++) qn = "every" + (q.Type?.Name ?? "Row") + n;
-                takenHead.Add(qn);
-                var dq = new FoundQuery
-                {
-                    Type = q.Type, Tag = q.Tag, Inactive = q.Inactive, Named = q.Named, Read = q.Read, Changed = q.Changed,
-                    Name = qn, Binding = q.Binding ?? Camel(q.Type?.Name ?? "row"),
-                };
-                queryParamNames.Add((dq, qn));
-                head.Add(QueryParameter(dq));
-            }
-            var ownParams = new List<string>();
-            foreach (var p in original.Parameters)
-            {
-                string paramText = Parameters(new[] { p }, syntax);
-                if (!paramText.StartsWith("mut ", StringComparison.Ordinal) && IsIdentity(p.Type) && !IsReferenceParameter(p))
-                {
-                    bool anyWrites = d.Cases.Any(c =>
-                        p.Ordinal < c.Target.Parameters.Length
-                        && Known(c.Target) is Facts cf
-                        && cf.Aliases.TryGetValue(c.Target.Parameters[p.Ordinal], out var b)
-                        && b.Use == Access.Write);
-                    if (anyWrites)
-                        paramText = "mut " + paramText;
-                }
-                if (paramText.Length > 0)
-                    ownParams.Add(paramText);
-            }
-            if (ownParams.Count > 0)
-                head.Add(string.Join(", ", ownParams));
-            Line(0, $"// `{d.Over.Name}.{NameSaid(original)}` called through a reference: the body that runs for the entity's class");
-            Line(0, returns + " " + d.Name + "(" + string.Join(", ", head) + ")");
-            Line(0, "{");
-            for (int i = 0; i < d.Cases.Count; i++)
-            {
-                var c = d.Cases[i];
-                bool last = i == d.Cases.Count - 1;
-                int depth = 1;
-                if (!last)
-                {
-                    Line(1, "if (world.Has<" + ComponentName(c.Root) + ">(self))");
-                    Line(1, "{");
-                    depth = 2;
-                }
-                var callee = Known(c.Target);
-                var saved = Extend(callee, c.View);
-                try
-                {
-                    var edits = new List<string>();
-                    var passed = new List<string>();
-                    var taken = new HashSet<string>(takenHead, StringComparer.Ordinal);
-                    // The entity, said to be of the case's class: what is asked of it beside the classes' components
-                    // (its Transform, another component) is then of that class's entities alone, which purrc keeps
-                    string typed = Same(c.Root, d.Over) ? "self" : "Entity<" + ComponentName(c.Root) + ">(self)";
-                    string handed(INamedTypeSymbol type, Access use)
-                    {
-                        string name = Camel(PhysicsName(type));
-                        for (int n = 2; taken.Contains(name) || IsLanguages(name); n++)
-                            name = Camel(PhysicsName(type)) + n;
-                        taken.Add(name);
-                        string entity = Same(type, d.Over) ? "self" : IsIdentity(type) ? "Entity<" + ComponentName(type) + ">(self)" : typed;
-                        if (use == Access.Write)
-                        {
-                            edits.Add("world.Edit<" + ComponentName(type) + ">(" + entity + ", " + name + ")");
-                            return name;
-                        }
-                        return "world.Get<" + ComponentName(type) + ">(" + entity + ")";
-                    }
-                    string handedRaw(string rawComp, string baseName, Access use)
-                    {
-                        string name = baseName;
-                        for (int n = 2; taken.Contains(name) || IsLanguages(name); n++)
-                            name = baseName + n;
-                        taken.Add(name);
-                        if (use == Access.Write)
-                        {
-                            edits.Add("world.Edit<" + rawComp + ">(" + typed + ", " + name + ")");
-                            return name;
-                        }
-                        return "world.Get<" + rawComp + ">(" + typed + ")";
-                    }
-                    // Its Transform first, then Godot body/char/layers, as HiddenParameters lists them
-                    if (callee.Transform != Access.None)
-                        passed.Add(TransformHanded(callee.Transform, typed, edits, taken));
-                    if (IsGodotHost)
-                        GodotEachBinding(callee, (raw, label, use) => passed.Add(handedRaw(raw, label, use)));
-                    if (callee.Self != null && callee.Self.Use != Access.None)
-                        passed.Add(handed(callee.Self.Type, callee.Self.Use));
-                    foreach (var component in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                        passed.Add(handed(component.Type, component.Use));
-                    if (callee.Time && callee.TimeParameter == null)
-                        passed.Add("time");
-                    if (PhysicsHanded(callee) && physName != null)
-                        passed.Add(physName);
-                    if (Physics2DHanded(callee) && phys2DName != null)
-                        passed.Add(phys2DName);
-                    if (callee.World != Access.None && callee.WorldParameter == null)
-                        passed.Add("world");
-                    if (callee.Entity)
-                        passed.Add(typed);
-                    if (callee.AboveHanded)
-                        passed.Add("world.ParentToWorld(self)");
-                    foreach (var owner in callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-                        passed.Add(staticsParamNames.TryGetValue(owner, out var sn) ? sn : "default");
-                    if (!callee.Entry && !WaitsFirst(callee.Method))
-                    {
-                        foreach (var q in callee.Queries)
-                            passed.Add(queryParamNames.FirstOrDefault(e => SameQuery(e.Query, q)).Name ?? "default");
-                    }
-                    passed.AddRange(original.Parameters.Select(p => HandedOn(p, c.Target)));
-                    var of = SpaceOf(c.Target);
-                    string call = (of.Length == 0 || of == space ? c.Name : of + "." + c.Name) + "(" + string.Join(", ", passed) + ")";
-                    string statement = original.ReturnsVoid ? call + ";" + (last ? "" : " return;") : "return " + call + ";";
-                    if (edits.Count > 0)
-                    {
-                        Line(depth, string.Join(", ", edits));
-                        Line(depth, "{");
-                        Line(depth + 1, original.ReturnsVoid ? call + ";" : "return " + call + ";");
-                        Line(depth, "}");
-                        if (original.ReturnsVoid && !last)
-                            Line(depth, "return;");
-                        // An entity with none of the components the Edit asks for, which C# would have been no object for
-                        if (!original.ReturnsVoid && last)
-                            Line(depth, "return default;");
-                    }
-                    else
-                    {
-                        Line(depth, statement);
-                    }
-                }
-                finally
-                {
-                    Restore(saved);
-                }
-                if (!last)
-                    Line(1, "}");
-            }
+            bool task = IsTask(original.ReturnType, out var awaited);
+            string gives = original.ReturnsVoid || task && awaited == null ? "void" : TypeOf(original, task ? awaited : original.ReturnType, syntax);
+            string returns = !task ? gives : awaited == null ? "Task" : "Task<" + gives + ">";
+            string self = "self";
+            for (int n = 2; original.Parameters.Any(p => p.Name == self); n++)
+                self = "self" + n;
+            string parameters = string.Join(", ", original.Parameters.Select(p => DispatchedParameter(d, p, syntax)));
+            string given = Given(new[] { SelfOf(d.Over) + " " + self });
+            Line(0, $"// `{d.Over.Name}.{NameSaid(original)}` called for an entity: the body that runs for its class");
             if (d.Cases.Count == 0)
-                Line(1, original.ReturnsVoid ? "return;" : "return default;");
-            else if (!original.ReturnsVoid && d.Cases.Count > 0)
             {
-                // Every path returns where the last case's Edit does; one with no Edit returns itself
+                Line(0, returns + " " + d.Name + "(" + parameters + ")" + given);
+                Line(0, "{");
+                Line(1, returns == "void" ? "return;" : "return default;");
+                Line(0, "}");
+                return;
+            }
+            var runs = d.Cases.Select(c => Handing(d, c)).ToList();
+            // The last is for the rest. An interface's names its class all the same, since the target's type names none: whose
+            // Transform or body it reaches is the schedule's to know
+            bool named(int i) => i < d.Cases.Count - 1 || d.Over.TypeKind == TypeKind.Interface;
+            Line(0, returns + " " + d.Name + "(" + parameters + ")" + given + " = "
+                + string.Join(", ", d.Cases.Select((c, i) => (named(i) ? ComponentName(c.Root) + ": " : "") + runs[i])) + ";");
+            for (int i = 0; i < d.Cases.Count; i++)
+                WriteHanding(d, d.Cases[i], runs[i], parameters, returns, gives, syntax);
+        }
+
+        // An identity a dispatcher takes: the component, to change where a body changes it, or the entity
+        string DispatchedParameter(Dispatcher d, IParameterSymbol p, SyntaxNode at)
+        {
+            if (!IsIdentity(p.Type) || IsReferenceParameter(p))
+                return Parameters(new[] { p }, at);
+            if (d.Whole.Contains(p.Ordinal))
+                return "Entity<" + ComponentName(p.Type) + "> " + p.Name + DefaultArgument(p);
+            bool changed = d.Cases.Any(c => p.Ordinal < c.Target.Parameters.Length && BodyBound(c, p) is Bound bound && bound.Use == Access.Write);
+            return (changed ? "mut " : "") + ComponentName(p.Type) + " " + p.Name + DefaultArgument(p);
+        }
+
+        // The component a body has of a parameter of the dispatcher's
+        Bound BodyBound(Case c, IParameterSymbol p) =>
+            Known(c.Target) is Facts callee && callee.Aliases.TryGetValue(c.Target.Parameters[p.Ordinal], out var bound) ? bound : null;
+
+        // The parameters a dispatcher takes as entities that a case's body takes as components
+        List<IParameterSymbol> HandedOn(Dispatcher d, Case c) =>
+            d.Method.Parameters.Where(p => IsIdentity(p.Type) && p.Ordinal < c.Target.Parameters.Length && (IsReferenceParameter(p) || d.Whole.Contains(p.Ordinal))
+                && !IsReferenceParameter(c.Target.Parameters[p.Ordinal])).ToList();
+
+        // What a case runs: its body, or where that takes a component of what the dispatcher takes as an entity, a function
+        // that looks it up (WriteHanding)
+        string Handing(Dispatcher d, Case c)
+        {
+            var of = SpaceOf(c.Target);
+            return HandedOn(d, c).Count > 0 ? d.Name + "_" + c.Root.Name : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
+        }
+
+        // `void IHittable_Hit_any_Crate(Entity<Unit> by) given (World world) { Crate_Hit(world.Get<Unit>(by)); }`
+        void WriteHanding(Dispatcher d, Case c, string name, string parameters, string returns, string gives, SyntaxNode at)
+        {
+            var handed = HandedOn(d, c);
+            if (handed.Count == 0)
+                return;
+            names[space + "/" + name] = c.Target;
+            var taken = new HashSet<string>(d.Method.Parameters.Select(p => p.Name), StringComparer.Ordinal);
+            string unique(string wanted)
+            {
+                string made = wanted;
+                for (int n = 2; IsLanguages(made) || !taken.Add(made); n++)
+                    made = wanted + n;
+                return made;
+            }
+            string world = unique("world");
+            var edits = new List<string>();
+            var passed = new List<string>();
+            bool asks = false;
+            foreach (var p in d.Method.Parameters)
+            {
+                if (!handed.Contains(p))
+                {
+                    passed.Add((p.RefKind == RefKind.Out ? "out " : "") + p.Name);
+                    continue;
+                }
+                var bound = BodyBound(c, p);
+                string type = ComponentName(p.Type);
+                if (bound == null || bound.Use == Access.None) // A body that reads nothing of it is handed nothing that costs a lookup
+                    passed.Add("default");
+                else if (bound.Use == Access.Write)
+                {
+                    string held = unique(Camel(p.Type.Name));
+                    edits.Add(world + ".Edit<" + type + ">(" + p.Name + ", " + held + ")");
+                    passed.Add(held);
+                }
+                else
+                {
+                    asks = true;
+                    passed.Add(world + ".Get<" + type + ">(" + p.Name + ")");
+                }
+                if (HandedParameter(c.Target.Parameters[p.Ordinal]) != null)
+                    passed.Add(p.Name);
+            }
+            var of = SpaceOf(c.Target);
+            string call = (of.Length == 0 || of == space ? c.Name : of + "." + c.Name) + "(" + string.Join(", ", passed) + ")";
+            bool gone = returns == "void";
+            Line(0, returns + " " + name + "(" + parameters + ")" + (edits.Count > 0 ? Given(new[] { "mut World " + world }) : asks ? Given(new[] { "World " + world }) : ""));
+            Line(0, "{");
+            if (edits.Count == 0)
+                Line(1, (gone ? "" : "return ") + call + ";");
+            else
+            {
+                string value = gone ? null : unique("value");
+                if (!gone)
+                    Line(1, returns + " " + value + " = default;");
+                Line(1, string.Join(", ", edits));
+                Line(1, "{");
+                Line(2, (gone ? "" : value + " = ") + call + ";");
+                Line(1, "}");
+                if (!gone)
+                    Line(1, "return " + value + ";");
             }
             Line(0, "}");
         }
@@ -1960,6 +1605,8 @@ namespace PurrNet.Cheetah.CSharp
                 return null; // `base.P`: the property it names
             if (held == null || held.Kind == Hold.Own || held.Kind == Hold.Lookup)
             {
+                if (PicksItsOwn && IsOpen(property.GetMethod.OriginalDefinition, code.Identity))
+                    return DispatchedRead(PropertyDispatcherOf(property, code.Identity, false));
                 var read = ResolveProperty(view ?? code.Identity, property);
                 if (read.IsAbstract)
                     return RefuseAt(at, "PCS0501", $"`{property.Name}` is abstract, and no class this runs for overrides it. Override it in a class that derives from `{read.ContainingType.Name}` (`{OverrideOf(property)} => ...;`), or give it code and make it `virtual`.");
@@ -1976,8 +1623,13 @@ namespace PurrNet.Cheetah.CSharp
             }
             var d = PropertyDispatcherOf(property, over, held.Previous);
             string entity = SaidToBe(held.Kind == Hold.Reference ? held.Entity : m.Expression, over, EntityOf(held, m.Expression));
-            var of = SpaceOf(property);
-            return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "(" + entity + ", " + TheWorld(at) + ")";
+            return "(" + DispatchedRead(d) + " at " + entity + ")";
+        }
+
+        string DispatchedRead(PropertyDispatcher d)
+        {
+            var of = SpaceOf(d.Property);
+            return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "()";
         }
 
         // Facts': a read of such a property through a row of a FindAll asks the World which class the entity is.
@@ -2007,7 +1659,7 @@ namespace PurrNet.Cheetah.CSharp
             string key = property.ToDisplayString() + " through " + over.ToDisplayString() + (previous ? " previous" : "");
             if (propertyDispatchers.TryGetValue(key, out var made))
                 return made;
-            var d = new PropertyDispatcher { Property = property, Over = over, Previous = previous, Name = over.Name + "_" + property.Name + (previous ? "_previous" : "") + "_any" };
+            var d = new PropertyDispatcher { Property = property, Over = over, Previous = previous, Name = AnyName(over, property.Name + (previous ? "_previous" : "")) };
             propertyDispatchers[key] = d;
             d.Cases.AddRange(PropertyCasesOf(property, over));
             propertyQueue.Enqueue(d);
@@ -2036,7 +1688,7 @@ namespace PurrNet.Cheetah.CSharp
             return cases;
         }
 
-        // `int Unit_MaxHealth_any(Entity<Unit> self, World world)`: the property of the entity's class, deepest first.
+        // `int Unit_MaxHealth_any() given (Entity<Unit> self, World world)`: the property of the entity's class, deepest first.
         void WritePropertyDispatcher(PropertyDispatcher d)
         {
             var syntax = d.Property.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<PropertyDeclarationSyntax>().FirstOrDefault();
@@ -2050,8 +1702,8 @@ namespace PurrNet.Cheetah.CSharp
             if (output.Length > 0)
                 output.Append('\n');
             string get = d.Previous ? ".GetPrevious<" : ".Get<", has = d.Previous ? ".HasPrevious<" : ".Has<";
-            Line(0, $"// `{d.Over.Name}.{d.Property.Name}` read through a reference{(d.Previous ? ", as the tick started" : "")}: the property of the entity's class");
-            Line(0, TypeOf(d.Property, d.Property.Type, syntax) + " " + d.Name + "(" + SelfOf(d.Over) + " self, World world)");
+            Line(0, $"// `{d.Over.Name}.{d.Property.Name}` read of an entity{(d.Previous ? ", as the tick started" : "")}: the property of its class");
+            Line(0, TypeOf(d.Property, d.Property.Type, syntax) + " " + d.Name + "()" + Given(new[] { SelfOf(d.Over) + " self", "World world" }));
             Line(0, "{");
             for (int i = 0; i < d.Cases.Count; i++)
             {

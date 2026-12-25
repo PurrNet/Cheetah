@@ -1,0 +1,18 @@
+// expect: 'Power' finds nothing here: its entity is there once the tick ends, when the Spawn is made
+// expect: give its components their values in the Spawn, or call it in its own 'event(EarlySpawned)'
+// expect: 'Hit' finds nothing here
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+void Hit() given (mut Unit self) { self.hp -= 1; }
+Entity<Unit> Whose() given (Entity<Unit> self) { return self; }
+async void Later() { var u = Entity<Unit>(Spawn(Unit)); await Wait.Ticks(1); Hit() at u; }
+system Tick(mut Bank bank, with Main)
+{
+    var u = Entity<Unit>(Spawn(Unit));
+    bank.gold = Power() at u;
+    Hit() at Spawn(Unit);
+    if ((Whose() at u) == u) Later();
+}

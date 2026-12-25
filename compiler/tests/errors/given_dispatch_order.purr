@@ -1,0 +1,8 @@
+// expect: only the last function runs for the entities none of the others do
+// expect: say which component the ones before it are for: 'Aura: Power'
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int Any() given (Entity<Unit> u) = Power, Aura: Power;

@@ -391,10 +391,10 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
     }
     const expr *there = names_a_place(l, m);
     if (there) return read_there(l, at, m, self, given, there);
-    if (!m->reached) m->reached = l->grew = true;
+    calls(l, m, true, false);
     lents lends = {0};
     sb out = {0};
-    sb_printf(&out, "%s(", purr_name(m));
+    sb_printf(&out, "%s(", version(l, m, m->owner));
     bool comma = false;
     value on = {0};
     if (self) {
@@ -430,8 +430,6 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
         sb_printf(&out, "%s%s", comma ? ", " : "", s);
         comma = true;
     }
-    if (m->needs.bits & (N_ACTIONS | N_DEVICES) && !of_this_tick(l, at, text("what %s asks of the player's input", said_function(m)))) return lost(l);
-    pass_needs(l, &out, m, NULL, comma);
     sb_put(&out, ")");
     if (self && gives_itself(l, m)) {
         const value gone = all_back(l, at, true, made(out.data, &t_void), &lends);
@@ -629,13 +627,14 @@ static char *same_items(lowering *l, const loc at, const value a, const char *b)
 {
     method *m = own_equals(l, a.type);
     if (!m) return text("%s == %s", a.type->kind == K_STRING ? in_small(a) : a.s, b);
-    if (!m->reached) m->reached = l->grew = true;
-    if (m->needs.bits || m->needs.queries.count) {
+    calls(l, m, true, false);
+    const char *asks = version(l, m, m->owner);
+    if (does(l, m)) {
         SAY(l, at, "PUE0002: %s reads the match, and what an array searches by can't", said_function(m));
         NOTE(l, "search by a lambda: IndexOfByPredicate([&](const " STR_FMT "& One) { return ...; })", STR_ARG(a.type->of->name));
         return lost(l).s;
     }
-    return text("%s(%s, %s)", purr_name(m), a.s, b);
+    return text("%s(%s, %s)", asks, a.s, b);
 }
 
 // A struct's constructors, but one of no values, which is its fields' defaults

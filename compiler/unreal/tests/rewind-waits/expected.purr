@@ -26,17 +26,16 @@ input UnrealInput
 }
 
 [Tick]
-system ATrap_Spring(mut ATrap self, Box3D.Physics purrPhysics, UnrealInput purrInput, World purrWorld, with Owner)
+system ATrap_Spring(with ATrap, Box3D.Physics purrPhysics, UnrealInput purrInput, with Owner)
 {
-    Entity purrMe = this;
     mut Box3D.Query Past = default;
     if (purrPhysics.Rewind(purrInput.viewTime, out Past))
     {
-        ATrap_Watch(Past, self, purrMe, purrWorld);
+        ATrap_Watch(Past);
     }
 }
 
-async void ATrap_Watch(Box3D.Query Past, mut ATrap self, Entity purrMe, World purrWorld)
+async void ATrap_Watch(Box3D.Query Past) given (mut ATrap self, Entity purrMe, World purrWorld)
 {
     await Wait.Seconds(0.5);
     mut FHitResult Hit = FHitResult { };

@@ -19,12 +19,12 @@ component Gun
 [Tick]
 system Gun_Fire(mut Gun gun)
 {
-    if (gun.ammo > 0) Gun_Spend(gun, 1);
+    if (gun.ammo > 0) Gun_Spend(1);
 }
 
 dev command(int amount) Gun_GiveAmmo(mut Gun gun, PlayerID sender)
 {
-    Gun_Give(gun, this, amount);
+    Gun_Give(amount);
 }
 
 dev event(Cheated cheated) Gun_OnCheated(with Gun)
@@ -35,7 +35,7 @@ dev event(Cheated cheated) Gun_OnCheated(with Gun)
 [Tick]
 dev system Gun_Refill(mut Gun gun)
 {
-    if (gun.ammo == 0) Gun_Give(gun, this, 5);
+    if (gun.ammo == 0) Gun_Give(5);
 }
 
 dev command() Cheats_Refill(mut Ammo ammo, PlayerID sender)
@@ -64,14 +64,14 @@ component Ammo
     int left;
 }
 
-void Gun_Spend(mut Gun gun, int count)
+void Gun_Spend(int count) given (mut Gun gun)
 {
     gun.ammo -= count;
 }
 
-dev void Gun_Give(mut Gun gun, Entity self, int amount)
+dev void Gun_Give(int amount) given (mut Gun gun, Entity self)
 {
-    Gun_Spend(gun, -amount);
+    Gun_Spend(-amount);
     self.Send(Cheated { amount = amount });
 }
 

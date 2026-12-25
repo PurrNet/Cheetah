@@ -1,0 +1,9 @@
+// expect: 'Hit' changes the Unit it's given, and 'other' is a copy of it
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+void Hit(int by) given (mut Unit self) { self.hp -= by; }
+system Tick(Unit u, mut World world)
+{
+    var other = world.Get<Unit>(u.next);
+    if (other.hp > 2) Hit(2) at u.next with other;
+}

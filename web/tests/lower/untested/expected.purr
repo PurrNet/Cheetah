@@ -40,27 +40,27 @@ component Seeker
 
 component Crate { }
 
-void Health_hurt(mut Health purrSelf, float by)
+void Health_hurt(float by) given (mut Health purrSelf)
 {
     purrSelf.hp -= by;
 }
 
-void Health_heal(mut Health purrSelf, float by)
+void Health_heal(float by) given (mut Health purrSelf)
 {
     purrSelf.hp += by;
 }
 
-void Health_look(Entity<Health> purrEntity)
+void Health_look() given (Entity<Health> purrEntity)
 {
     purrEntity.Send(Seen { });
 }
 
-bool Health_lives(Health purrSelf)
+bool Health_lives() given (Health purrSelf)
 {
     return purrSelf.hp > 0.0;
 }
 
-void Boss_heal(mut Health purrHealth, float by)
+void Boss_heal(float by) given (mut Health purrHealth)
 {
     purrHealth.hp += by * 2.0;
 }
@@ -93,18 +93,15 @@ system Seeker_changes(Seeker purrSelf, mut World purrWorld)
 }
 
 [Tick]
-system Seeker_calls(Seeker purrSelf, mut World purrWorld)
+system Seeker_calls(Seeker purrSelf)
 {
-    purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
-    {
-        Health_hurt(purrEdit1, 1.0);
-    }
+    Health_hurt(1.0) at purrSelf.target;
 }
 
 [Tick]
-system Seeker_asks(mut Seeker purrSelf, World purrWorld)
+system Seeker_asks(mut Seeker purrSelf)
 {
-    if (Health_lives(purrWorld.Get<Health>(purrSelf.target)))
+    if ((Health_lives() at purrSelf.target))
     {
         purrSelf.read = 1.0;
     }
@@ -159,9 +156,9 @@ system Seeker_kept(mut Seeker purrSelf, World purrWorld)
 }
 
 [Tick]
-system Seeker_gives(mut Seeker purrSelf, World purrWorld)
+system Seeker_gives(mut Seeker purrSelf)
 {
-    purrSelf.read = Seeker_worth(purrSelf, purrWorld);
+    purrSelf.read = Seeker_worth();
 }
 
 [Tick]
@@ -200,7 +197,7 @@ system Seeker_shows(Seeker purrSelf, mut World purrWorld)
 }
 
 [Tick]
-system Seeker_tested(mut Seeker purrSelf, mut World purrWorld)
+system Seeker_tested(mut Seeker purrSelf, World purrWorld)
 {
     if (purrSelf.target != default)
     {
@@ -208,27 +205,21 @@ system Seeker_tested(mut Seeker purrSelf, mut World purrWorld)
     }
     if (purrSelf.spare != default)
     {
-        purrWorld.Edit<Health>(purrSelf.spare, purrEdit1)
-        {
-            Health_hurt(purrEdit1, 1.0);
-        }
+        Health_hurt(1.0) at purrSelf.spare;
     }
 }
 
 [Tick]
-system Seeker_returns(mut Seeker purrSelf, mut World purrWorld)
+system Seeker_returns(mut Seeker purrSelf, World purrWorld)
 {
     if (purrSelf.target == default)
     {
         return;
     }
     purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
-    if (Health_lives(purrWorld.Get<Health>(purrSelf.target)))
+    if ((Health_lives() at purrSelf.target))
     {
-        purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
-        {
-            Health_hurt(purrEdit1, 1.0);
-        }
+        Health_hurt(1.0) at purrSelf.target;
     }
 }
 
@@ -265,21 +256,12 @@ system Seeker_either(mut Seeker purrSelf, World purrWorld)
 }
 
 [Tick]
-system Seeker_optional(mut Seeker purrSelf, mut World purrWorld)
+system Seeker_optional(mut Seeker purrSelf, World purrWorld)
 {
-    purrWorld.Edit<Health>(Maybe(purrSelf.target), purrEdit1)
-    {
-        Health_hurt(purrEdit1, 1.0);
-    }
-    if (purrWorld.Has<Health>(purrSelf.target))
-    {
-        Health_look(purrSelf.target);
-    }
-    if (purrWorld.Has<Health>(purrSelf.target))
-    {
-        Health_heal_any(purrSelf.target, purrWorld, 1.0);
-    }
-    if ((purrWorld.Has<Health>(purrSelf.target) && Health_lives(purrWorld.Get<Health>(purrSelf.target))))
+    Health_hurt(1.0) at Maybe(purrSelf.target);
+    Health_look() at Maybe(purrSelf.target);
+    Health_heal_any(1.0) at Maybe(purrSelf.target);
+    if ((purrWorld.Has<Health>(purrSelf.target) && (Health_lives() at purrSelf.target)))
     {
         purrSelf.read = 1.0;
     }
@@ -287,7 +269,7 @@ system Seeker_optional(mut Seeker purrSelf, mut World purrWorld)
     {
         purrSelf.read = 2.0;
     }
-    if ((purrWorld.Has<Health>(purrSelf.target) && purrWorld.Has<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && Health_lives(purrWorld.Get<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next))) && (purrWorld.Has<Health>(purrSelf.spare) && purrWorld.Get<Health>(purrSelf.spare).shut))
+    if ((purrWorld.Has<Health>(purrSelf.target) && purrWorld.Has<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && (Health_lives() at purrWorld.Get<Health>(Maybe(purrSelf.target)).next)) && (purrWorld.Has<Health>(purrSelf.spare) && purrWorld.Get<Health>(purrSelf.spare).shut))
     {
         purrSelf.read = 3.0;
     }
@@ -298,7 +280,7 @@ system Seeker_optional(mut Seeker purrSelf, mut World purrWorld)
     Entity<Health> next = purrWorld.Get<Health>(Maybe(purrSelf.target)).next;
     if (next != default)
     {
-        Health_heal_any(next, purrWorld, 1.0);
+        Health_heal_any(1.0) at next;
     }
 }
 
@@ -315,10 +297,7 @@ system Seeker_alives(Seeker purrSelf, mut World purrWorld)
     }
     if (purrWorld.Has<Health>(purrSelf.spare))
     {
-        purrWorld.Edit<Health>(purrSelf.spare, purrEdit2)
-        {
-            Health_hurt(purrEdit2, 1.0);
-        }
+        Health_hurt(1.0) at purrSelf.spare;
     }
 }
 
@@ -342,15 +321,12 @@ system Seeker_held(mut Seeker purrSelf, mut World purrWorld)
 }
 
 [Tick]
-system Seeker_narrows(with Seeker, mut World purrWorld)
+system Seeker_narrows(with Seeker, World purrWorld)
 {
     Entity above = purrWorld.Parent(this);
     if (purrWorld.Has<Health>(above))
     {
-        purrWorld.Edit<Health>(Entity<Health>(above), purrEdit1)
-        {
-            Health_hurt(purrEdit1, 1.0);
-        }
+        Health_hurt(1.0) at Entity<Health>(above);
     }
 }
 
@@ -379,7 +355,7 @@ system Seeker_walks(mut Seeker purrSelf, World purrWorld)
 }
 
 [Tick]
-system Seeker_finds(with Seeker, query (Health purrHealth) purrAllHealth, mut World purrWorld)
+system Seeker_finds(with Seeker, query (Health purrHealth) purrAllHealth, World purrWorld)
 {
     mut Entity<Health> best = default;
     foreach (var purrRow1 in purrAllHealth)
@@ -391,17 +367,14 @@ system Seeker_finds(with Seeker, query (Health purrHealth) purrAllHealth, mut Wo
     }
     if (best != default)
     {
-        purrWorld.Edit<Health>(best, purrEdit2)
-        {
-            Health_hurt(purrEdit2, 1.0);
-        }
+        Health_hurt(1.0) at best;
     }
 }
 
 [Tick]
 system Seeker_helped(mut Seeker purrSelf, World purrWorld)
 {
-    if (Seeker_hasTarget(purrSelf))
+    if (Seeker_hasTarget())
     {
         purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
     }
@@ -487,43 +460,26 @@ event(Seen) Seeker_seen(mut Seeker purrSelf)
     purrSelf.read = 0.0;
 }
 
-event(Touched hit) Seeker_struck(with Seeker, mut World purrWorld)
+event(Touched hit) Seeker_struck(with Seeker, World purrWorld)
 {
     if (purrWorld.Has<Health>(hit.other))
     {
-        purrWorld.Edit<Health>(Entity<Health>(hit.other), purrEdit1)
-        {
-            Health_hurt(purrEdit1, 1.0);
-        }
+        Health_hurt(1.0) at Entity<Health>(hit.other);
     }
 }
 
-bool Seeker_hasTarget(Seeker purrSelf)
+bool Seeker_hasTarget() given (Seeker purrSelf)
 {
     return purrSelf.target != default;
 }
 
-float Seeker_worth(Seeker purrSelf, World purrWorld)
+float Seeker_worth() given (Seeker purrSelf, World purrWorld)
 {
     return purrWorld.Get<Health>(purrSelf.spare).hp;
 }
 
-/// Health.heal called through a reference: the body that runs for the entity's class
-void Health_heal_any(Entity<Health> purrTarget, mut World purrWorld, float by)
-{
-    if (purrWorld.Has<Boss>(purrTarget))
-    {
-        purrWorld.Edit<Health>(purrTarget, purrEdit1)
-        {
-            Boss_heal(purrEdit1, by);
-        }
-        return;
-    }
-    purrWorld.Edit<Health>(purrTarget, purrEdit1)
-    {
-        Health_heal(purrEdit1, by);
-    }
-}
+/// Health.heal: the body that runs for the entity's class
+void Health_heal_any(float by) given (Entity<Health> purrTarget) = Boss: Boss_heal, Health_heal;
 
 void purrVisSetGroup(mut World world, Entity e, VisibilityGroup g)
 {

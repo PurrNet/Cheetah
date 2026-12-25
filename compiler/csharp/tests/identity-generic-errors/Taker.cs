@@ -8,7 +8,7 @@ public class Taker : SimulatedIdentity
     [Simulate]
     void Take()
     {
-        Token got = pool.Hand<Token>(token); // expect: PCS0528
+        Token got = pool.Hand<Token>(token);
         if (got != null)
             got.uses++;
     }

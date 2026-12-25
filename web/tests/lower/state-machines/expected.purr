@@ -30,10 +30,10 @@ event(EarlySpawned) Guard_start(with Main)
 }
 
 [Tick]
-system Guard_tick(mut Guard purrSelf, mut Transform purrTransform, Time purrTime, without Captain)
+system Guard_tick(mut Guard purrSelf, Time purrTime, without Captain)
 {
-    Guard_look(purrSelf);
-    Guard_machine_Run(purrSelf, purrTransform, purrTime);
+    Guard_look();
+    Guard_machine_Run();
     if (purrSelf.purrMachine_machine.TicksIn(purrTime.tick) > 100)
     {
         purrSelf.purrMachine_machine.Restart();
@@ -41,22 +41,22 @@ system Guard_tick(mut Guard purrSelf, mut Transform purrTransform, Time purrTime
 }
 
 [Tick]
-system Captain_tick(mut Guard purrSelf, mut Transform purrTransform, Time purrTime, with Captain)
+system Captain_tick(mut Guard purrSelf, Time purrTime, with Captain)
 {
-    Captain_look(purrSelf);
-    Guard_machine_Run(purrSelf, purrTransform, purrTime);
+    Captain_look();
+    Guard_machine_Run();
     if (purrSelf.purrMachine_machine.TicksIn(purrTime.tick) > 100)
     {
         purrSelf.purrMachine_machine.Restart();
     }
 }
 
-void Guard_look(mut Guard purrSelf)
+void Guard_look() given (mut Guard purrSelf)
 {
     purrSelf.sees = purrSelf.steps > 3;
 }
 
-void Guard_patrol(mut Guard purrSelf)
+void Guard_patrol() given (mut Guard purrSelf)
 {
     if (purrSelf.sees)
     {
@@ -64,13 +64,13 @@ void Guard_patrol(mut Guard purrSelf)
     }
 }
 
-void Guard_shout(mut Guard purrSelf)
+void Guard_shout() given (mut Guard purrSelf)
 {
     purrSelf.shouts += 1;
     purrSelf.speed = 6.0;
 }
 
-void Guard_chase(mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
+void Guard_chase() given (mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
 {
     purrSelf.steps += 1;
     purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrSelf.speed * purrTime.delta));
@@ -80,13 +80,13 @@ void Guard_chase(mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
     }
 }
 
-void Guard_calm(mut Guard purrSelf)
+void Guard_calm() given (mut Guard purrSelf)
 {
     purrSelf.calms += 1;
     purrSelf.speed = 0.0;
 }
 
-void Guard_swing(mut Guard purrSelf)
+void Guard_swing() given (mut Guard purrSelf)
 {
     purrSelf.swings += 1;
     if (purrSelf.swings % 10 == 0)
@@ -99,18 +99,18 @@ void Guard_swing(mut Guard purrSelf)
     }
 }
 
-void Captain_look(mut Guard purrGuard)
+void Captain_look() given (mut Guard purrGuard)
 {
     purrGuard.sees = true;
 }
 
-void Guard_machine_Run(mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
+void Guard_machine_Run() given (mut Guard purrSelf, Time purrTime)
 {
     machine (purrSelf.purrMachine_machine, purrSelf.mode, purrTime.tick)
     {
-        case Mode.Patrol: simulate Guard_patrol(purrSelf);
-        case Mode.Chase: enter Guard_shout(purrSelf); simulate Guard_chase(purrSelf, purrTransform, purrTime); exit Guard_calm(purrSelf);
-        case Mode.Attack: simulate Guard_swing(purrSelf);
+        case Mode.Patrol: simulate Guard_patrol();
+        case Mode.Chase: enter Guard_shout(); simulate Guard_chase(); exit Guard_calm();
+        case Mode.Attack: simulate Guard_swing();
     }
 }
 

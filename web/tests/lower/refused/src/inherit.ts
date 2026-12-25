@@ -11,7 +11,6 @@ export class Keys extends Input {
     jump = false;
     sample(d: Devices) {
         this.jump = d.keyboard.space.down;
-        this.jump = Pack.hasLeader(); // expect: PTS0002
         for (const wolf of Wolf.findAll()) this.jump = true; // expect: PTS0002
     }
 }
@@ -33,11 +32,6 @@ export abstract class Beast extends Simulated {
     @view abstract shown(): void; // expect: PTS0004
 
     roar(): i32 { return 1; }
-
-    /** Calls what Wolf overrides: refused, a command is one for every class. */
-    @command call(sender?: Sender) { // expect: PTS0004
-        if (sender === this.owner) this.hp += this.roar();
-    }
 
     @on(Bump) bumped(b: Bump) { this.hp -= b.size; }
 
@@ -72,8 +66,6 @@ export class Pack extends Simulated {
             this.total += wolf.howls;
         }
         if (this.other instanceof Wolf) this.total += 1; // expect: PTS0002
-        // A call's entity handed twice: stored first, in a name the message picks (never the expression's own)
-        if (this.leader !== null) this.lead()!.howl(); // expect: PTS0002
     }
 
     lead(): Wolf | null { return this.leader; }

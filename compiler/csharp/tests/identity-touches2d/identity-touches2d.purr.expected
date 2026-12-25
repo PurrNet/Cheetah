@@ -32,7 +32,7 @@ event(Box2D.Touched touched) Ball_OnCollisionEnter2D(mut Ball ball, Box2D.Physic
     if (touched.sensor) return;
     UnityCollision2D collision = UnityCollision2D { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart, contacts = UnityContacts2D(physics2D, world, this, touched.part, touched.other, touched.otherPart) };
     ball.landings += 1;
-    Ball_Keep(ball, physics2D, world, collision);
+    Ball_Keep(collision);
     for (int i = 0; i < collision.contacts.count; i++) ball.points += 1;
 }
 
@@ -148,7 +148,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Bell, Box2D.Body { position = float2(-5, 3) }, Box2D.Box);
 }
 
-void Ball_Keep(mut Ball ball, Box2D.Physics physics2D, World world, UnityCollision2D collision)
+void Ball_Keep(UnityCollision2D collision) given (mut Ball ball, Box2D.Physics physics2D, World world)
 {
     ball.rise = UnityRelativeVelocity2D(physics2D, world, collision).y;
 }

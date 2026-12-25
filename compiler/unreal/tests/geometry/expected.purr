@@ -44,16 +44,16 @@ event(EarlySpawned) AIsland_Build(mut AIsland self, mut Box3D.Body purrBody, mut
     UnrealSetMesh_AIsland(purrWorld, purrMe, self.Ground.vertices, self.Ground.indices);
     purrBody.type = Box3D.BodyType.Static;
     self.Nav = UnrealNavMesh(self.Ground);
-    AIsland_Shapes(self);
+    AIsland_Shapes();
 }
 
 [Tick]
-system AIsland_Walk(mut AIsland self, Time purrTime, World purrWorld)
+system AIsland_Walk(with AIsland, Time purrTime, World purrWorld)
 {
     Entity purrMe = this;
     if (purrTime.tick == 2)
     {
-        AIsland_Paths(self);
+        AIsland_Paths();
     }
     if (purrTime.tick == 100)
     {
@@ -61,7 +61,7 @@ system AIsland_Walk(mut AIsland self, Time purrTime, World purrWorld)
     }
 }
 
-void AIsland_Shapes(mut AIsland self)
+void AIsland_Shapes() given (mut AIsland self)
 {
     mut Geometry.Mesh Shape = Geometry.Mesh { };
     bool bNone = UnrealAddBox(Shape, float3(0, 0, 50), float3(-1, 100, 100));
@@ -114,7 +114,7 @@ void AIsland_Shapes(mut AIsland self)
     Debug.Log($"cleared {Shape.TriangleCount()} {((Shape.GetBounds().empty == false) ? 1 : 0)}");
 }
 
-void AIsland_Paths(mut AIsland self)
+void AIsland_Paths() given (mut AIsland self)
 {
     mut List<float3> Corners = default;
     if (UnrealFindPath(self.Nav, float3(-700, -700, 0), float3(700, 700, 50), Corners, -1) == Navigation.PathStatus.Complete)

@@ -1031,6 +1031,13 @@ static const expr *uncast(const expr *e)
     return e;
 }
 
+// `entity` as the developer has it, without the class a call `at` it was given it as
+static expr *ungiven(expr *entity)
+{
+    while (entity->given_as) entity = entity->args.items[0];
+    return entity;
+}
+
 static void mark(flow *f, expr *site, const expr *entity, const decl *of, const loc at, const expr *use, const expr *call, const bool hinted)
 {
     untested *u = f->u;
@@ -1132,6 +1139,13 @@ static bool receiver(const decl *code, const char *place)
     return i < code->params.count && str_eq_c(code->params.items[i].name, "self");
 }
 
+// Whether a function only hands on what it is handed, to the body its entity's class has: the line to test it at is its
+// callers', in code a developer wrote
+static bool hands_on(const decl *code)
+{
+    return code->dispatch.count > 0 || code->dispatch_hands;
+}
+
 // A use of entity `id`, which `entity` gives, for its `of` (NULL: that it is there). `site` takes the mark.
 static void use_of(flow *f, const state *st, expr *site, const expr *entity, const int id, const decl *of, const expr *use, const expr *call,
                    const loc at)
@@ -1150,7 +1164,7 @@ static void use_of(flow *f, const state *st, expr *site, const expr *entity, con
         // (one method called through an interface is one body of each class that has it: any of them does)
         const bool self = receiver(f->code, outside);
         const need *n = needs(f, outside, self && !f->code->params.items[atoi(outside + 1)].type.of ? NULL : of);
-        if (f->info->own || self || !(n->bad || f->info->root)) return;
+        if (f->info->own || self || hands_on(f->code) || !(n->bad || f->info->root)) return;
         there |= n->bad == HANDED_LIKELY && !f->info->root;
     }
     mark(f, site, entity, of, at, use, call, !part && !there);
@@ -1315,14 +1329,15 @@ static int call_of(flow *f, state *st, expr *e)
         const expr *arg = e->args.items[i];
         if (!is_get(arg)) continue;
         f->quiet++;
-        const int id = value(f, st, arg->args.items[0]);
+        expr *of = ungiven(arg->args.items[0]);
+        const int id = value(f, st, of);
         f->quiet--;
-        const decl *cls = id > 0 ? class_of(f, st, m, arg->args.items[0], id) : NULL;
+        const decl *cls = id > 0 ? class_of(f, st, m, of, id) : NULL;
         if (!cls) continue;
         parts = true;
         f->part_of = base_of(f, id);
         f->part_class = cls;
-        f->part = tested(f, st, id, cls, uncast(arg->args.items[0])->type.of, arg->at) ? PART_UNHINTED : PART_CLASS;
+        f->part = tested(f, st, id, cls, uncast(of)->type.of, arg->at) ? PART_UNHINTED : PART_CLASS;
     }
     int part = f->part;
     for (int i = 0; i < e->args.count; i++) {
@@ -1357,16 +1372,17 @@ static int call_of(flow *f, state *st, expr *e)
             const need n = info->needs[i];
             const int id = from_inside(f, st, &with, n.place);
             expr *arg = n.place[0] == '$' && n.place[1] != 's' && !strchr(n.place, '.') ? e->args.items[atoi(n.place + 1)] : NULL;
+            const expr *whose = arg ? ungiven(arg) : NULL;
             // A helper's own needs are met by an entity that is there: which component it reads is its own affair
-            if (tested(f, st, id, info->own ? NULL : n.of, arg ? arg->type.of : NULL, e->at)) continue;
-            if (info->own || receiver(m, n.place)) {
-                if (arg && is_entity(arg)) use_of(f, st, arg, arg, id, info->own ? NULL : n.of, e, e, e->at);
+            if (tested(f, st, id, info->own ? NULL : n.of, whose ? whose->type.of : NULL, e->at)) continue;
+            if (info->own || receiver(m, n.place) || hands_on(m)) {
+                if (arg && is_entity(arg)) use_of(f, st, arg, whose, id, info->own ? NULL : n.of, e, e, e->at);
                 continue;
             }
             const char *outside = st->waited ? NULL : outside_of(f, id);
             const handed mine = outside ? needs(f, outside, n.of)->bad : HANDED_UNTESTED;
             handed bad = f->info->root || f->info->own ? HANDED_UNTESTED : mine;
-            if (bad && is_likely(f, st, id, n.of, arg ? arg->type.of : NULL, e->at)) bad = HANDED_LIKELY;
+            if (bad && is_likely(f, st, id, n.of, whose ? whose->type.of : NULL, e->at)) bad = HANDED_LIKELY;
             if (bad > info->needs[i].bad) {
                 info->needs[i].bad = bad;
                 info->again = true;
@@ -1466,7 +1482,7 @@ static int world_call(flow *f, state *st, expr *e, int *entity)
 {
     *entity = -1;
     if (e->args.count == 0) return number(f);
-    expr *of = e->args.items[0];
+    expr *of = ungiven(e->args.items[0]);
     f->asked += of->maybe;
     const int id = value(f, st, of);
     f->asked -= of->maybe;
@@ -1794,7 +1810,7 @@ static int value(flow *f, state *st, expr *e)
     case E_METHOD: {
         if (e->call == CALL_CONSTRUCT && e->ctor == CTOR_ENTITY_OF) {
             const int id = value(f, st, e->args.items[0]);
-            return cast_of(f, st, id, e->args.items[0]->type.of, e->type.of);
+            return e->given_as ? id : cast_of(f, st, id, e->args.items[0]->type.of, e->type.of);
         }
         if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
             const int id = call_of(f, st, e);
@@ -1809,7 +1825,7 @@ static int value(flow *f, state *st, expr *e)
             return id;
         }
         if (e->call == CALL_EXPECTED) { // A helper's: whoever calls it is to have an entity there
-            expr *of = e->args.items[0];
+            expr *of = ungiven(e->args.items[0]);
             const int id = value(f, st, of);
             use_of(f, st, of, of, id, NULL, e, NULL, e->at);
             return id;
@@ -1978,7 +1994,7 @@ static void cond(flow *f, state *st, expr *e, state *yes, state *no)
         *yes = copy_of(st);
         *no = copy_of(st);
         learn_found(f, yes, id, of);
-        learn_read_from(f, yes, e->args.items[0]);
+        learn_read_from(f, yes, ungiven(e->args.items[0]));
         return;
     }
     if (e->kind == E_BINARY && (e->op == T_EQ || e->op == T_NE) && !e->method && is_entity(e->lhs)) {
@@ -2174,12 +2190,13 @@ static int read_before(flow *f, state *st, const stmt *block, const int from, in
     if (!there.file || !here.file || strcmp(there.file, here.file) != 0 || there.line != here.line) return -1;
     *end = i;
     f->quiet++;
-    const int id = value(f, st, e->args.items[0]);
+    expr *of = ungiven(e->args.items[0]);
+    const int id = value(f, st, of);
     f->quiet--;
     bool gives = false;
     const expr *ran = edits_call(e, &gives);
-    const decl *cls = ran ? class_of(f, st, ran->method, e->args.items[0], id) : NULL;
-    f->part = !e->args.items[0]->maybe && tested(f, st, id, cls ? cls : e->type_decl, uncast(e->args.items[0])->type.of, e->at) ? PART_UNHINTED : PART_QUIET;
+    const decl *cls = ran ? class_of(f, st, ran->method, of, id) : NULL;
+    f->part = !of->maybe && tested(f, st, id, cls ? cls : e->type_decl, uncast(of)->type.of, e->at) ? PART_UNHINTED : PART_QUIET;
     return base_of(f, id);
 }
 
@@ -2249,7 +2266,10 @@ static void statement(flow *f, state *st, stmt *s)
         break;
     }
     case S_VAR: {
+        const bool maybe = s->value && s->value->maybe; // Whose a call `at Maybe(...)` is, worked out before it (given.inc)
+        f->asked += maybe;
         const int id = s->value ? value(f, st, s->value) : number(f);
+        f->asked -= maybe;
         const int at = local_place(f, s);
         put_at(f, st, at, id);
         if (!s->value && s->type.kind == TY_LIST) put_at(f, st, at, made_list(f, st, true));

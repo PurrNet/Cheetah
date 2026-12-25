@@ -24,7 +24,7 @@ system Enemy__step(mut Enemy enemy, without Boss, without Minion)
     enemy.hp = Math.Max(enemy.hp, 0);
     if (enemy.hp == 0)
     {
-        Enemy_mend(enemy);
+        Enemy_mend();
     }
 }
 
@@ -38,12 +38,12 @@ command(int by) Enemy_taunt(PlayerID sender, mut Enemy enemy)
     enemy.hp += by;
 }
 
-void Enemy_mend(mut Enemy enemy)
+void Enemy_mend()
 {
-    Enemy_heal(enemy);
+    Enemy_heal();
 }
 
-void Enemy_heal(mut Enemy enemy)
+void Enemy_heal() given (mut Enemy enemy)
 {
     enemy.hp += 1;
 }
@@ -67,18 +67,18 @@ system Minion__step(with Minion, mut Enemy enemy)
     enemy.hp = Math.Max(enemy.hp, 0);
     if (enemy.hp == 0)
     {
-        Minion_mend(enemy);
+        Minion_mend();
     }
 }
 
-void Minion_heal(mut Enemy enemy)
+void Minion_heal() given (mut Enemy enemy)
 {
     enemy.hp += 2;
 }
 
-void Minion_mend(mut Enemy enemy)
+void Minion_mend()
 {
-    Minion_heal(enemy);
+    Minion_heal();
 }
 
 component Boss
@@ -87,24 +87,24 @@ component Boss
 }
 
 [Tick]
-system Boss__step(mut Boss boss, mut Enemy enemy, Time time)
+system Boss__step(mut Boss boss, Enemy enemy, Time time)
 {
     float delta = time.delta;
     boss.rage += delta * Enemy_SPEED;
     if (enemy.hp < 2)
     {
-        Enemy_heal(enemy);
+        Enemy_heal();
     }
 }
 
 event(Godot.Signals.hurt e) Boss__hurt(mut Boss boss, mut Enemy enemy)
 {
-    Enemy__hurt_Super(e.amount, enemy);
+    Enemy__hurt_Super(e.amount);
     enemy.hp -= e.amount;
     boss.rage += 1.0;
 }
 
-void Enemy__hurt_Super(int amount, mut Enemy enemy)
+void Enemy__hurt_Super(int amount) given (mut Enemy enemy)
 {
     enemy.hp -= amount;
 }

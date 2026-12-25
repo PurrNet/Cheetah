@@ -95,7 +95,7 @@ system Commander_Find(mut Commander commander, query (with Box3D.CharacterContro
     commander.counted = 0;
     foreach (var c in commander.all)
     {
-        if (Commander_Standing(world, c)) commander.counted++;
+        if (Commander_Standing(c)) commander.counted++;
     }
     if (world.Has<Box3D.CharacterController>(commander.second)) commander.tall = UnityControllerUnscaled(world.Get<Box3D.Capsule>(commander.second).height, Math.Abs(world.Get<Box3D.CharacterController>(commander.second).scale.y));
     commander.missing = !world.Has<Box3D.CharacterController>(FirstUnderWithBox3DCharacterController(world, this));
@@ -118,7 +118,7 @@ component Walker
     int lane;
 }
 
-bool Commander_Standing(World world, Entity<Box3D.CharacterController> c)
+bool Commander_Standing(Entity<Box3D.CharacterController> c) given (World world)
 {
     return world.TryGet<Box3D.CharacterController>(c, out var purrCharacterController) && ((purrCharacterController.collisionFlags & 4) != 0);
 }

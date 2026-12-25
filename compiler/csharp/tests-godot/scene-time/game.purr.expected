@@ -16,7 +16,7 @@ component Waves
 system Waves_Tick(mut Waves waves, Time time, SceneLoads.Scenes loadedScenes)
 {
     waves.Since = (time.now - loadedScenes.loadedAt);
-    waves.Wave = 1 + Waves_WaveOf(time, loadedScenes);
+    waves.Wave = 1 + Waves_WaveOf();
 }
 
 command() Waves_Restart(PlayerID sender, with Waves)
@@ -29,7 +29,7 @@ event(EarlySpawned) Waves_Begin(with Main)
     Spawn(Waves);
 }
 
-int Waves_WaveOf(Time time, SceneLoads.Scenes loadedScenes)
+int Waves_WaveOf() given (Time time, SceneLoads.Scenes loadedScenes)
 {
     return int(((time.now - loadedScenes.loadedAt) / 30.0));
 }

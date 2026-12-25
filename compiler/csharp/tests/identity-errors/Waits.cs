@@ -148,12 +148,10 @@ public class Waits : SimulatedIdentity
     {
         IEnumerator held = Fine(); // expect: PCS0508
         StartCoroutine(held); // expect: PCS0508
-        // Another object's coroutine: its own code, on its own line, kept in a field
-        Coroutine kept = other.StartCoroutine(other.Fine()); // expect: PCS0508
+        // Another object's coroutine, started on a third
         shield.StartCoroutine(other.Fine()); // expect: PCS0508
         other.Previous().StartCoroutine(other.Previous().Fine()); // expect: PCS0508
         hp += Bleed();
-        hp += other.Bleed(); // expect: PCS0508
         StartCoroutine(Waiting());
     }
 
@@ -165,11 +163,9 @@ public class Waits : SimulatedIdentity
         return hp;
     }
 
-    // Waiting for another object's coroutine would run it in this one, which is this object's
+    // Another object's coroutine, started on this one
     IEnumerator Waiting()
     {
-        yield return other.Fine(); // expect: PCS0508
-        yield return other.StartCoroutine(other.Fine()); // expect: PCS0508
         yield return StartCoroutine(other.Fine()); // expect: PCS0508
     }
 

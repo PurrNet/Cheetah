@@ -2,7 +2,8 @@
 ## res://<case>.gd, with the project's InputMap (a folder's scripts together, at res://<case>/<file>.gd, one that
 ## `extends Node` as a plain script). A <case>.purr beside it is the Purr it must become, whole; a
 ## <case>.errors is the problems it must have, one `line:col CODE` a line, and a <case>.said beside it what their
-## sentences hold; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
+## sentences hold; a <case>.refused, that it lowers and purrc refuses what it becomes, at the lines whose comments say so
+## (`# purr: ...`) and no others; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
 ## <case>.answers, what the script itself says when Godot runs it; a <case>.untested, each use of a node purrc sees no
 ## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
 ## folder given, <case>.actual, to compare or copy over.
@@ -11,8 +12,8 @@ extends SceneTree
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2:
-		printerr("lower_cases.gd -- <fixtures folder> <folder for what came out>")
+	if args.size() != 4:
+		printerr("lower_cases.gd -- <fixtures folder> <folder for what came out> <purrc executable> <packages folder>")
 		quit(2)
 		return
 	var dir: String = args[0]
@@ -92,6 +93,8 @@ func _initialize() -> void:
 					_write(asked.path_join("game.purr.map"), PurrLineMap.text(lower.lines, lower.host_names()))
 				failed += _answers(dir.path_join(base + ".answers"), file, case.scripts[0].text)
 				failed += _unnamed(file, lower)
+		elif FileAccess.file_exists(dir.path_join(base + ".refused")):
+			failed += _refused(file, lower, case.scripts, out.path_join(base + ".purr"), args[2], args[3])
 		elif FileAccess.file_exists(errors):
 			var want := FileAccess.get_file_as_string(errors).replace("\r\n", "\n").strip_edges().split("\n")
 			if Array(want) != Array(got_errors):
@@ -222,7 +225,7 @@ func make_car() -> void:
 	cases += 1
 	if not joins.errors.is_empty() or not "[Each]\nevent(PlayerJoined e) Ropeway__seat(with Ropeway" in joins.text \
 			or not "[Each]\nevent(PlayerJoined e) Depot__supply(with Depot" in joins.text or "Scene.Of(" in joins.text \
-			or "world.Edit<Ropeway>" in joins.text or not "world.Edit<Car>" in joins.text:
+			or "world.Edit<Ropeway>" in joins.text or not "Car_claim(e.player) at free;" in joins.text:
 		failed += 1
 		printerr("FAIL player_joined scene filtering and ownership: ", joins.errors, joins.text)
 	# A node whose code keeps it when the scene changes (`reparent(get_tree().root)`), where the scene file shows it under
@@ -332,6 +335,38 @@ func _unnamed(file: String, lower: PurrLower) -> int:
 			printerr("FAIL %s: game.purr.map has no name for %s, of line %d: host_names gives each what the script calls it" % [file, its.get_string(1), lower.lines[i].line])
 			return 1
 	return 0
+
+
+# A <case>.refused: it lowers, and purrc refuses the Purr at the lines whose comments say what (`# purr: 'Hero.left' ...`),
+# in GDScript's words by the map beside it, and at no other. The failures counted
+func _refused(file: String, lower: PurrLower, scripts: Array, path: String, purrc: String, packages: String) -> int:
+	if not lower.errors.is_empty():
+		printerr("FAIL %s: it should lower, and has problems: %s" % [file, lower.errors])
+		return 1
+	_write(path, lower.text)
+	_write(path + ".map", PurrLineMap.text(lower.lines, lower.host_names()))
+	var output := []
+	OS.execute(purrc, ["--schedule", path, "--packages", packages], output, true)
+	var said := {}   # `case/hero.gd:29`: what it says there
+	for found in RegEx.create_from_string("(?m)^(.+)\\((\\d+),\\d+\\): (?:error|warning): (.*)$").search_all(str(output[0]).replace("\r", "")):
+		var place := "%s:%s" % [found.get_string(1).trim_prefix(ProjectSettings.globalize_path("res://")), found.get_string(2)]
+		said[place] = said.get(place, "") + found.get_string(3) + "\n"
+	var failed := 0
+	for s in scripts:
+		var lines: PackedStringArray = s.text.replace("\r", "").split("\n")
+		for i in lines.size():
+			var at := "%s:%d" % [s.path.trim_prefix("res://"), i + 1]
+			var want := lines[i].get_slice("# purr: ", 1) if "# purr: " in lines[i] else ""
+			if said.has(at) != (want != "") or (want != "" and not want in said[at]):
+				failed = 1
+				printerr("FAIL %s: at %s purrc should say '%s', and says '%s'" % [file, at, want, said.get(at, "").strip_edges()])
+			said.erase(at)
+	if not said.is_empty():
+		failed = 1
+		printerr("FAIL %s: purrc also says %s" % [file, said])
+	if failed == 0:
+		print("ok   %s (refused by purrc where its comments say)" % file)
+	return failed
 
 
 # A <case>.answers beside a <case>.purr: what `said` holds after the script's `_step` runs once in Godot, comma

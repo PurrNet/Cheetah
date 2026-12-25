@@ -100,24 +100,24 @@ string FBowRow_PurrRow_Said(FWeaponRow_PurrRow self)
 }
 
 [Tick]
-system ASmith_Think(mut ASmith self, Time purrTime)
+system ASmith_Think(ASmith self, Time purrTime)
 {
     if (purrTime.tick != 2)
     {
         return;
     }
-    ASmith_Work(self);
+    ASmith_Work();
     foreach (var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
 }
 
-void ASmith_Work(mut ASmith self)
+void ASmith_Work()
 {
-    ASmith_Finds(self);
-    ASmith_Goes(self);
-    ASmith_Keeps(self);
+    ASmith_Finds();
+    ASmith_Goes();
+    ASmith_Keeps();
 }
 
 command(FDataTableRowHandle Weapon, UDataTable From) ASmith_Take(PlayerID Sender, mut ASmith self)
@@ -126,7 +126,7 @@ command(FDataTableRowHandle Weapon, UDataTable From) ASmith_Take(PlayerID Sender
     self.Said.Add($"took {(Row != default ? Row.Label : "nothing")}, {((Weapon.DataTable == self.Weapons) ? 1 : 0)} of its own, {((From != default ? From.purrName : "None"))}");
 }
 
-void ASmith_Finds(mut ASmith self)
+void ASmith_Finds() given (mut ASmith self)
 {
     FWeaponRow_PurrRow Rifle = UnrealFindRow_FWeaponRow(self.Weapons, "rifle", "rifle", "Work", true);
     if (Rifle != default)
@@ -155,9 +155,9 @@ void ASmith_Finds(mut ASmith self)
     self.Said.Add($"{UnrealFindRow_FStageRow(self.Stages, "cave", "Cave", "Work", true).Waves} waves");
 }
 
-void ASmith_Goes(mut ASmith self)
+void ASmith_Goes() given (mut ASmith self)
 {
-    FWeaponRow_PurrRow purrAt1 = ASmith_Best(self);
+    FWeaponRow_PurrRow purrAt1 = ASmith_Best();
     self.Said.Add($"best {((purrAt1.purrClass == 2 ? FBowRow_PurrRow_Said(purrAt1) : FWeaponRow_PurrRow_Said(purrAt1)))}");
     mut int Sum = 0;
     if (UnrealRowsAre_FWeaponRow(self.Weapons, "Goes"))
@@ -187,7 +187,7 @@ void ASmith_Goes(mut ASmith self)
     self.Said.Add($"sum {Sum}, {self.Known.count} known, the last {UnrealNameText(self.Known[self.Known.count - 1])}, {Names.count} bows");
 }
 
-void ASmith_Keeps(mut ASmith self)
+void ASmith_Keeps() given (mut ASmith self)
 {
     FWeaponRow_PurrRow Row = UnrealFindRow_FWeaponRow(self.Weapons, "sword", "Sword", "Keeps", true);
     self.Held = UnrealRow_FWeaponRow(Row);
@@ -204,7 +204,7 @@ int ASmith_Hits(FWeaponRow With, int Level)
     return FWeaponRow_At(With, Level) * 2;
 }
 
-FWeaponRow_PurrRow ASmith_Best(ASmith self)
+FWeaponRow_PurrRow ASmith_Best() given (ASmith self)
 {
     mut FWeaponRow_PurrRow Most = default;
     mut List<FWeaponRow_PurrRow> All = default;

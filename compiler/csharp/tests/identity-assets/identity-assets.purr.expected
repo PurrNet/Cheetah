@@ -27,7 +27,7 @@ component Builder
 }
 
 [Tick]
-system Builder_Build(mut Builder builder, Time time)
+system Builder_Build(mut Builder builder)
 {
     builder.ticks++;
     if (!(builder.turretToBuild != default)) return;
@@ -39,7 +39,7 @@ system Builder_Build(mut Builder builder, Time time)
     builder.money -= builder.turretToBuild.cost;
     if (builder.deal.blueprint == builder.turretToBuild) builder.money += builder.deal.discount;
     TurretBlueprint_Place(builder.turretToBuild, builder);
-    builder.cooldown = TurretBlueprint_Cooled(builder.turretToBuild, time, builder.cooldown);
+    builder.cooldown = TurretBlueprint_Cooled(builder.turretToBuild, builder.cooldown);
     builder.refunds += TurretBlueprint_Refund(builder.turretToBuild);
     builder.tags += builder.turretToBuild.tags.count;
     foreach (var stage in builder.turretToBuild.stages) builder.shots += stage.shots;
@@ -127,10 +127,10 @@ struct Stage
 
 void TurretBlueprint_Place(TurretBlueprint self, mut Builder builder)
 {
-    Builder_Make(builder, self);
+    Builder_Make(self) with builder;
 }
 
-float TurretBlueprint_Cooled(TurretBlueprint self, Time time, float left)
+float TurretBlueprint_Cooled(TurretBlueprint self, float left) given (Time time)
 {
     return Math.Max(0.0, left - time.delta);
 }
@@ -157,7 +157,7 @@ int TurretBlueprint_CostAt(TurretBlueprint self, int level)
     return level < self.upgradeCosts.count ? self.cost + self.upgradeCosts[level] : TurretBlueprint_Total(self);
 }
 
-void Builder_Make(mut Builder builder, TurretBlueprint blueprint)
+void Builder_Make(TurretBlueprint blueprint) given (mut Builder builder)
 {
     Spawn(blueprint.prefab);
     builder.built++;

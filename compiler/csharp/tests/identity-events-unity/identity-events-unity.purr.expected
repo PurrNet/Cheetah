@@ -36,17 +36,17 @@ component Health
 }
 
 [Tick]
-system Health_Update(mut Health health, mut World world, mut KeeperStatics keeperStatics)
+system Health_Update(mut Health health, mut World world, KeeperStatics keeperStatics)
 {
     if (health.hp <= 0) return;
     health.hp -= 1;
     Send(PurrShown_Game_int { self = this, line = 397902007, a0 = health.hp });
-    Health_onHit_raise(health.onHit, world, keeperStatics, health.hp);
-    Health_onChanged_raise(health.onChanged, world, health.hp, 2);
+    Health_onHit_raise(health.onHit, health.hp);
+    Health_onChanged_raise(health.onChanged, health.hp, 2);
     if (health.hp == 0)
     {
         Send(PurrShown_Game { self = this, line = 247929499 });
-        Health_onDeath_raise(health.onDeath, world, keeperStatics);
+        Health_onDeath_raise(health.onDeath);
         health.seenAfter = keeperStatics.order;
     }
 }
@@ -87,100 +87,85 @@ event(Spawned) Keeper_OnSpawned(Keeper keeper, mut World world)
 }
 
 // `Health.onHit` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, mut World world, mut KeeperStatics keeperStatics, int value0)
+void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, int value0)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
-                {
-                    Keeper_Hit(keeper, keeperStatics, value0);
-                }
+                Keeper_Hit(value0) at Maybe(Entity<Keeper>(heard.who));
                 break;
             case 2:
-                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
-                {
-                    Keeper_Count(keeper, keeperStatics, value0);
-                }
+                Keeper_Count(value0) at Maybe(Entity<Keeper>(heard.who));
                 break;
             case 3:
-                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
-                {
-                    Keeper_OnSpawned_heard1(keeper, heard.bonus3, value0);
-                }
+                Keeper_OnSpawned_heard1(heard.bonus3, value0) at Maybe(Entity<Keeper>(heard.who));
                 break;
         }
     }
 }
 
-void Keeper_Hit(mut Keeper keeper, mut KeeperStatics keeperStatics, int left)
+void Keeper_Hit(int left) given (mut Keeper keeper, mut KeeperStatics keeperStatics)
 {
     keeper.last = left;
     keeperStatics.order = keeperStatics.order * 10 + 2;
 }
 
-void Keeper_Count(mut Keeper keeper, mut KeeperStatics keeperStatics, int left)
+void Keeper_Count(int left) given (mut Keeper keeper, mut KeeperStatics keeperStatics)
 {
     keeper.counted += 1;
     keeperStatics.order = keeperStatics.order * 10 + 4;
 }
 
 // The lambda `left => bonusTotal += bonus` in `Keeper.OnSpawned`, subscribed to `Health.onHit`: a method of its class's, which a raise calls
-void Keeper_OnSpawned_heard1(mut Keeper keeper, int bonus, int left)
+void Keeper_OnSpawned_heard1(int bonus, int left) given (mut Keeper keeper)
 {
     keeper.bonusTotal += bonus;
 }
 
 // `Health.onChanged` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Health_onChanged_raise(List<PurrHeard> subscribed, mut World world, int value0, int value1)
+void Health_onChanged_raise(List<PurrHeard> subscribed, int value0, int value1)
 {
     foreach (var heard in subscribed)
     {
-        world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
-        {
-            Keeper_Changed(keeper, value0, value1);
-        }
+        Keeper_Changed(value0, value1) at Maybe(Entity<Keeper>(heard.who));
     }
 }
 
-void Keeper_Changed(mut Keeper keeper, int now, int most)
+void Keeper_Changed(int now, int most) given (mut Keeper keeper)
 {
     keeper.changed = keeper.changed * 100 + now * 10 + most;
 }
 
 // `Health.onDeath` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Health_onDeath_raise(List<PurrHeard> subscribed, mut World world, mut KeeperStatics keeperStatics)
+void Health_onDeath_raise(List<PurrHeard> subscribed) given (World world)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Transform>(Entity<Chaser>(heard.who), transform), world.Edit<Chaser>(Entity<Chaser>(heard.who), chaser)
-                {
-                    Chaser_OnDied(transform, chaser, keeperStatics);
-                }
+                Chaser_OnDied() at Maybe(Entity<Chaser>(heard.who));
                 break;
             case 2:
-                if (world.Has<Keeper>(heard.who)) Keeper_GameOver(world.Get<Keeper>(Entity<Keeper>(heard.who)), world, keeperStatics);
+                if (world.Has<Keeper>(heard.who)) Keeper_GameOver() at Entity<Keeper>(heard.who);
                 break;
             case 3:
-                if (world.Has<Keeper>(heard.who)) Keeper_OnSpawned_heard2(keeperStatics);
+                if (world.Has<Keeper>(heard.who)) Keeper_OnSpawned_heard2();
                 break;
         }
     }
 }
 
-void Chaser_OnDied(mut Transform transform, mut Chaser chaser, mut KeeperStatics keeperStatics)
+void Chaser_OnDied() given (mut Transform transform, mut Chaser chaser, mut KeeperStatics keeperStatics)
 {
     chaser.died += 1;
     keeperStatics.order = keeperStatics.order * 10 + 1;
     transform.position += float3(0, 1, 0);
 }
 
-void Keeper_GameOver(Keeper keeper, mut World world, mut KeeperStatics keeperStatics)
+void Keeper_GameOver() given (Keeper keeper, mut World world, mut KeeperStatics keeperStatics)
 {
     keeperStatics.order = keeperStatics.order * 10 + 5;
     world.Edit<Health>(keeper.watched, watched)
@@ -190,7 +175,7 @@ void Keeper_GameOver(Keeper keeper, mut World world, mut KeeperStatics keeperSta
 }
 
 // The lambda `() => order = order * 10 + 3` in `Keeper.OnSpawned`, subscribed to `Health.onDeath`: a method of its class's, which a raise calls
-void Keeper_OnSpawned_heard2(mut KeeperStatics keeperStatics)
+void Keeper_OnSpawned_heard2() given (mut KeeperStatics keeperStatics)
 {
     keeperStatics.order = keeperStatics.order * 10 + 3;
 }

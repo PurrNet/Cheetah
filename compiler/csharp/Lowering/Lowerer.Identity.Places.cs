@@ -210,11 +210,9 @@ namespace PurrNet.Cheetah.CSharp
         string PlaceWord(Spot place) => place.Other == null ? "own" : LastName(place.Other.Entity) ?? "other";
 
         // What is above the place's entity: its parents' matrix, the identity for an entity with none.
-        // The code's own entity's is read in the method Purr runs, where the entity is `this` and purrc sees whose
-        // parents are read; a method that one calls is handed the matrix.
-        string PlaceAbove(Spot place, SyntaxNode at) => place.Other == null && code != null && code.AboveHanded
-            ? code.AboveName
-            : SharedPlace(TheWorld(at) + ".ParentToWorld(" + EntityAt(place, at) + ")", at, PlaceWord(place) + "Parents");
+        // (purrc hands a method that asks it of its own entity the matrix, where it can)
+        string PlaceAbove(Spot place, SyntaxNode at) =>
+            SharedPlace(TheWorld(at) + ".ParentToWorld(" + EntityAt(place, at) + ")", at, PlaceWord(place) + "Parents");
 
         // The entity's own Transform: the one the code holds, or another entity's read through the World.
         string PlaceOwn(Spot place, SyntaxNode at) =>
@@ -225,7 +223,7 @@ namespace PurrNet.Cheetah.CSharp
         string PlaceWorldMatrix(Spot place, SyntaxNode at) =>
             SharedPlace((place.Answer2D ? UnityPlace2D() + "(" + TheWorld(at) + ", " : place.Answer3D ? UnityPlace3D() + "(" + TheWorld(at) + ", " : TheWorld(at) + ".LocalToWorld(") + EntityAt(place, at) + ")", at, PlaceWord(place) + "Matrix");
 
-        string PlacePosition(Spot place, SyntaxNode at) => place.Held != null && !(place.Other == null && PlacedThroughWorld(code))
+        string PlacePosition(Spot place, SyntaxNode at) => place.Held != null
             ? place.Held + ".position"
             : SharedPlace(PlaceWorldMatrix(place, at) + ".c3.xyz", at, PlaceWord(place) + "Position");
 
@@ -278,7 +276,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void ReadsParents(SyntaxNode at, string member)
         {
-            if (!Threaded || code.Transform != Access.Write)
+            if (!Threaded || !MovesItself)
                 return;
             string alone = WithNoParent.TryGetValue(member, out var local)
                 ? $"For an entity with no parent, use {local} instead."
@@ -366,7 +364,7 @@ namespace PurrNet.Cheetah.CSharp
             bool own = name == "localPosition" || name == "localRotation" || name == "localScale";
             if (!own && name != "position" && IsWritten(m))
                 return RefuseAt(m, "PCS0515", $"Set the whole value: `{m} = ...;`. Compute the new value first.");
-            if (own || name == "position" && place.Held != null && !(place.Other == null && PlacedThroughWorld(code)))
+            if (own || name == "position" && place.Held != null)
             {
                 if (place.Held != null)
                 {
@@ -703,7 +701,7 @@ namespace PurrNet.Cheetah.CSharp
             else
                 values = new[]
                 {
-                    place.Held != null && !(place.Other == null && PlacedThroughWorld(code)) ? t + ".position" : InWorld(place, call, "position", () => PlacePosition(place, call)),
+                    place.Held != null ? t + ".position" : InWorld(place, call, "position", () => PlacePosition(place, call)),
                     InWorld(place, call, name, () => PlaceRotation(place, call)),
                 };
             for (int i = 0; i < 2; i++)

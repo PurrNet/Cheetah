@@ -42,7 +42,7 @@ system Barracks_Tick(mut Barracks barracks)
     Barracks_HurtAll(barracks.squad.men);
     Barracks_Guard(barracks.guards);
     Barracks_Values(barracks.byId);
-    Barracks_Fill(barracks, barracks.marks);
+    Barracks_Fill(barracks.marks);
     Barracks_Push(barracks.marks, barracks.ticks % 5);
     Barracks_Soothe(barracks.units);
     barracks.read = (barracks.read * 5 + Barracks_Total(barracks.units[0].hits) + Barracks_Spread(barracks.scores) + Barracks_Again(barracks.marks) + (Barracks_Has(barracks.seen, 3) ? 1 : 0) + barracks.units[0].hits.count + barracks.units[0].hits[0] + barracks.pair.Twice() + Barracks_Prices(barracks.byId)) % 100003;
@@ -190,7 +190,7 @@ void Barracks_Values(mut Map<int, Unit> all)
     if (all.Has(2)) all[2].hp += 2;
 }
 
-void Barracks_Fill(Barracks barracks, mut List<int> into)
+void Barracks_Fill(mut List<int> into) given (Barracks barracks)
 {
     into.Add(barracks.ticks);
     if (into.count > 5) into.RemoveAt(0);

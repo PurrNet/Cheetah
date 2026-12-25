@@ -112,7 +112,7 @@ system Rack_Left(mut Rack rack, World world)
     for (int i = 0; i < world.ChildCount(rack.shelf); i++)
     {
         rack.sum += world.LocalToWorld(world.Child(rack.shelf, i)).c3.xyz;
-        Rack_Swap(rack, i);
+        Rack_Swap(i);
     }
     for (int i = 0; i < world.ChildCount(rack.other); i++)
     {
@@ -141,13 +141,13 @@ system Rack_Moves(mut Transform transform, World world, with Rack)
 [Tick]
 system Rack_Starts(mut Rack rack, World world)
 {
-    if (rack.count == 6) Rack_Visit(rack, world, this);
+    if (rack.count == 6) Rack_Visit();
 }
 
 [Tick]
 system Rack_Calls(mut Rack rack, World world)
 {
-    rack.count = Rack_Children(world, this) + Rack_Under(world, rack.shelf);
+    rack.count = Rack_Children() + Rack_Under(rack.shelf);
 }
 
 component Slot
@@ -161,12 +161,12 @@ system Slot_Fill(mut Slot slot)
     slot.items++;
 }
 
-void Rack_Swap(mut Rack rack, int i)
+void Rack_Swap(int i) given (mut Rack rack)
 {
     if (i == 3) rack.shelf = default;
 }
 
-async void Rack_Visit(mut Rack rack, World world, Entity self)
+async void Rack_Visit() given (mut Rack rack, World world, Entity self)
 {
     mut List<Entity> childKept = [];
     for (var childNow = world.FirstChild(self); childNow != default; childNow = world.NextSibling(childNow)) childKept.Add(childNow);
@@ -177,12 +177,12 @@ async void Rack_Visit(mut Rack rack, World world, Entity self)
     }
 }
 
-int Rack_Children(World world, Entity self)
+int Rack_Children() given (World world, Entity self)
 {
     return world.ChildCount(self);
 }
 
-int Rack_Under(World world, Entity t)
+int Rack_Under(Entity t) given (World world)
 {
     mut int n = 0;
     for (var c = world.FirstChild(t); c != default; c = world.NextSibling(c)) n += world.ChildCount(c);

@@ -74,7 +74,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void AsksAbove(SyntaxNode at, string member)
         {
-            if (!Threaded || code.Transform != Access.Write)
+            if (!Threaded || !MovesItself)
                 return;
             ReportThread(at, "PCS0908", $"`transform.{member}` reads the entity's parents, and `{code.Said}` changes its own `transform`, so it runs on one thread. Read it in another method, and keep the answer in a field (`public bool held;`).", asks: OthersKeep);
         }
@@ -86,6 +86,8 @@ namespace PurrNet.Cheetah.CSharp
         string ObjectEntity(ExpressionSyntax e)
         {
             e = Strip(e);
+            if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
+                return kept;
             if (IsNull(e) || e.IsKind(SyntaxKind.DefaultLiteralExpression))
                 return "default";
             var type = model.GetTypeInfo(e).Type;

@@ -49,25 +49,25 @@ system Gunner_Tick(mut Gunner gunner, mut World world, with Unit)
         gunner.all.Add(gunner.ally);
         gunner.all.Add(this);
     }
-    if (IDamageable_has(gunner.target, world)) IDamageable_TakeDamage_any(gunner.target, world, 1, Entity<Unit>(this));
-    if (IDamageable_has(gunner.none, world)) IDamageable_TakeDamage_any(gunner.none, world, 5, Entity<Unit>(this));
-    Gunner_Hit(world, this, gunner.other, 3);
-    Gunner_Hit(world, this, gunner.none, 9);
+    if (IDamageable_has(gunner.target, world)) IDamageable_TakeDamage_any(1, Entity<Unit>(this)) at gunner.target;
+    if (IDamageable_has(gunner.none, world)) IDamageable_TakeDamage_any(5, Entity<Unit>(this)) at gunner.none;
+    Gunner_Hit(gunner.other, 3);
+    Gunner_Hit(gunner.none, 9);
     gunner.sum = 0;
     foreach (var d in gunner.all)
     {
-        gunner.sum += IDamageable_Health_any(d, world);
-        gunner.armors += IDamageable_Armor_any(d, world);
+        gunner.sum += (IDamageable_Health_any() at d);
+        gunner.armors += (IDamageable_Armor_any() at d);
     }
-    gunner.weighed = Rules_Weigh(world, gunner.target, 2) + Rules_Weigh(world, gunner.none, 7);
-    gunner.used += IUsable_Use_any(gunner.tool, world, 1);
+    gunner.weighed = Rules_Weigh(gunner.target, 2) + Rules_Weigh(gunner.none, 7);
+    gunner.used += (IUsable_Use_any(1) at gunner.tool);
     if (world.Has<Harvester>(gunner.other)) gunner.kinds += world.Get<Harvester>(Entity<Harvester>(gunner.other)).carried + 10;
     if (world.Has<Crate>(gunner.target)) gunner.kinds += 100;
-    if (world.Has<Crate>(gunner.box)) gunner.armors += IDamageable_Armor_any(gunner.box, world);
+    if (world.Has<Crate>(gunner.box)) gunner.armors += (IDamageable_Armor_any() at gunner.box);
     if (IDamageable_has(gunner.none, world)) gunner.found += 100000;
     Entity asked = gunner.box;
-    if (IUsable_has(asked, world)) gunner.used += IUsable_Use_any(asked, world, 2);
-    if (IDamageable_has(gunner.box, world)) gunner.found += IDamageable_Armor_any(gunner.box, world);
+    if (IUsable_has(asked, world)) gunner.used += (IUsable_Use_any(2) at asked);
+    if (IDamageable_has(gunner.box, world)) gunner.found += (IDamageable_Armor_any() at gunner.box);
     if (IUsable_has(gunner.ally, world)) gunner.found += 1000;
     Entity usable = gunner.other;
     if (!IUsable_has(usable, world)) gunner.found += 10;
@@ -124,32 +124,32 @@ component Unit
     }
 }
 
-void Crate_TakeDamage(mut Crate crate, int amount, Unit from)
+void Crate_TakeDamage(int amount, Unit from) given (mut Crate crate)
 {
     crate.hp -= amount;
     crate.dents += from.health > 35 ? 2 : 1;
 }
 
-void Harvester_TakeDamage(mut Harvester harvester, mut Unit unit, int amount, Unit from)
+void Harvester_TakeDamage(int amount, Unit from) given (mut Harvester harvester, mut Unit unit)
 {
-    Unit_TakeDamage(unit, amount - harvester.Armor, from);
+    Unit_TakeDamage(amount - harvester.Armor, from);
     harvester.carried = 0;
 }
 
-void Unit_TakeDamage(mut Unit unit, int amount, Unit from)
+void Unit_TakeDamage(int amount, Unit from) given (mut Unit unit)
 {
     unit.health -= amount;
     unit.hits++;
 }
 
-void Gunner_Hit(mut World world, Entity self, Entity d, int amount)
+void Gunner_Hit(Entity d, int amount) given (mut World world, Entity self)
 {
-    if (IDamageable_has(d, world)) IDamageable_TakeDamage_any(d, world, amount, Entity<Unit>(self));
+    if (IDamageable_has(d, world)) IDamageable_TakeDamage_any(amount, Entity<Unit>(self)) at d;
 }
 
-int Rules_Weigh(World world, Entity d, int by)
+int Rules_Weigh(Entity d, int by) given (World world)
 {
-    return IDamageable_has(d, world) ? IDamageable_Health_any(d, world) * by : 0;
+    return IDamageable_has(d, world) ? (IDamageable_Health_any() at d) * by : 0;
 }
 
 int Crate_Use(int times)
@@ -157,60 +157,39 @@ int Crate_Use(int times)
     return times * 2;
 }
 
-int Lever_Use(mut Lever lever, int times)
+int Lever_Use(int times) given (mut Lever lever)
 {
     lever.pulls += times;
     return lever.pulls;
 }
 
-// `IDamageable.TakeDamage` called through a reference: the body that runs for the entity's class
-void IDamageable_TakeDamage_any(Entity self, mut World world, int amount, Entity<Unit> from)
+// `IDamageable.TakeDamage` called for an entity: the body that runs for its class
+void IDamageable_TakeDamage_any(int amount, Entity<Unit> from) given (Entity self) = Crate: IDamageable_TakeDamage_any_Crate, Harvester: IDamageable_TakeDamage_any_Harvester, Unit: IDamageable_TakeDamage_any_Unit;
+void IDamageable_TakeDamage_any_Crate(int amount, Entity<Unit> from) given (World world)
 {
-    if (world.Has<Crate>(self))
-    {
-        world.Edit<Crate>(Entity<Crate>(self), crate)
-        {
-            Crate_TakeDamage(crate, amount, world.Get<Unit>(from));
-        }
-        return;
-    }
-    if (world.Has<Harvester>(self))
-    {
-        world.Edit<Harvester>(Entity<Harvester>(self), harvester), world.Edit<Unit>(Entity<Unit>(self), unit)
-        {
-            Harvester_TakeDamage(harvester, unit, amount, world.Get<Unit>(from));
-        }
-        return;
-    }
-    world.Edit<Unit>(Entity<Unit>(self), unit)
-    {
-        Unit_TakeDamage(unit, amount, default);
-    }
+    Crate_TakeDamage(amount, world.Get<Unit>(from));
+}
+void IDamageable_TakeDamage_any_Harvester(int amount, Entity<Unit> from) given (World world)
+{
+    Harvester_TakeDamage(amount, world.Get<Unit>(from));
+}
+void IDamageable_TakeDamage_any_Unit(int amount, Entity<Unit> from)
+{
+    Unit_TakeDamage(amount, default);
 }
 
-// `IUsable.Use` called through a reference: the body that runs for the entity's class
-int IUsable_Use_any(Entity self, mut World world, int times)
-{
-    if (world.Has<Crate>(self))
-    {
-        return Crate_Use(times);
-    }
-    world.Edit<Lever>(Entity<Lever>(self), lever)
-    {
-        return Lever_Use(lever, times);
-    }
-    return default;
-}
+// `IUsable.Use` called for an entity: the body that runs for its class
+int IUsable_Use_any(int times) given (Entity self) = Crate: Crate_Use, Lever: Lever_Use;
 
-// `IDamageable.Health` read through a reference: the property of the entity's class
-int IDamageable_Health_any(Entity self, World world)
+// `IDamageable.Health` read of an entity: the property of its class
+int IDamageable_Health_any() given (Entity self, World world)
 {
     if (world.Has<Crate>(self)) return world.Get<Crate>(Entity<Crate>(self)).Health;
     return world.Get<Unit>(Entity<Unit>(self)).Health;
 }
 
-// `IDamageable.Armor` read through a reference: the property of the entity's class
-int IDamageable_Armor_any(Entity self, World world)
+// `IDamageable.Armor` read of an entity: the property of its class
+int IDamageable_Armor_any() given (Entity self, World world)
 {
     if (world.Has<Crate>(self)) return world.Get<Crate>(Entity<Crate>(self)).Armor;
     if (world.Has<Harvester>(self)) return world.Get<Harvester>(Entity<Harvester>(self)).Armor;

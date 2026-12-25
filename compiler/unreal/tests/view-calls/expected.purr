@@ -46,7 +46,7 @@ event(FStruck Struck) AKnight_Hurt(mut AKnight self, Transform purrPlace, World 
     Send(PurrShown_ABanner_Flash { self = default, line = 0, a0 = self.Hp, a1 = purrPlace.position });
     if (self.Hp <= 0)
     {
-        AKnight_Fall(self, purrMe);
+        AKnight_Fall();
     }
 }
 
@@ -65,7 +65,7 @@ system AKnight_Work(AKnight self, Transform purrPlace, World purrWorld)
     Send(PurrShown_AKnight_Seen { self = purrMe, line = 5, a0 = UnrealOwnerOf(purrWorld, purrMe), a1 = UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)), a2 = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), a3 = float2(1, 2), a4 = byte(3), a5 = 4, a6 = 0.5d });
 }
 
-void AKnight_Fall(AKnight self, Entity purrMe)
+void AKnight_Fall() given (AKnight self, Entity purrMe)
 {
     Send(PurrShown_AKnight_PlayDeath { self = purrMe, line = 2 });
     Send(PurrShown_ABanner_Tolled { self = default, line = 1, a0 = "a knight fell" });

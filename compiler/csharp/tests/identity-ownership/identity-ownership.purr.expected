@@ -124,7 +124,7 @@ component Player
 [Tick]
 system Player_Tick(Player player, World world)
 {
-    if (Player_IsOwned(world, this) && world.Get<Owner>(this).player == ((world.Has<Player>(player.ally) ? world.Get<Owner>(player.ally).player : default))) this.Send(Ping { value = 1 });
+    if (Player_IsOwned() && world.Get<Owner>(this).player == ((world.Has<Player>(player.ally) ? world.Get<Owner>(player.ally).player : default))) this.Send(Ping { value = 1 });
     if (world.Has<Player>(player.ally) && world.GetPrevious<Owner>(player.ally).player != default) player.ally.Send(Ping { value = player.number });
     if (world.Has<Player>(player.ally)) player.ally.Send(Ping { value = 2 });
     if (world.Has<Player>(player.ally)) player.ally.Send(Ping { value = 3 });
@@ -135,7 +135,7 @@ command() Player_Claim(Player player, PlayerID sender, World world)
 {
     this.Add(Owner { player = sender });
     this.Send(Ping { value = 7 });
-    Player_NotifySelf(player, world, this);
+    Player_NotifySelf();
 }
 
 command() Player_Release(PlayerID sender, World world, with Player)
@@ -168,12 +168,12 @@ event(Restarted) Player_OnRestarted(mut Player player)
     player.pings = 0;
 }
 
-bool Player_IsOwned(World world, Entity self)
+bool Player_IsOwned() given (World world, Entity self)
 {
     return world.Get<Owner>(self).player != default;
 }
 
-void Player_NotifySelf(Player player, World world, Entity self)
+void Player_NotifySelf() given (Player player, World world, Entity self)
 {
     if (world.Get<Owner>(self).player != default) self.Send(Ping { value = player.number });
 }

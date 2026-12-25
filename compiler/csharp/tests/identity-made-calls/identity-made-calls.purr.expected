@@ -24,10 +24,10 @@ component Launcher
 system Launcher_Run(Transform transform, mut Launcher launcher, World world)
 {
     launcher.ticks++;
-    if (launcher.ticks % 2 == 1) Launcher_Shoot(transform, launcher, this, world.ParentToWorld(this));
-    if (launcher.ticks == 2 || launcher.ticks == 4) Launcher_Train(transform, launcher);
+    if (launcher.ticks % 2 == 1) Launcher_Shoot();
+    if (launcher.ticks == 2 || launcher.ticks == 4) Launcher_Train();
     if (launcher.ticks == 3) Spawn(launcher.flarePrefab);
-    if (launcher.ticks == 6 || launcher.ticks == 8) Launcher_Keep(transform, launcher);
+    if (launcher.ticks == 6 || launcher.ticks == 8) Launcher_Keep();
 }
 
 component Shot
@@ -79,12 +79,12 @@ system Unit_Walk(mut Unit unit)
     if (unit.state == UnitState.Moving) unit.moved++;
 }
 
-void Launcher_Shoot(Transform transform, Launcher launcher, Entity self, float4x4 parents)
+void Launcher_Shoot() given (Transform transform, Launcher launcher, World world, Entity self)
 {
-    Spawn(launcher.shotPrefab, Transform { localPosition = transform.position, localRotation = Math.Mul(UnityRotationOf(parents), transform.localRotation) }, Shot { from = Entity<Launcher>(self), power = launcher.ticks, seeking = true });
+    Spawn(launcher.shotPrefab, Transform { localPosition = transform.position, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation) }, Shot { from = Entity<Launcher>(self), power = launcher.ticks, seeking = true });
 }
 
-void Launcher_Train(Transform transform, mut Launcher launcher)
+void Launcher_Train() given (Transform transform, mut Launcher launcher)
 {
     if (launcher.rallying)
         Spawn(launcher.unitPrefab, Transform { localRotation = quaternion.identity, localPosition = float3(1.0, 2.0, 3.0) }, Unit { team = launcher.team, destination = launcher.rally, attackTarget = default, state = UnitState.Moving });
@@ -93,7 +93,7 @@ void Launcher_Train(Transform transform, mut Launcher launcher)
     launcher.rallying = false;
 }
 
-void Launcher_Keep(Transform transform, mut Launcher launcher)
+void Launcher_Keep() given (Transform transform, mut Launcher launcher)
 {
     mut Entity<Unit> unit = default;
     if (launcher.ticks < 7)

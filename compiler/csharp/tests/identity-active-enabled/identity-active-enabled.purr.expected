@@ -137,14 +137,14 @@ event(Spawned) Glow_OnSpawned(mut Glow glow, mut Stamps stamps, without UnityEng
 {
     glow.starts += 1;
     glow.startedAt = stamps.next++;
-    Glow_Pulse(glow);
+    Glow_Pulse();
 }
 
 event(Glow_Started) Glow_OnSpawned_TurnedOn(mut Glow glow, mut Stamps stamps)
 {
     glow.starts += 1;
     glow.startedAt = stamps.next++;
-    Glow_Pulse(glow);
+    Glow_Pulse();
 }
 
 event(Destroyed) Glow_OnDisabled(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
@@ -248,7 +248,7 @@ system Toggler_OnTick(mut Toggler toggler, query (Glow glowOnOrOff) everyGlowOnO
     }
 }
 
-async void Glow_Pulse(mut Glow glow)
+async void Glow_Pulse() given (mut Glow glow)
 {
     while (true)
     {

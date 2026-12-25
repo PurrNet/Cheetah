@@ -65,7 +65,7 @@ event(EarlySpawned) ASpark_Shorten(AShell self_AShell, mut UnrealLifeSpan self_U
     Debug.Log($"{self_AShell.Number}: {double(UnrealLifeSpanLeft(self_UnrealLifeSpan, purrTime.ticks, purrTime, purrTime.delta)):F2} to go");
 }
 
-void AGrenade_LifeSpanExpired(mut AGrenade self, mut UnrealLifeSpan self_UnrealLifeSpan, Entity purrMe, Time purrTime)
+void AGrenade_LifeSpanExpired() given (mut AGrenade self, mut UnrealLifeSpan self_UnrealLifeSpan, Entity purrMe, Time purrTime)
 {
     Debug.Log($"{self.Number}: expired at {purrTime.tick}, {double(UnrealLifeSpanLeft(self_UnrealLifeSpan, purrTime.ticks, purrTime, purrTime.delta)):F2} left");
     self.Smoked++;
@@ -83,25 +83,25 @@ event(Destroyed) AGrenade_Gone(AGrenade self, Time purrTime)
 }
 
 [After(ALauncher_Step)]
-system AGrenade_purrLifeSpan(mut AGrenade self, mut UnrealLifeSpan self_UnrealLifeSpan, Time purrTime, mut World purrWorld)
+system AGrenade_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AGrenade, Time purrTime, without AFlash)
 {
     if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
-    Entity purrMe = this;
     self_UnrealLifeSpan.due = 0;
-    if (purrWorld.Has<AFlash>(purrMe))
-    {
-        purrWorld.Edit<UnrealLifeSpan>(purrMe, purrOtherUnrealLifeSpan) { AFlash_LifeSpanExpired(self, purrOtherUnrealLifeSpan, purrMe, purrTime); }
-    }
-    else
-    {
-        AGrenade_LifeSpanExpired(self, self_UnrealLifeSpan, purrMe, purrTime);
-    }
+    AGrenade_LifeSpanExpired();
 }
 
-void AFlash_LifeSpanExpired(mut AGrenade self_AGrenade, mut UnrealLifeSpan self_UnrealLifeSpan, Entity purrMe, Time purrTime)
+[After(ALauncher_Step)]
+system AFlash_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AFlash, Time purrTime)
+{
+    if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
+    self_UnrealLifeSpan.due = 0;
+    AFlash_LifeSpanExpired();
+}
+
+void AFlash_LifeSpanExpired() given (AGrenade self_AGrenade)
 {
     Debug.Log($"{self_AGrenade.Number}: flash");
-    AGrenade_LifeSpanExpired(self_AGrenade, self_UnrealLifeSpan, purrMe, purrTime);
+    AGrenade_LifeSpanExpired();
 }
 
 [Tick]

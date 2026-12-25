@@ -20,7 +20,7 @@ component Army
 system Army_Run(mut Army army)
 {
     army.ticks++;
-    if (army.ticks == 1) Army_Fill(army);
+    if (army.ticks == 1) Army_Fill();
     int at = army.ticks % army.squads.count;
     for (int squadAt = 0; squadAt < army.squads.count; squadAt++)
     {
@@ -46,8 +46,8 @@ system Army_Run(mut Army army)
     army.squads[at].gear.counts["ammo"] += 2;
     army.squads[at].gear.counts["t" + army.ticks % 3] = army.ticks;
     army.squads[at].gear.orders.Enqueue(army.ticks);
-    army.squads[Army_Following(army)].men[0].hp += 3;
-    army.squads[army.next].men[Army_Weight(army) % 3].name = "w" + Army_Weight(army);
+    army.squads[Army_Following()].men[0].hp += 3;
+    army.squads[army.next].men[Army_Weight() % 3].name = "w" + Army_Weight();
     if (army.ticks % 2 == 0 && army.squads[at].gear.seen.Add(army.ticks % 12)) army.found++;
     if (army.squads[at].gear.orders.Count() > 4) army.served += army.squads[at].gear.orders.Dequeue();
     if (army.squads[at].gear.seen.count > 8) army.squads[at].gear.seen.Clear();
@@ -74,7 +74,7 @@ system Army_Run(mut Army army)
             if (army.squads[squadAt].men[unitAt].hits.count > 6) army.squads[squadAt].men[unitAt].hits.RemoveAt(0);
         }
     }
-    Army_Count(army);
+    Army_Count();
 }
 
 component Depot
@@ -91,7 +91,7 @@ component Depot
 system Depot_Run(mut Depot depot)
 {
     depot.ticks++;
-    if (depot.ticks == 1) Depot_Fill(depot);
+    if (depot.ticks == 1) Depot_Fill();
     int key = depot.ticks % 3 * 2;
     depot.byId[key].men.Add(Unit { hp = depot.ticks });
     depot.byId[key].men[0].hp += 2;
@@ -152,7 +152,7 @@ struct Squad
     Gear gear = Gear { };
 }
 
-void Army_Fill(mut Army army)
+void Army_Fill() given (mut Army army)
 {
     for (int i = 0; i < 4; i++)
     {
@@ -163,13 +163,13 @@ void Army_Fill(mut Army army)
     }
 }
 
-int Army_Following(mut Army army)
+int Army_Following() given (mut Army army)
 {
     army.next = (army.next + 1) % army.squads.count;
     return army.next;
 }
 
-int Army_Weight(Army army)
+int Army_Weight() given (Army army)
 {
     return army.squads.count * 2 + army.ticks % 3;
 }
@@ -200,7 +200,7 @@ struct Unit
     }
 }
 
-void Army_Count(mut Army army)
+void Army_Count() given (mut Army army)
 {
     army.alive = 0;
     army.sum = 0;
@@ -223,7 +223,7 @@ struct Crate
     List<int> parts;
 }
 
-void Depot_Fill(mut Depot depot)
+void Depot_Fill() given (mut Depot depot)
 {
     for (int i = 0; i < 3; i++)
     {

@@ -17,7 +17,7 @@ component Fader
 system Fader_Tick(mut Fader fader, Time.Scale timeScale)
 {
     fader.ticks += 1;
-    if (fader.ticks == 2) Fader_Fade(fader, 3);
+    if (fader.ticks == 2) Fader_Fade(3);
     fader.rate = timeScale.value;
     Debug.Log("tick");
     Debug.Log($"{fader.ticks}");
@@ -31,7 +31,7 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Fader);
 }
 
-async void Fader_Fade(mut Fader fader, int steps)
+async void Fader_Fade(int steps) given (mut Fader fader)
 {
     mut int steps2 = steps;
     while (steps2 > 0)

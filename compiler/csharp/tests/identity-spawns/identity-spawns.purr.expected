@@ -54,7 +54,7 @@ system Spawner_MakePlain(Spawner spawner)
 [Tick]
 system Spawner_MakeCounted(Spawner spawner)
 {
-    Spawn(Enemy { health = Spawner_Next(spawner) }, Body, Transform);
+    Spawn(Enemy { health = Spawner_Next() }, Body, Transform);
 }
 
 [Tick]
@@ -64,7 +64,7 @@ system Spawner_MakeAtOnce(Spawner spawner)
     Spawn(Enemy { health = 4 }, Body { velocity = spawner.at }, Transform);
 }
 
-int Spawner_Next(Spawner spawner)
+int Spawner_Next() given (Spawner spawner)
 {
     return spawner.made * 2;
 }

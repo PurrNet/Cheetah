@@ -66,14 +66,14 @@ component Runner
 
 event(EarlySpawned) Runner_Awake(mut Runner runner, mut Stamps stamps, mut Mover mover)
 {
-    Mover_Awake_base(mover, stamps);
+    Mover_Awake_base(stamps);
     runner.awoke = mover.awakeAt * 10;
 }
 
 [Tick]
-system Runner_Update(mut Runner runner, mut Mover mover, World world, TrackStatics trackStatics)
+system Runner_Update(mut Runner runner, mut Mover mover, World world)
 {
-    Mover_Update_base(mover, world, trackStatics);
+    Mover_Update_base();
     runner.strides += 2;
 }
 
@@ -84,7 +84,7 @@ component Sprinter
 
 event(Spawned) Sprinter_Start(mut Sprinter sprinter, mut Stamps stamps, mut Mover mover, Runner runner)
 {
-    Mover_Start_base(mover, stamps);
+    Mover_Start_base(stamps);
     sprinter.dashed = mover.startedAt + runner.awoke;
 }
 
@@ -125,21 +125,21 @@ int Jogger_Pace()
 }
 
 // `Mover.Awake` as a function, for `base.Awake(...)` in an override
-void Mover_Awake_base(mut Mover mover, mut Stamps stamps)
+void Mover_Awake_base(mut Stamps stamps) given (mut Mover mover)
 {
     stamps.next += 1;
     mover.awakeAt = stamps.next;
 }
 
 // `Mover.Update` as a function, for `base.Update(...)` in an override
-void Mover_Update_base(mut Mover mover, World world, TrackStatics trackStatics)
+void Mover_Update_base() given (mut Mover mover, World world, TrackStatics trackStatics)
 {
     mover.steps += Mover_Pace();
     mover.laps = world.Get<Track>(trackStatics.Instance).lap;
 }
 
 // `Mover.Start` as a function, for `base.Start(...)` in an override
-void Mover_Start_base(mut Mover mover, mut Stamps stamps)
+void Mover_Start_base(mut Stamps stamps) given (mut Mover mover)
 {
     stamps.next += 1;
     mover.startedAt = stamps.next;

@@ -33,7 +33,7 @@ system Wearer_Tick(mut Wearer wearer, mut World world)
     wearer.ticks += 1;
     world.Edit<Shield>(this, shield)
     {
-        Wearer_Soak(wearer, shield, 2);
+        Wearer_Soak(shield, 2);
     }
     if (world.TryGet<Shield>(this, out var read)) wearer.seen = Wearer_Look(read);
 }
@@ -44,11 +44,11 @@ system Wearer_Mend(mut Wearer wearer, mut World world)
     wearer.tries += 1;
     world.Edit<Shield>(this, worn)
     {
-        Wearer_Repair(wearer, worn);
+        Wearer_Repair(worn);
     }
 }
 
-void Wearer_Soak(mut Wearer wearer, mut Shield s, int by)
+void Wearer_Soak(mut Shield s, int by) given (mut Wearer wearer)
 {
     s.hp -= by;
     wearer.soaked += 1;
@@ -59,12 +59,12 @@ int Wearer_Look(Shield s)
     return s.hp;
 }
 
-void Wearer_Repair(mut Wearer wearer, mut Shield s)
+void Wearer_Repair(mut Shield s) given (mut Wearer wearer)
 {
-    Wearer_Add(wearer, s, 1);
+    Wearer_Add(s, 1);
 }
 
-void Wearer_Add(mut Wearer wearer, mut Shield s, int by)
+void Wearer_Add(mut Shield s, int by) given (mut Wearer wearer)
 {
     s.hp += by;
     wearer.mended += 1;

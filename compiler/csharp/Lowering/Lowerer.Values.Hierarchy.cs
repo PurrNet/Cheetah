@@ -629,7 +629,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var (body, kinds) in BodiesOf(family, slot))
             {
                 string test = string.Join(" || ", kinds.Select(k => family.Tag + " == " + k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                var arguments = HiddenArguments(Known(body), null, declaration);
+                var arguments = MemberArguments(Known(body), declaration);
                 code = self;
                 for (int i = 0; i < slot.Parameters.Length && i < body.Parameters.Length; i++)
                 {
@@ -1005,7 +1005,7 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0107", $"`base.{method.Name}` has no body in `{target.ContainingType.Name}`. Remove this call.");
             if (!viaBase && receiver != null && AlwaysNull(receiver))
                 Report(call, "PCS0942", $"`{Brief(receiver)}` is always null here, so this call {NullCall(method)}. Assign it first, or check `if ({Brief(receiver)} != null)`.");
-            var arguments = HiddenArguments(Known(target), null, call);
+            var arguments = MemberArguments(Known(target), call);
             arguments.AddRange(CallArguments(call, target));
             return on + FamilyMethodName(family, target, body: viaBase) + "(" + string.Join(", ", arguments) + ")";
         }

@@ -15,7 +15,7 @@ component Pod
 }
 
 [Tick]
-system Pod__step(mut Pod pod, mut Transform transform, mut World world)
+system Pod__step(mut Pod pod, mut World world)
 {
     if (pod.mode == 1 && world.Exists(pod.rig) && !world.Exists(world.Parent(this)))
     {
@@ -27,15 +27,15 @@ system Pod__step(mut Pod pod, mut Transform transform, mut World world)
     }
     else if (pod.mode == 3 && world.Exists(pod.rig))
     {
-        Pod_snap_under(pod.rig, transform, this);
+        Pod_snap_under(pod.rig);
     }
     else if (pod.mode == 4 && world.Exists(pod.rig))
     {
-        Pod_keep_under(pod.rig, this);
+        Pod_keep_under(pod.rig);
     }
     else if (pod.mode == 5)
     {
-        Pod_detach_local(this);
+        Pod_detach_local();
     }
     if (world.Exists(pod.payload))
     {
@@ -55,19 +55,19 @@ system Pod__step(mut Pod pod, mut Transform transform, mut World world)
     pod.docked = world.Exists(parent);
 }
 
-void Pod_snap_under(Entity target, mut Transform transform, Entity me)
+void Pod_snap_under(Entity target) given (mut Transform transform, Entity me)
 {
     me.SetParent(target, false);
     transform.localPosition = float3(2.0, 0.0, 0.0);
     transform.localRotation = quaternion.identity;
 }
 
-void Pod_keep_under(Entity target, Entity me)
+void Pod_keep_under(Entity target) given (Entity me)
 {
     me.SetParent(target);
 }
 
-void Pod_detach_local(Entity me)
+void Pod_detach_local() given (Entity me)
 {
     me.SetParent(default, false);
 }

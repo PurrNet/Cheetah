@@ -26,10 +26,10 @@ system Turret__step(mut Turret turret, GodotInput playerInput)
         turret.above += 1;
     }
     turret.behind = playerInput.screen5;
-    Turret_lift(turret, playerInput);
+    Turret_lift();
 }
 
-void Turret_lift(mut Turret turret, GodotInput playerInput)
+void Turret_lift() given (mut Turret turret, GodotInput playerInput)
 {
     turret.high = playerInput.screen6;
 }

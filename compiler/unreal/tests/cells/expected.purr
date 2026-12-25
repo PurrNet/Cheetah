@@ -27,21 +27,20 @@ component ACellBoard
 }
 
 [Tick]
-system ACellBoard_Step(mut ACellBoard self, Transform purrPlace, World purrWorld)
+system ACellBoard_Step(mut ACellBoard self)
 {
-    Entity purrMe = this;
     self.Ticks++;
     if (self.Ticks == 1)
     {
-        ACellBoard_Whole(self);
+        ACellBoard_Whole();
     }
     if (self.Ticks == 2)
     {
-        ACellBoard_Four(self, purrMe, purrPlace, purrWorld);
+        ACellBoard_Four();
     }
     if (self.Ticks == 3)
     {
-        ACellBoard_Keyed(self, purrMe, purrPlace);
+        ACellBoard_Keyed();
     }
 }
 
@@ -53,7 +52,7 @@ command(int2 Cell) ACellBoard_Place(mut ACellBoard self, with ownership)
     }
 }
 
-void ACellBoard_Whole(mut ACellBoard self)
+void ACellBoard_Whole() given (mut ACellBoard self)
 {
     mut int2 A = int2(3, -4);
     int2 B = A * 2 + int2(1, 1) - self.Size;
@@ -79,7 +78,7 @@ void ACellBoard_Whole(mut ACellBoard self)
     Debug.Log($"{(self.Way.Contains(int2(2, 9)) ? 1 : 0)}");
 }
 
-void ACellBoard_Four(ACellBoard self, Entity purrMe, Transform purrPlace, World purrWorld)
+void ACellBoard_Four() given (ACellBoard self, Entity purrMe, Transform purrPlace, World purrWorld)
 {
     mut float4 A = self.Tint * 2 + float4(float3(1, 2, 3), 4);
     A.w -= 1;
@@ -87,10 +86,10 @@ void ACellBoard_Four(ACellBoard self, Entity purrMe, Transform purrPlace, World 
     Debug.Log($"{UnrealText(A)}, {double(Math.Length(A)):F3}, {double(Math.Length((A).xyz)):F3}");
     Debug.Log($"{UnrealText(A.xyz)}, {UnrealText(self.Mark.Plane)}");
     Debug.Log($"{(UnrealEquals(A, A * 1.0, 0.0001) ? 1 : 0)} {(UnrealEquals((float4(0, 0, 0, 5)).xyz, float3(0, 0, 0), 0.0001) ? 1 : 0)}");
-    Debug.Log($"{UnrealText(purrPlace.position)}, {UnrealTurnText(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)))}");
+    Debug.Log($"{UnrealText(purrPlace.localPosition)}, {UnrealTurnText(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)))}");
 }
 
-void ACellBoard_Keyed(mut ACellBoard self, Entity purrMe, Transform purrPlace)
+void ACellBoard_Keyed() given (mut ACellBoard self, Entity purrMe, Transform purrPlace)
 {
     for (mut int Y = 0; Y < self.Size.y; Y++)
     {
@@ -99,7 +98,7 @@ void ACellBoard_Keyed(mut ACellBoard self, Entity purrMe, Transform purrPlace)
             self.Tiles[int2(X, Y)] = Y * self.Size.x + X;
         }
     }
-    int2 At = ACellBoard_CellOf(purrPlace.position, 100);
+    int2 At = ACellBoard_CellOf(purrPlace.localPosition, 100);
     {
         int2 purrAt1 = At;
         bool Found = self.Tiles.Has(purrAt1);

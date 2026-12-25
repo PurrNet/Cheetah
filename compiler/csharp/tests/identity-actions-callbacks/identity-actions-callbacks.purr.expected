@@ -25,15 +25,15 @@ component Jumper
 [Tick]
 system Jumper_InputCallbacks(mut Jumper jumper, UnityInput playerInput)
 {
-    if (jumper.jumpPerformed && playerInput.action0) Jumper_OnJump(jumper, PurrActionContext { performed = true });
-    if (jumper.moveCanceled && playerInput.action1 && playerInput.action2) Jumper_OnMove(jumper, PurrActionContext { canceled = true });
-    if (jumper.movePerformed && playerInput.action3) Jumper_OnMove(jumper, PurrActionContext { performed = true, value = float3(playerInput.action4, 0) });
-    if (jumper.moveCanceled && playerInput.action1 && !playerInput.action2) Jumper_OnMove(jumper, PurrActionContext { canceled = true });
-    if (jumper.fireStarted && playerInput.action5) Jumper_FireStarted(jumper);
-    if (jumper.firePerformed && playerInput.action6) Jumper_FirePerformed(jumper, PurrActionContext { performed = true, value = float3(playerInput.action7, 0.0, 0.0) });
-    if (jumper.aimCanceled && playerInput.action8 && playerInput.action9) Jumper_AimCanceled(jumper);
-    if (jumper.aimStarted && playerInput.action10) Jumper_AimStarted(jumper);
-    if (jumper.aimCanceled && playerInput.action8 && !playerInput.action9) Jumper_AimCanceled(jumper);
+    if (jumper.jumpPerformed && playerInput.action0) Jumper_OnJump(PurrActionContext { performed = true });
+    if (jumper.moveCanceled && playerInput.action1 && playerInput.action2) Jumper_OnMove(PurrActionContext { canceled = true });
+    if (jumper.movePerformed && playerInput.action3) Jumper_OnMove(PurrActionContext { performed = true, value = float3(playerInput.action4, 0) });
+    if (jumper.moveCanceled && playerInput.action1 && !playerInput.action2) Jumper_OnMove(PurrActionContext { canceled = true });
+    if (jumper.fireStarted && playerInput.action5) Jumper_FireStarted();
+    if (jumper.firePerformed && playerInput.action6) Jumper_FirePerformed(PurrActionContext { performed = true, value = float3(playerInput.action7, 0.0, 0.0) });
+    if (jumper.aimCanceled && playerInput.action8 && playerInput.action9) Jumper_AimCanceled();
+    if (jumper.aimStarted && playerInput.action10) Jumper_AimStarted();
+    if (jumper.aimCanceled && playerInput.action8 && !playerInput.action9) Jumper_AimCanceled();
 }
 
 event(Spawned) Jumper_Listen(mut Jumper jumper)
@@ -63,7 +63,7 @@ component Owned
 [Tick]
 system Owned_InputCallbacks(mut Owned owned, UnityInput playerInput, with Owner)
 {
-    if (owned.shootPerformed && playerInput.action12) Owned_OnShoot(owned, PurrActionContext { performed = true });
+    if (owned.shootPerformed && playerInput.action12) Owned_OnShoot(PurrActionContext { performed = true });
 }
 
 event(Spawned) Owned_Listen(mut Owned owned)
@@ -85,7 +85,7 @@ event(PlayerJoined joined) Game_AddPlayer()
     Spawn(Owned, Owner { player = joined.player });
 }
 
-void Jumper_OnJump(mut Jumper jumper, PurrActionContext context)
+void Jumper_OnJump(PurrActionContext context) given (mut Jumper jumper)
 {
     jumper.jumps++;
     if (jumper.jumps == 3) jumper.jumpPerformed = false;
@@ -100,33 +100,33 @@ struct PurrActionContext
     bool canceled;
 }
 
-void Jumper_OnMove(mut Jumper jumper, PurrActionContext context)
+void Jumper_OnMove(PurrActionContext context) given (mut Jumper jumper)
 {
     jumper.dir = context.canceled ? float2(0, 0) : Jumper_Read(context);
 }
 
-void Jumper_FireStarted(mut Jumper jumper)
+void Jumper_FireStarted() given (mut Jumper jumper)
 {
     jumper.starts++;
 }
 
-void Jumper_FirePerformed(mut Jumper jumper, PurrActionContext ctx)
+void Jumper_FirePerformed(PurrActionContext ctx) given (mut Jumper jumper)
 {
     jumper.shots++;
     jumper.charge = ctx.value.x;
 }
 
-void Jumper_AimCanceled(mut Jumper jumper)
+void Jumper_AimCanceled() given (mut Jumper jumper)
 {
     jumper.aiming = false;
 }
 
-void Jumper_AimStarted(mut Jumper jumper)
+void Jumper_AimStarted() given (mut Jumper jumper)
 {
     jumper.aiming = true;
 }
 
-void Owned_OnShoot(mut Owned owned, PurrActionContext context)
+void Owned_OnShoot(PurrActionContext context) given (mut Owned owned)
 {
     owned.bullets--;
 }

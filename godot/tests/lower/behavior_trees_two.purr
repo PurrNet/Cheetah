@@ -16,10 +16,10 @@ component Sentry
 }
 
 [Tick]
-system Sentry__think(mut Sentry sentry, Time time)
+system Sentry__think(mut Sentry sentry)
 {
-    Sentry_legs_Run(sentry, time);
-    Sentry_voice_Run(sentry, time);
+    Sentry_legs_Run();
+    Sentry_voice_Run();
     if (sentry.startled)
     {
         sentry.startled = false;
@@ -27,32 +27,32 @@ system Sentry__think(mut Sentry sentry, Time time)
     }
 }
 
-BehaviorTrees.Status Sentry_step(mut Sentry sentry)
+BehaviorTrees.Status Sentry_step() given (mut Sentry sentry)
 {
     sentry.steps += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Sentry_shout(mut Sentry sentry)
+BehaviorTrees.Status Sentry_shout() given (mut Sentry sentry)
 {
     sentry.shouts += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Sentry_legs_Run(mut Sentry sentry, Time time)
+BehaviorTrees.Status Sentry_legs_Run() given (mut Sentry sentry, Time time)
 {
     tree (sentry.purrTree_legs, time.tick)
     {
         Sequence
         {
             Wait (Sentry_REST);
-            Sentry_step(sentry);
+            Sentry_step();
         }
     }
     return sentry.purrTree_legs.last;
 }
 
-BehaviorTrees.Status Sentry_voice_Run(mut Sentry sentry, Time time)
+BehaviorTrees.Status Sentry_voice_Run() given (mut Sentry sentry, Time time)
 {
     tree (sentry.purrTree_voice, time.tick)
     {
@@ -60,7 +60,7 @@ BehaviorTrees.Status Sentry_voice_Run(mut Sentry sentry, Time time)
         {
             Cooldown (5)
             {
-                Sentry_shout(sentry);
+                Sentry_shout();
             }
         }
     }

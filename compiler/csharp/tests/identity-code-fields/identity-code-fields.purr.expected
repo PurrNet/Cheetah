@@ -28,8 +28,8 @@ event(Spawned) Alarm_OnSpawned(mut Alarm alarm, World world)
 system Alarm_OnTick(mut Alarm alarm, mut World world)
 {
     alarm.ticks++;
-    Alarm_onRing_raise(alarm.onRing, world);
-    Alarm_Struck_raise(alarm.Struck, world, alarm.ticks);
+    Alarm_onRing_raise(alarm.onRing);
+    Alarm_Struck_raise(alarm.Struck, alarm.ticks);
     if (alarm.ticks == 2)
     {
         alarm.onRing.Clear();
@@ -64,22 +64,22 @@ event(Spawned) Door_OnSpawned(mut Door door)
 }
 
 [Tick]
-system Door_OnTick(mut Door door, mut World world, mut HelperStatics helperStatics)
+system Door_OnTick(mut Door door, mut World world)
 {
     door.ticks++;
     if (door.ticks == 2 && (door.onDone.which != 0))
     {
-        Door_onDone_call(door.onDone, world);
+        Door_onDone_call(door.onDone);
         door.onDone = default;
     }
-    door.done += Door_scale_call(door.scale, world, 1);
-    Door_Later(world, door.ticks > 100 ? PurrHeard { who = this, which = 1 } : PurrHeard { who = this, which = 2 });
-    PurrHeard step = Door_Pick(door, this);
-    Door_OnTick_step_call(step, world);
-    Door_wave_call(door.wave, world, helperStatics);
+    door.done += Door_scale_call(door.scale, 1);
+    Door_Later(door.ticks > 100 ? PurrHeard { who = this, which = 1 } : PurrHeard { who = this, which = 2 });
+    PurrHeard step = Door_Pick();
+    Door_OnTick_step_call(step);
+    Door_wave_call(door.wave);
     if (door.ticks == 2) door.helper.Destroy();
-    door.done += Rules_Twice(world, PurrHeard { who = this, which = 1 }, 0);
-    door.done += Door_Bonus_call(door.Bonus, world);
+    door.done += Rules_Twice(PurrHeard { who = this, which = 1 }, 0);
+    door.done += Door_Bonus_call(door.Bonus);
 }
 
 scene Main { }
@@ -122,25 +122,25 @@ event(Spawned) Shop_OnSpawned(mut Shop shop)
 system Shop_OnTick(mut Shop shop, mut World world)
 {
     int number = shop.picked % shop.upgrades.count;
-    Upgrade_apply_call(shop.upgrades[number].apply, world, shop.hero);
+    Upgrade_apply_call(shop.upgrades[number].apply, shop.hero);
     shop.upgrades[number].timesTaken++;
     shop.picked++;
 }
 
-void Door_Later(mut World world, PurrHeard then)
+void Door_Later(PurrHeard then) given (mut World world)
 {
-    Door_Later_then_call(then, world);
+    Door_Later_then_call(then);
 }
 
-PurrHeard Door_Pick(Door door, Entity self)
+PurrHeard Door_Pick() given (Door door, Entity self)
 {
     if (door.ticks % 2 == 0) return PurrHeard { who = self, which = 1 };
     return PurrHeard { who = self, which = 2 };
 }
 
-int Rules_Twice(World world, PurrHeard change, int value)
+int Rules_Twice(PurrHeard change, int value) given (World world)
 {
-    return Rules_Twice_change_call(change, world, Rules_Twice_change_call(change, world, value));
+    return Rules_Twice_change_call(change, Rules_Twice_change_call(change, value));
 }
 
 struct Upgrade
@@ -151,93 +151,78 @@ struct Upgrade
 }
 
 // `Alarm.onRing` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Alarm_onRing_raise(List<PurrHeard> subscribed, mut World world)
+void Alarm_onRing_raise(List<PurrHeard> subscribed)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Alarm>(Entity<Alarm>(heard.who), alarm)
-                {
-                    Alarm_Count(alarm);
-                }
+                Alarm_Count() at Maybe(Entity<Alarm>(heard.who));
                 break;
             case 2:
-                world.Edit<Hero>(Entity<Hero>(heard.who), hero)
-                {
-                    Hero_Alert(hero);
-                }
+                Hero_Alert() at Maybe(Entity<Hero>(heard.who));
                 break;
         }
     }
 }
 
-void Alarm_Count(mut Alarm alarm)
+void Alarm_Count() given (mut Alarm alarm)
 {
     alarm.rings += 1;
 }
 
-void Hero_Alert(mut Hero hero)
+void Hero_Alert() given (mut Hero hero)
 {
     hero.alerts += 1;
 }
 
 // `Alarm.Struck` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Alarm_Struck_raise(List<PurrHeard> subscribed, mut World world, int obj)
+void Alarm_Struck_raise(List<PurrHeard> subscribed, int obj)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Hero>(Entity<Hero>(heard.who), hero)
-                {
-                    Hero_Hit(hero, obj);
-                }
+                Hero_Hit(obj) at Maybe(Entity<Hero>(heard.who));
                 break;
             case 2:
-                world.Edit<Alarm>(Entity<Alarm>(heard.who), alarm)
-                {
-                    Alarm_OnSpawned_heard1(alarm, obj);
-                }
+                Alarm_OnSpawned_heard1(obj) at Maybe(Entity<Alarm>(heard.who));
                 break;
         }
     }
 }
 
-void Hero_Hit(mut Hero hero, int amount)
+void Hero_Hit(int amount) given (mut Hero hero)
 {
     hero.hits += amount;
 }
 
 // The lambda `n => rings += n * 10` in `Alarm.OnSpawned`, subscribed to `Alarm.Struck`: a method of its class's, which a raise calls
-void Alarm_OnSpawned_heard1(mut Alarm alarm, int n)
+void Alarm_OnSpawned_heard1(int n) given (mut Alarm alarm)
 {
     alarm.rings += n * 10;
 }
 
 // `Door.onDone` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Door_onDone_call(PurrHeard heard, mut World world)
+void Door_onDone_call(PurrHeard heard)
 {
     switch (heard.which)
     {
         case 1:
-            world.Edit<Door>(Entity<Door>(heard.who), door)
-            {
-                Door_Finish(door);
-            }
+            Door_Finish() at Maybe(Entity<Door>(heard.who));
             break;
     }
 }
 
-void Door_Finish(mut Door door)
+void Door_Finish() given (mut Door door)
 {
     door.done += 100;
 }
 
 // `Door.scale` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Door_scale_call(PurrHeard_Door_scale heard, World world, int value0)
+int Door_scale_call(PurrHeard_Door_scale heard, int value0) given (World world)
 {
     mut int result = default;
     switch (heard.which)
@@ -256,67 +241,61 @@ int Door_OnSpawned_heard1(int factor, int x)
 }
 
 // `step` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Door_OnTick_step_call(PurrHeard heard, mut World world)
+void Door_OnTick_step_call(PurrHeard heard)
 {
     switch (heard.which)
     {
         case 1:
-            world.Edit<Door>(Entity<Door>(heard.who), door)
-            {
-                Door_Finish(door);
-            }
+            Door_Finish() at Maybe(Entity<Door>(heard.who));
             break;
         case 2:
-            world.Edit<Door>(Entity<Door>(heard.who), door)
-            {
-                Door_Count(door);
-            }
+            Door_Count() at Maybe(Entity<Door>(heard.who));
             break;
     }
 }
 
-void Door_Count(mut Door door)
+void Door_Count() given (mut Door door)
 {
     door.done += 1000;
 }
 
 // `Door.wave` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Door_wave_call(PurrHeard heard, World world, mut HelperStatics helperStatics)
+void Door_wave_call(PurrHeard heard) given (World world)
 {
     switch (heard.which)
     {
         case 1:
-            if (world.Has<Helper>(heard.who)) Helper_Wave(helperStatics);
+            if (world.Has<Helper>(heard.who)) Helper_Wave();
             break;
     }
 }
 
-void Helper_Wave(mut HelperStatics helperStatics)
+void Helper_Wave() given (mut HelperStatics helperStatics)
 {
     helperStatics.waved += 1;
 }
 
 // `Door.Bonus` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Door_Bonus_call(PurrHeard heard, World world)
+int Door_Bonus_call(PurrHeard heard) given (World world)
 {
     mut int result = default;
     switch (heard.which)
     {
         case 1:
-            if (world.Has<Door>(heard.who)) result = Door_OnSpawned_heard2(world.Get<Door>(Entity<Door>(heard.who)));
+            if (world.Has<Door>(heard.who)) result = (Door_OnSpawned_heard2() at Entity<Door>(heard.who));
             break;
     }
     return result;
 }
 
 // The lambda `() => ticks` in `Door.OnSpawned`, kept in `Door.Bonus`: a method of its class's, which a call of it runs
-int Door_OnSpawned_heard2(Door door)
+int Door_OnSpawned_heard2() given (Door door)
 {
     return door.ticks;
 }
 
 // `Upgrade.apply` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Upgrade_apply_call(PurrHeard_Upgrade_apply heard, mut World world, Entity<Hero> obj)
+void Upgrade_apply_call(PurrHeard_Upgrade_apply heard, Entity<Hero> obj) given (mut World world)
 {
     switch (heard.which)
     {
@@ -354,27 +333,21 @@ void Shop_OnSpawned_heard2(mut Hero p)
 }
 
 // `then` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Door_Later_then_call(PurrHeard heard, mut World world)
+void Door_Later_then_call(PurrHeard heard)
 {
     switch (heard.which)
     {
         case 1:
-            world.Edit<Door>(Entity<Door>(heard.who), door)
-            {
-                Door_Finish(door);
-            }
+            Door_Finish() at Maybe(Entity<Door>(heard.who));
             break;
         case 2:
-            world.Edit<Door>(Entity<Door>(heard.who), door)
-            {
-                Door_Count(door);
-            }
+            Door_Count() at Maybe(Entity<Door>(heard.who));
             break;
     }
 }
 
 // `change` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Rules_Twice_change_call(PurrHeard heard, World world, int value0)
+int Rules_Twice_change_call(PurrHeard heard, int value0) given (World world)
 {
     mut int result = default;
     switch (heard.which)

@@ -44,7 +44,7 @@ component Health
 
 event(Hit hit) Health_OnHit(mut Health health)
 {
-    Health_TakeDamage(health, this, hit.damage);
+    Health_TakeDamage(hit.damage);
 }
 
 component Turret
@@ -58,7 +58,7 @@ system Turret_Fire(mut Turret turret)
 {
     turret.shots += 1;
     if (turret.shots % 4 == 0) Spawn(Bullet { speed = turret.shots });
-    Turret_Warm(turret);
+    Turret_Warm();
     if (turret.shots % 3 == 0) Spawn(Bullet { speed = -turret.shots });
     if (turret.shots % 5 == 0) this.Send(Overheated { by = this });
 }
@@ -141,7 +141,7 @@ event Hit
     int damage;
 }
 
-void Health_TakeDamage(mut Health health, Entity self, int amount)
+void Health_TakeDamage(int amount) given (mut Health health, Entity self)
 {
     health.health -= amount;
     if (health.health <= 0)
@@ -150,7 +150,7 @@ void Health_TakeDamage(mut Health health, Entity self, int amount)
     }
 }
 
-void Turret_Warm(mut Turret turret)
+void Turret_Warm() given (mut Turret turret)
 {
     turret.heat += 2;
     if (turret.heat > 20)

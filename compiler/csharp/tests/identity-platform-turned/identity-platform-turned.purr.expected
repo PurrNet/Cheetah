@@ -18,7 +18,7 @@ system Ledge_Tick(mut Ledge ledge, mut World world)
 {
     ledge.ticks += 1;
     if (ledge.ticks == 30) UnityPlatformRotationalOffset(world, this, UnityPlatformOf(world, this).rotationalOffset + (180));
-    if (ledge.ticks == 80) Ledge_Hold(world, this);
+    if (ledge.ticks == 80) Ledge_Hold();
     if (ledge.ticks == 150) this.Send(Lifted { });
     ledge.offset = UnityPlatformOf(world, this).rotationalOffset;
 }
@@ -40,7 +40,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Crate, Box2D.Body { position = float2(2, 30) }, Box2D.Box);
 }
 
-void Ledge_Hold(mut World world, Entity self)
+void Ledge_Hold() given (mut World world, Entity self)
 {
     mut var platform = self;
     UnityPlatformRotationalOffset(world, platform, 0);

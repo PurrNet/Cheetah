@@ -1324,7 +1324,7 @@ public partial class DispatchUnit : SimulatedIdentity
         return true;
     }
 
-    // A FindAll row already has Ball. Editing Ball too would warn about an unused generated binding.
+    // A FindAll row has Ball, and the call is for its entity: the function is given the body alone, whose Edit is purrc's
     static string GodotBodyEdit()
     {
         const string source = @"using Godot;
@@ -1342,8 +1342,8 @@ public partial class Ball : SimulatedRigidBody3D
         var game = CSharpCompilation.Create("Game", new[] { CSharpSyntaxTree.ParseText(source, path: "Ball.cs") },
             GodotReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var result = Lowerer.Lower(game);
-        return !result.Failed && result.Purr.Contains(".Edit<Box3D.Body>") && !result.Purr.Contains(".Edit<Ball>") ? null
-            : "Expected only the body edit for ball.Stop(): " + string.Join("; ", result.Diagnostics.Select(d => d.Message)) + result.Purr;
+        return !result.Failed && result.Purr.Contains("void Ball_Stop() given (mut Box3D.Body body)") && result.Purr.Contains("Ball_Stop() at ball.entity;") ? null
+            : "Expected ball.Stop() for the row's entity, given its body alone: " + string.Join("; ", result.Diagnostics.Select(d => d.Message)) + result.Purr;
     }
 
     // A command ordinary code calls is sent by an interceptor (Generator.GodotCommands.cs). This program's compiler is

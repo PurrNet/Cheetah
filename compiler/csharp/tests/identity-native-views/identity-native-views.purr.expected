@@ -17,24 +17,24 @@ system Boid_Fly(mut Boid boid)
 }
 
 // What `Boid.Smooth` does for one entity: `Boid_Smooth`, below, runs it for each that has a Boid, at once
-void Boid_Smooth_Each(mut Boid boid, Flock flock, Entity self)
+void Boid_Smooth_Each() given (mut Boid boid, Flock flock, Entity self)
 {
     boid.smoothed = (boid.smoothed + (boid.velocity - boid.smoothed) * UnityMathfClamp(flock.pull, 0, 1));
     boid.age += Frame.dt;
     if (boid.age > 60) Debug.Log($"{self}");
 }
 
-view Boid_Smooth(query (mut Boid boid) everyBoid, Flock flock)
+view Boid_Smooth(query (mut Boid boid) everyBoid)
 {
     parallel (var each in everyBoid)
-        Boid_Smooth_Each(each.boid, flock, each.entity);
+        Boid_Smooth_Each() at each.entity;
 }
 
 view Boid_Calm(query (mut Boid boid) everyBoid)
 {
     parallel (var boid in everyBoid)
     {
-        if (boid.boid.age > 120) Boid_Settle(boid.boid);
+        if (boid.boid.age > 120) Boid_Settle() at boid.entity;
     }
 }
 
@@ -68,7 +68,7 @@ view Trails_Wander(query (mut Trails trails) everyTrails)
     parallel (var trails in everyTrails) trails.trails.drift += 0.5;
 }
 
-void Boid_Settle(mut Boid boid)
+void Boid_Settle() given (mut Boid boid)
 {
     boid.age = 0;
 }

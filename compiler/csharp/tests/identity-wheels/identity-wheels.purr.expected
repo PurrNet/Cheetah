@@ -16,10 +16,7 @@ event(EarlySpawned) Corner_Hang(mut Corner corner, mut World world, with Box3D.W
 {
     if (!world.Has<Driver>(corner.car)) return;
     this.SetParent(corner.car, false);
-    world.Edit<Driver>(corner.car, car)
-    {
-        Driver_Fit(car, corner.at, Entity<Box3D.Wheel>(this));
-    }
+    Driver_Fit(corner.at, Entity<Box3D.Wheel>(this)) at corner.car;
     corner.hung = true;
 }
 
@@ -127,17 +124,17 @@ component Gauge
 }
 
 // What `Gauge.Quick` does for one entity: `Gauge_Quick`, below, runs it for each that has a Gauge, at once
-void Gauge_Quick_Each(mut Gauge gauge, Box3D.Wheel wheel, Box3D.Physics physics, World world, Entity self)
+void Gauge_Quick_Each() given (mut Gauge gauge, Box3D.Wheel wheel, Box3D.Physics physics, World world, Entity self)
 {
     gauge.turns += (wheel.spin * 9.549296) / 60 * Frame.dt;
     UnityWheelPose(world, self, wheel, out gauge.at, out gauge.turned);
     if (world.Has<Box3D.Wheel>(gauge.watched) && UnityWheelGround(physics, world.Get<Box3D.Wheel>(gauge.watched), out var hit)) gauge.slip = hit.forwardSlip;
 }
 
-view Gauge_Quick(query (mut Gauge gauge, Box3D.Wheel wheel) everyGauge, Box3D.Physics physics, World world)
+view Gauge_Quick(query (mut Gauge gauge, Box3D.Wheel wheel) everyGauge)
 {
     parallel (var each in everyGauge)
-        Gauge_Quick_Each(each.gauge, each.wheel, physics, world, each.entity);
+        Gauge_Quick_Each() at each.entity;
 }
 
 component Mechanic
@@ -330,7 +327,7 @@ system Tuner_Set(mut Tuner tuner, mut Box3D.Wheel wheel, World world)
     else if (tuner.ticks == 4) wheel.enabled = !wheel.enabled;
 }
 
-void Driver_Fit(mut Driver driver, int at, Entity<Box3D.Wheel> wheel)
+void Driver_Fit(int at, Entity<Box3D.Wheel> wheel) given (mut Driver driver)
 {
     if (at == 0) driver.frontLeft = wheel;
     else if (at == 1) driver.frontRight = wheel;

@@ -66,35 +66,35 @@ component Tower
 }
 
 [Tick]
-system Tower_Look(Transform transform, mut Tower tower, Health health, Time time, World world)
+system Tower_Look(Transform transform, mut Tower tower, Health health, World world)
 {
-    tower.has = Tower_HasTarget(tower, world) ? 1 : 0;
-    tower.place = Tower_Position(transform).x + Tower_Height(transform);
-    tower.dead = Tower_IsDead(health) ? 1 : 0;
-    tower.cooled = Tower_Cooled(tower, time) ? 1 : 0;
+    tower.has = Tower_HasTarget() ? 1 : 0;
+    tower.place = Tower_Position().x + Tower_Height();
+    tower.dead = Tower_IsDead() ? 1 : 0;
+    tower.cooled = Tower_Cooled() ? 1 : 0;
 }
 
 [Tick]
-system Tower_Count(mut Tower tower, Health health, Time time, World world)
+system Tower_Count(mut Tower tower, Health health, World world)
 {
-    tower.twice = Tower_Twice(tower);
-    tower.level = Tower_Level(tower, world);
-    tower.can = Tower_CanShoot(tower, health, time, world) ? 1 : 0;
-    if (Tower_CanShoot(tower, health, time, world)) tower.shots += 1;
-    tower.sum = Tower_TargetWorth(tower, world) + Tower_Twice(tower);
-    tower.me = Tower_Me(this) == this ? 1 : 0;
-    tower.weighed = Tower_Weighed(tower);
-    tower.guard = Tower_Guard(world, this);
+    tower.twice = Tower_Twice();
+    tower.level = Tower_Level();
+    tower.can = Tower_CanShoot() ? 1 : 0;
+    if (Tower_CanShoot()) tower.shots += 1;
+    tower.sum = Tower_TargetWorth() + Tower_Twice();
+    tower.me = Tower_Me() == this ? 1 : 0;
+    tower.weighed = Tower_Weighed();
+    tower.guard = Tower_Guard();
 }
 
 [Tick]
 system Tower_Ask(mut Tower tower, World world)
 {
-    tower.partnerHas = world.TryGet<Tower>(tower.partner, out var partner) && Tower_HasTarget(partner, world) ? 1 : 0;
-    tower.partnerLevel = world.TryGet<Tower>(tower.partner, out var partner2) ? Tower_Level(partner2, world) : -1;
-    tower.maybe = (world.TryGet<Tower>(tower.partner, out var partner3) ? Tower_TargetWorth(partner3, world) : -2);
-    tower.partnerGuard = world.Has<Tower>(tower.partner) ? Tower_Guard(world, tower.partner) : -3;
-    tower.bare = Tower_Level(world.Get<Tower>(tower.partner), world);
+    tower.partnerHas = world.TryGet<Tower>(tower.partner, out var partner) && (Tower_HasTarget() at tower.partner with partner) ? 1 : 0;
+    tower.partnerLevel = world.TryGet<Tower>(tower.partner, out var partner2) ? (Tower_Level() at tower.partner with partner2) : -1;
+    tower.maybe = (world.TryGet<Tower>(tower.partner, out var partner3) ? (Tower_TargetWorth() at tower.partner with partner3) : -2);
+    tower.partnerGuard = world.Has<Tower>(tower.partner) ? (Tower_Guard() at tower.partner) : -3;
+    tower.bare = (Tower_Level() at tower.partner);
 }
 
 [Tick]
@@ -103,69 +103,69 @@ system Tower_Survey(mut Tower ownTower, query (Tower tower) everyTower, World wo
     mut int found = 0;
     foreach (var tower in everyTower)
     {
-        if (Tower_HasTarget(tower.tower, world)) found += 1;
+        if ((Tower_HasTarget() at tower.entity)) found += 1;
     }
     ownTower.armed = found;
 }
 
-bool Tower_HasTarget(Tower tower, World world)
+bool Tower_HasTarget() given (Tower tower, World world)
 {
     return world.Has<Enemy>(tower.target);
 }
 
-float3 Tower_Position(Transform transform)
+float3 Tower_Position() given (Transform transform)
 {
     return transform.localPosition;
 }
 
-float Tower_Height(Transform transform)
+float Tower_Height() given (Transform transform)
 {
     return transform.position.y;
 }
 
-bool Tower_IsDead(Health health)
+bool Tower_IsDead() given (Health health)
 {
     return health.hp <= 0;
 }
 
-bool Tower_Cooled(Tower tower, Time time)
+bool Tower_Cooled() given (Tower tower, Time time)
 {
     return time.now >= tower.cool;
 }
 
-int Tower_Twice(Tower tower)
+int Tower_Twice() given (Tower tower)
 {
     return Tower_Double(tower.shots);
 }
 
-int Tower_Level(Tower tower, World world)
+int Tower_Level() given (Tower tower, World world)
 {
     if (tower.shots > 2) return 2;
-    if (Tower_HasTarget(tower, world)) return 1;
+    if (Tower_HasTarget()) return 1;
     return 0;
 }
 
-bool Tower_CanShoot(Tower tower, Health health, Time time, World world)
+bool Tower_CanShoot() given (Tower tower, Health health, World world)
 {
-    return Tower_HasTarget(tower, world) && Tower_Cooled(tower, time) && !Tower_IsDead(health);
+    return Tower_HasTarget() && Tower_Cooled() && !Tower_IsDead();
 }
 
-int Tower_TargetWorth(Tower tower, World world)
+int Tower_TargetWorth() given (Tower tower, World world)
 {
     return world.TryGet<Enemy>(tower.target, out var target) ? target.worth : -1;
 }
 
-Entity Tower_Me(Entity self)
+Entity Tower_Me() given (Entity self)
 {
     return self;
 }
 
-int Tower_Weighed(Tower tower)
+int Tower_Weighed() given (Tower tower)
 {
     return Tower_Weigh(tower);
 }
 
-int Tower_Guard(World world, Entity self)
+int Tower_Guard() given (World world, Entity self)
 {
     return world.TryGet<Health>(self, out var health) ? health.hp : -1;
 }

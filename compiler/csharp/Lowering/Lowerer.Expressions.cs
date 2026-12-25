@@ -73,9 +73,6 @@ namespace PurrNet.Cheetah.CSharp
             // An element of a list the statement has taken out to change (Lowerer.Data.Changed.cs)
             if (dataTaken.Count > 0 && dataTaken.TryGetValue(e, out var taken))
                 return taken;
-            // What C# works out before a change of another entity made on the line before (Identity.Before)
-            if (SpilledBefore(e) is string before)
-                return before;
             // Code kept in a field: a method or a lambda made a value, `null`, a test against it, a call (Identity.Events.Code)
             if (CodeValue(e) is string kept)
                 return kept;
@@ -817,24 +814,20 @@ namespace PurrNet.Cheetah.CSharp
                     ?? UnityEventOfUnity(call, method) ?? $"`{method.ContainingType.ToDisplayString()}.{method.Name}` {NotTheGames(method.ContainingType)}");
                 return "default";
             }
-            // What the function is handed with no parameter written (the tick's clock, for one that reads
-            // Match.deltaTime) is passed first
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             if (original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && original.MethodKind == MethodKind.Ordinary)
             {
-                var hidden = HiddenArguments(Known(original), null, call);
+                // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
+                // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
+                if (IsMember(original))
+                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(Known(original), call).Concat(CallArguments(call, method))) + ")";
+                Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
                 {
                     Reach(original);
-                    hidden.Add(Expression(on.Expression));
-                    hidden.AddRange(CallArguments(call, method));
-                    return Reference(original) + (on.Name is GenericNameSyntax typed ? TypeArguments(typed, call) : "") + "(" + string.Join(", ", hidden) + ")";
-                }
-                if (hidden.Count > 0)
-                {
-                    hidden.AddRange(CallArguments(call, method));
-                    return Callee(call, method) + "(" + string.Join(", ", hidden) + ")";
+                    return Reference(original) + (on.Name is GenericNameSyntax typed ? TypeArguments(typed, call) : "")
+                        + "(" + string.Join(", ", CallArguments(call, method).Prepend(Expression(on.Expression))) + ")";
                 }
             }
             return Callee(call, method) + "(" + Arguments(call) + ")";
@@ -866,7 +859,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A call's arguments. An identity handed to a method of the game's is the component where the method reads
         // and writes its fields, and the entity where it uses it as a reference.
-        IEnumerable<string> CallArguments(InvocationExpressionSyntax call, IMethodSymbol method)
+        IEnumerable<string> CallArguments(InvocationExpressionSyntax call, IMethodSymbol method, Dispatcher through = null)
         {
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             bool own = original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original);
@@ -892,9 +885,16 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 else if (declared != null && IsIdentity(declared.Type) && !IsReferenceParameter(declared))
                 {
-                    list.Add((argument.NameColon != null ? argument.NameColon.Name.Identifier.ValueText + ": " : "") + ComponentArgument(argument.Expression, declared));
+                    // (or its entity alone, where a body it may run takes that: Identity.Inherit)
+                    string named = argument.NameColon != null ? argument.NameColon.Name.Identifier.ValueText + ": " : "";
+                    if (through != null && through.Whole.Contains(declared.Ordinal))
+                    {
+                        list.Add(named + EntityText(argument.Expression));
+                        continue;
+                    }
+                    list.Add(named + ComponentArgument(argument.Expression, declared, through));
                     // ...and beside it its entity, where the method is handed that (Identity.Entities, Handed)
-                    if (HandedArgument(argument.Expression, declared) is string entity)
+                    if (through == null && HandedArgument(argument.Expression, declared) is string entity)
                         list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
                 }
                 else

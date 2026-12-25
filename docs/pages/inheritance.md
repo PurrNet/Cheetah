@@ -552,8 +552,8 @@ A field, a list and a parameter can be of an interface: it's a reference to the 
   kind (PCS0501): mark the base's `virtual` and write `override`, or give the member its own name.
 - **An abstract method called where no class the code runs for gives it a body** (PCS0501): give it a body under that
   class, or make it `virtual` with a body in the base.
-- **A `[Command]` overridden, or one that calls what a class under overrides** (PCS0501): a command is one for every
-  class. Send an event in it and hear it in a `virtual` `[On<T>]` method each class overrides.
+- **A `[Command]` overridden** (PCS0501): a command is one for every class. Call a `virtual` method in it, which each
+  class overrides.
 - **A generic simulated class** (PCS0500): write a class for each type, with what they share in a base class.
 - **`is` or `as` on the method's own object** (PCS0534): write a virtual method each class overrides.
 :::
@@ -564,16 +564,14 @@ A field, a list and a parameter can be of an interface: it's a reference to the 
 
 :::godot
 - **`super` of a function no script above has** (PGD0081).
-- **A function that a command of the base reaches, written again under it** (PGD0080): a command is one for every
-  script. Emit a signal in the command and handle it in a function each script writes again.
 :::
 
 :::web
 - **`this instanceof Coin`** in a method a class under overrides (PTS0002): override the method instead.
 - **`spawn` of an abstract class** (PTS0002); **`instanceof` of a class the reference can never be** (PTS0002).
 - **An override marked as another kind** (PTS0004): leave its mark out.
-- **A `@command` overridden, or one that calls what a class under overrides** (PTS0004): send an event in it and hear
-  it in an `@on(...)` method each class overrides.
+- **A `@command` overridden** (PTS0004): a command is one for every class. Call a method in it that each class
+  overrides.
 - **A field a class above declares, declared again** (PTS0008); **an event or an input class under another** (PTS0008).
 :::
 

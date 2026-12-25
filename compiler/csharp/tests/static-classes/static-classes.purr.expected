@@ -32,7 +32,7 @@ system Left_Go(mut Crate crate)
 [Tick]
 system Left_Then(mut Crate crate, World world)
 {
-    crate.x = Left_Through(world, PurrHeard { who = default, which = 1 }, crate.x) + Left_Spawn(int(Left_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
+    crate.x = Left_Through(PurrHeard { who = default, which = 1 }, crate.x) + Left_Spawn(int(Left_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
 }
 
 event(Hit hit) Left_Heard(mut Crate crate)
@@ -56,7 +56,7 @@ system Right_Go(mut Crate crate)
 [Tick]
 system Right_Then(mut Crate crate, World world)
 {
-    crate.z = Right_Through(world, PurrHeard { who = default, which = 1 }, crate.z) + Right_Through(world, PurrHeard { who = default, which = 2 }, crate.z) + Right_Spawn(int(Right_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
+    crate.z = Right_Through(PurrHeard { who = default, which = 1 }, crate.z) + Right_Through(PurrHeard { who = default, which = 2 }, crate.z) + Right_Spawn(int(Right_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
 }
 
 [Tick]
@@ -126,9 +126,9 @@ int Left_Doubled(int x)
     return x * 2;
 }
 
-int Left_Through(World world, PurrHeard of, int x)
+int Left_Through(PurrHeard of, int x) given (World world)
 {
-    return Left_Through_of_call(of, world, x);
+    return Left_Through_of_call(of, x);
 }
 
 int Left_Spawn(int x)
@@ -158,9 +158,9 @@ int Right_Doubled(int x, int more)
 
 const int Crate_Most = 3;
 
-int Right_Through(World world, PurrHeard of, int x)
+int Right_Through(PurrHeard of, int x) given (World world)
 {
-    return Right_Through_of_call(of, world, x);
+    return Right_Through_of_call(of, x);
 }
 
 int Right_Spawn(int x)
@@ -204,7 +204,7 @@ const int Right_Math_Far_Most = 5;
 const int Near_Math_Most = 6;
 
 // `of` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Left_Through_of_call(PurrHeard heard, World world, int value0)
+int Left_Through_of_call(PurrHeard heard, int value0)
 {
     mut int result = default;
     switch (heard.which)
@@ -217,7 +217,7 @@ int Left_Through_of_call(PurrHeard heard, World world, int value0)
 }
 
 // `of` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Right_Through_of_call(PurrHeard heard, World world, int value0)
+int Right_Through_of_call(PurrHeard heard, int value0)
 {
     mut int result = default;
     switch (heard.which)

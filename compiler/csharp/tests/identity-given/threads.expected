@@ -1,0 +1,5 @@
+Game_Each (once)
+Summer_Sums (per entity): across threads
+Tally_Counts (per entity): across threads
+Twice_Counts (per entity): across threads
+Watcher_Watches (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start

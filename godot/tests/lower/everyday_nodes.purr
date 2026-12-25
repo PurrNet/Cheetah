@@ -11,22 +11,22 @@ component Fleet
 }
 
 [Tick]
-system Fleet__step(mut Fleet fleet, mut World world, query (with Ship) everyShip)
+system Fleet__step(mut Fleet fleet, query (with Ship) everyShip)
 {
-    if (Ship_get_afloat__value(world.Get<Ship>(fleet.flagship)))
+    if ((Ship_get_afloat__value() at fleet.flagship))
     {
-        Godot.Call_Ship_hit(world, fleet.flagship, 1, 0.5);
-        Godot.Call_Ship_hit(world, fleet.flagship, 3, 0.5);
+        Ship_hit(1, 0.5) at fleet.flagship;
+        Ship_hit(3, 0.5) at fleet.flagship;
     }
-    Ship_report(fleet.counts, 2, world.Get<Ship>(fleet.flagship));
+    Ship_report(fleet.counts, 2) at fleet.flagship;
     mut List<int> seen = [];
-    Ship_report(seen, 4, world.Get<Ship>(fleet.flagship));
+    Ship_report(seen, 4) at fleet.flagship;
     fleet.counts.Add(seen.count + Ship_worth(2));
     foreach (var ship in everyShip)
     {
-        if (Ship_get_afloat__value(world.Get<Ship>(ship.entity)))
+        if ((Ship_get_afloat__value() at ship.entity))
         {
-            Godot.Call_Ship_hit(world, ship.entity, 2, 1.0);
+            Ship_hit(2, 1.0) at ship.entity;
         }
     }
 }
@@ -36,17 +36,17 @@ component Ship
     int hp = 3;
 }
 
-bool Ship_get_afloat__value(Ship ship)
+bool Ship_get_afloat__value() given (Ship ship)
 {
     return ship.hp > 0;
 }
 
-void Ship_hit(int by, float scale, mut Ship ship)
+void Ship_hit(int by, float scale) given (mut Ship ship)
 {
     ship.hp -= int(by * scale);
 }
 
-void Ship_report(mut List<int> into, int from, Ship ship)
+void Ship_report(mut List<int> into, int from) given (Ship ship)
 {
     into.Add(ship.hp + from);
 }
@@ -69,12 +69,3 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
-
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
-{
-    void Call_Ship_hit(mut World world, Entity e, int a0, float a1)
-    {
-        world.Edit<Ship>(e, c0) { Ship_hit(a0, a1, c0); }
-    }
-}

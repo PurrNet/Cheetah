@@ -113,7 +113,7 @@ system Named_Step(mut Named named)
     mut int count4 = 0;
     foreach (var item2 in named.numbers)
     {
-        if (Named_Near(named, item2)) count4 += 1;
+        if (Named_Near(item2)) count4 += 1;
     }
     named.near = count4;
     mut int item = 0;
@@ -128,7 +128,7 @@ system Named_Step(mut Named named)
     mut bool all = true;
     foreach (var item2 in named.numbers)
     {
-        if (!Named_Near(named, item2))
+        if (!Named_Near(item2))
         {
             all = false;
             break;
@@ -138,7 +138,7 @@ system Named_Step(mut Named named)
     mut bool any2 = false;
     foreach (var item2 in named.numbers)
     {
-        if (Named_Near(named, item2))
+        if (Named_Near(item2))
         {
             any2 = true;
             break;
@@ -154,7 +154,7 @@ system Named_Step(mut Named named)
     mut int count6 = 0;
     foreach (var item2 in named.numbers)
     {
-        if (Named_Step_Within(named, limit, item2)) count6 += 1;
+        if (Named_Step_Within(limit, item2)) count6 += 1;
     }
     named.local = count5 * 100 + count6;
     if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item22) { return Rules_IsOdd(item22); };
@@ -217,8 +217,8 @@ system Phases_Step(mut Phases phases)
             phases.dead++;
             break;
     }
-    Phases_Text(phases, phases.ticks % 3 == 0 ? "sword" : phases.ticks % 3 == 1 ? "axe" : "bow");
-    Phases_Size(phases, phases.ticks % 13);
+    Phases_Text(phases.ticks % 3 == 0 ? "sword" : phases.ticks % 3 == 1 ? "axe" : "bow");
+    Phases_Size(phases.ticks % 13);
     phases.returned += Phases_Kind(phases.ticks % 5);
 }
 
@@ -237,10 +237,10 @@ system Waited_Step(mut Waited waited, Time time)
     waited.ticks++;
     if (waited.ticks == 2)
     {
-        Waited_Step_Beat(waited, 5);
-        Waited_Beat2(waited, 5);
+        Waited_Step_Beat(5);
+        Waited_Beat2(5);
     }
-    Waited_Step_Count(waited, time, 2.0);
+    Waited_Step_Count(2.0);
     waited.clock2 += time.delta * 2.0;
 }
 
@@ -268,24 +268,24 @@ component Within
 system Within_Step(mut Within within)
 {
     within.ticks++;
-    within.twice = Within_Step_Twice(within, within.ticks) + Within_Step_Twice(within, 2);
+    within.twice = Within_Step_Twice(within.ticks) + Within_Step_Twice(2);
     mut int total = within.ticks % 6;
     mut List<int> found = [];
-    Within_Step_Spend(within, total, found, 2);
-    Within_Step_Spend(within, total, found, 1);
+    Within_Step_Spend(total, found, 2);
+    Within_Step_Spend(total, found, 1);
     within.summed += total * 10 + found.count;
     if (within.bag.count > 9) within.bag.Clear();
-    within.kept = Within_Step_Both(within, within.ticks);
+    within.kept = Within_Step_Both(within.ticks);
     for (int i = 0; i < within.cells.count; i++) within.cells[i] = (i * 7 + within.ticks) % 3;
     mut int steps = 0;
-    Within_Step_Fill(within, steps, within.ticks % 12);
+    Within_Step_Fill(steps, within.ticks % 12);
     within.walked += steps;
-    within.optional = Within_Step_Paid(within, total, 1) + Within_Step_Paid(within, total, 2, more: true) + Within_Step_Paid(within, total, b: 3, a: 1);
-    within.ready = Within_Step_Ready(within, total);
+    within.optional = Within_Step_Paid(total, 1) + Within_Step_Paid(total, 2, more: true) + Within_Step_Paid(total, b: 3, a: 1);
+    within.ready = Within_Step_Ready(total);
     within.worth = within.loot.Worth(within.ticks);
     within.loot.weight = within.ticks % 7;
     within.power = 3 + within.ticks % 4;
-    Within_Nested(within, within.ticks);
+    Within_Nested(within.ticks);
 }
 
 struct Loot
@@ -330,7 +330,7 @@ int Rules_Bigger(int a, int b)
     return a > b ? a : b;
 }
 
-bool Named_Near(Named named, int n)
+bool Named_Near(int n) given (Named named)
 {
     return n % 10 <= named.reach;
 }
@@ -350,7 +350,7 @@ bool Named_Step_Under(int limit, int n)
     return n < limit;
 }
 
-bool Named_Step_Within(Named named, int limit, int n)
+bool Named_Step_Within(int limit, int n) given (Named named)
 {
     return n < named.reach + limit;
 }
@@ -363,7 +363,7 @@ enum Phase
     Dead,
 }
 
-void Phases_Text(mut Phases phases, string id)
+void Phases_Text(string id) given (mut Phases phases)
 {
     if (id == "sword")
     {
@@ -380,7 +380,7 @@ void Phases_Text(mut Phases phases, string id)
     }
 }
 
-void Phases_Size(mut Phases phases, int n)
+void Phases_Size(int n) given (mut Phases phases)
 {
     if (n > 8)
     {
@@ -423,7 +423,7 @@ int Phases_Kind(int n)
     }
 }
 
-async void Waited_Step_Beat(mut Waited waited, int times)
+async void Waited_Step_Beat(int times) given (mut Waited waited)
 {
     for (int i = 0; i < times; i++)
     {
@@ -432,7 +432,7 @@ async void Waited_Step_Beat(mut Waited waited, int times)
     }
 }
 
-async void Waited_Beat2(mut Waited waited, int times)
+async void Waited_Beat2(int times) given (mut Waited waited)
 {
     for (int i = 0; i < times; i++)
     {
@@ -441,17 +441,17 @@ async void Waited_Beat2(mut Waited waited, int times)
     }
 }
 
-void Waited_Step_Count(mut Waited waited, Time time, float by)
+void Waited_Step_Count(float by) given (mut Waited waited, Time time)
 {
     waited.clock += time.delta * by;
 }
 
-int Within_Step_Twice(Within within, int a)
+int Within_Step_Twice(int a) given (Within within)
 {
     return a * within.power;
 }
 
-void Within_Step_Spend(mut Within within, mut int total, mut List<int> found, int cost)
+void Within_Step_Spend(mut int total, mut List<int> found, int cost) given (mut Within within)
 {
     if (total < cost) return;
     total -= cost;
@@ -460,63 +460,63 @@ void Within_Step_Spend(mut Within within, mut int total, mut List<int> found, in
     within.bag.Add(total);
 }
 
-int Within_Step_Both(mut Within within, int n)
+int Within_Step_Both(int n) given (mut Within within)
 {
-    return Within_Step_Called(within, n) + Within_Step_Twice(within, n);
+    return Within_Step_Called(n) + Within_Step_Twice(n);
 }
 
-void Within_Step_Fill(mut Within within, mut int steps, int at)
+void Within_Step_Fill(mut int steps, int at) given (mut Within within)
 {
     if (at < 0 || at >= within.cells.count || within.cells[at] == 2) return;
     within.cells[at] = 2;
     steps++;
     within.filled++;
-    Within_Step_Fill(within, steps, at - 1);
-    Within_Step_Fill(within, steps, at + 1);
+    Within_Step_Fill(steps, at - 1);
+    Within_Step_Fill(steps, at + 1);
 }
 
-int Within_Step_Paid(Within within, int total, int a, int b = 5, bool more = false)
+int Within_Step_Paid(int total, int a, int b = 5, bool more = false) given (Within within)
 {
     return a * 100 + b * within.power + (more ? 1 : 0) + total;
 }
 
-bool Within_Step_Ready(Within within, int total)
+bool Within_Step_Ready(int total) given (Within within)
 {
     return within.power > 4 && within.spent > total;
 }
 
-void Within_Nested(mut Within within, int by)
+void Within_Nested(int by) given (mut Within within)
 {
     if (by % 2 == 0)
     {
         mut int left = by;
-        within.block += Within_Nested_Take(within, left) + Within_Nested_Take(within, left) + left;
+        within.block += Within_Nested_Take(left) + Within_Nested_Take(left) + left;
     }
     else
     {
         int left = 100;
-        within.block -= Within_Nested_Take2(within, left);
+        within.block -= Within_Nested_Take2(left);
     }
 }
 
-int Within_Step_Called(mut Within within, int n)
+int Within_Step_Called(int n) given (mut Within within)
 {
     within.called++;
-    return Within_Boost(within, n) + within.power + Within_Half(n);
+    return Within_Boost(n) + within.power + Within_Half(n);
 }
 
-int Within_Nested_Take(Within within, mut int left)
+int Within_Nested_Take(mut int left) given (Within within)
 {
     left--;
     return left + within.power;
 }
 
-int Within_Nested_Take2(Within within, int left)
+int Within_Nested_Take2(int left) given (Within within)
 {
     return left + within.spent;
 }
 
-int Within_Boost(Within within, int by)
+int Within_Boost(int by) given (Within within)
 {
     return within.power + by;
 }

@@ -563,6 +563,14 @@ static bool task_entity_steady(const expr *e)
     }
 }
 
+// `entity`, whatever its caller knows it as: `Entity<Transform>(foe)` is `foe`
+static const expr *task_entity_itself(const expr *entity)
+{
+    while (entity->kind == E_CALL && entity->call == CALL_CONSTRUCT && entity->ctor == CTOR_ENTITY_OF && entity->args.count == 1)
+        entity = entity->args.items[0];
+    return entity;
+}
+
 // Whether two arguments name components of one entity that Edits listed before one block give: each Edit's block is
 // the next one alone, so nothing runs between the two and the same expression is the same entity
 static bool task_edits_one(const expr *one, const expr *other)
@@ -570,7 +578,8 @@ static bool task_edits_one(const expr *one, const expr *other)
     const param *a = one && one->kind == E_NAME && one->bind == BIND_PARAM ? one->param : NULL;
     const param *b = other && other->kind == E_NAME && other->bind == BIND_PARAM ? other->param : NULL;
     if (!a || !b || !a->edit || !b->edit) return false;
-    const expr *const entity = a->edit->args.items[0], *const same = b->edit->args.items[0];
+    const expr *const entity = task_entity_itself(a->edit->args.items[0]);
+    const expr *const same = task_entity_itself(b->edit->args.items[0]);
     if (!task_entity_steady(entity) || !pure_same_expr(entity, same)) return false;
     for (int turn = 0; turn < 2; turn++) {
         const expr *e = turn ? b->edit : a->edit;

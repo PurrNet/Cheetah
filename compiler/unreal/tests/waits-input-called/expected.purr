@@ -1,0 +1,62 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "waits-input-called"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AWrong
+{
+    Entity Other;
+    int Hp = 3;
+}
+
+component AWorse
+{
+}
+
+async event(Spawned) AWrong_Reads(with AWrong, with Owner)
+{
+    await Wait.Ticks(1);
+    if (AWrong_Pressed())
+    {
+        return;
+    }
+}
+
+[Tick]
+system AWrong_Looks(mut AWrong self, World purrWorld, with Owner)
+{
+    if ((purrWorld.Has<AWrong>(self.Other)) && (AWrong_Pressed() at self.Other))
+    {
+        self.Hp -= 1;
+    }
+}
+
+[Tick]
+system AWrong_Asks(mut AWrong self, World purrWorld, with Owner)
+{
+    if ((purrWorld.Has<AWrong>(self.Other)) && (AWrong_Fires_any() at self.Other))
+    {
+        self.Hp -= 1;
+    }
+}
+
+bool AWrong_Pressed() given (Devices purrDevices)
+{
+    return purrDevices.keyboard.f.pressed;
+}
+
+bool AWrong_Fires()
+{
+    return false;
+}
+
+bool AWorse_Fires()
+{
+    return AWrong_Pressed();
+}
+
+bool AWrong_Fires_any() given (Entity<AWrong> purrTarget) = AWorse: AWorse_Fires, AWrong_Fires;
+

@@ -41,7 +41,7 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<Captured> quiet = new HashSet<Captured>();
         readonly Dictionary<ITypeSymbol, bool> plainState = new Dictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
 
-        bool Tests => code != null && code.World != Access.Write;
+        bool Tests => code != null && !ChangesWorld;
 
         // The rows of the loops over a query that the code being written is inside, innermost last (Identity.Entities,
         // `Found`; Identity.Tags, `TagLoop`; Lowerer.Linq.cs, `ChainForeach`)

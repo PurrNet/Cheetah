@@ -18,12 +18,12 @@ component Guard
 }
 
 [Tick]
-system Guard__step(mut Guard guard, Time time)
+system Guard__step(mut Guard guard)
 {
-    Guard_machine_Run(guard, time, this);
+    Guard_machine_Run();
 }
 
-void Guard_patrol(mut Guard guard)
+void Guard_patrol() given (mut Guard guard)
 {
     if (guard.sees)
     {
@@ -31,12 +31,12 @@ void Guard_patrol(mut Guard guard)
     }
 }
 
-void Guard_shout(mut Guard guard)
+void Guard_shout() given (mut Guard guard)
 {
     guard.shouts += 1;
 }
 
-void Guard_chase(mut Guard guard, Time time, Entity me)
+void Guard_chase() given (mut Guard guard, Time time, Entity me)
 {
     guard.steps += 1;
     if (guard.purrMachine_machine.TicksIn(time.tick) >= 30)
@@ -45,12 +45,12 @@ void Guard_chase(mut Guard guard, Time time, Entity me)
     }
 }
 
-void Guard_calm(mut Guard guard)
+void Guard_calm() given (mut Guard guard)
 {
     guard.calms += 1;
 }
 
-void Guard_swing(mut Guard guard, Entity me)
+void Guard_swing() given (mut Guard guard, Entity me)
 {
     guard.swings += 1;
     if (guard.swings % 10 == 0)
@@ -63,13 +63,13 @@ void Guard_swing(mut Guard guard, Entity me)
     }
 }
 
-void Guard_machine_Run(mut Guard guard, Time time, Entity me)
+void Guard_machine_Run() given (mut Guard guard, Time time)
 {
     machine (guard.purrMachine_machine, guard.mode, time.tick)
     {
-        case Guard_Mode.PATROL: simulate Guard_patrol(guard);
-        case Guard_Mode.CHASE: enter Guard_shout(guard); simulate Guard_chase(guard, time, me); exit Guard_calm(guard);
-        case Guard_Mode.ATTACK: simulate Guard_swing(guard, me);
+        case Guard_Mode.PATROL: simulate Guard_patrol();
+        case Guard_Mode.CHASE: enter Guard_shout(); simulate Guard_chase(); exit Guard_calm();
+        case Guard_Mode.ATTACK: simulate Guard_swing();
     }
 }
 

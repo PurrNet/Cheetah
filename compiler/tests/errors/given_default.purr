@@ -1,0 +1,7 @@
+// expect: what a function is given can't have a default
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int F() given (Unit u = default) { return 1; }

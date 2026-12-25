@@ -17,20 +17,20 @@ component Guard
 [Tick]
 system Guard__step(mut Guard guard, Time time, without Captain)
 {
-    Guard_look(guard);
-    Guard_machine_Run(guard, time);
+    Guard_look();
+    Guard_machine_Run();
     if (guard.purrMachine_machine.TicksIn(time.tick) > 100)
     {
         guard.purrMachine_machine.Restart();
     }
 }
 
-void Guard_look(mut Guard guard)
+void Guard_look() given (mut Guard guard)
 {
     guard.sees = guard.steps > 3;
 }
 
-void Guard_patrol(mut Guard guard)
+void Guard_patrol() given (mut Guard guard)
 {
     guard.steps += 1;
     if (guard.sees)
@@ -39,7 +39,7 @@ void Guard_patrol(mut Guard guard)
     }
 }
 
-void Guard_chase(mut Guard guard)
+void Guard_chase() given (mut Guard guard)
 {
     if (!guard.sees)
     {
@@ -54,25 +54,25 @@ component Captain
 [Tick]
 system Captain__step(with Captain, mut Guard guard, Time time)
 {
-    Captain_look(guard);
-    Guard_machine_Run(guard, time);
+    Captain_look();
+    Guard_machine_Run();
     if (guard.purrMachine_machine.TicksIn(time.tick) > 100)
     {
         guard.purrMachine_machine.Restart();
     }
 }
 
-void Captain_look(mut Guard guard)
+void Captain_look() given (mut Guard guard)
 {
     guard.sees = true;
 }
 
-void Guard_machine_Run(mut Guard guard, Time time)
+void Guard_machine_Run() given (mut Guard guard, Time time)
 {
     machine (guard.purrMachine_machine, guard.mode, time.tick)
     {
-        case Guard_Mode.PATROL: simulate Guard_patrol(guard);
-        case Guard_Mode.CHASE: simulate Guard_chase(guard);
+        case Guard_Mode.PATROL: simulate Guard_patrol();
+        case Guard_Mode.CHASE: simulate Guard_chase();
     }
 }
 

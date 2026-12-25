@@ -39,25 +39,19 @@ system Hub_OnTick(mut Hub hub, mut World world, mut HubStatics hubStatics, witho
     {
         foreach (var sentHealth in AllUnderWithHealth(world, this))
         {
-            world.Edit<Health>(sentHealth, health)
-            {
-                Health_Heal(health, 1);
-            }
+            Health_Heal(1) at sentHealth;
         }
         foreach (var sentShield in AllUnderWithShield(world, this))
         {
-            world.Edit<Shield>(sentShield, shield)
-            {
-                Shield_Heal(shield, 1);
-            }
+            Shield_Heal(1) at sentShield;
         }
     }
     if (hub.ticks == 1)
     {
         hubStatics.marks = 0;
         {
-            foreach (var sentHealth in AllUnderWithHealth(world, this)) Health_Mark(world.Get<Health>(sentHealth), hubStatics);
-            foreach (var sentShield in AllUnderWithShield(world, this)) Shield_Mark(world.Get<Shield>(sentShield), hubStatics);
+            foreach (var sentHealth in AllUnderWithHealth(world, this)) Health_Mark() at sentHealth;
+            foreach (var sentShield in AllUnderWithShield(world, this)) Shield_Mark() at sentShield;
         }
         hub.down = hubStatics.marks;
     }
@@ -65,8 +59,8 @@ system Hub_OnTick(mut Hub hub, mut World world, mut HubStatics hubStatics, witho
     {
         hubStatics.marks = 0;
         {
-            foreach (var sentHealth in AllAboveWithHealth(world, hub.leaf)) Health_Mark(world.Get<Health>(sentHealth), hubStatics);
-            foreach (var sentShield in AllAboveWithShield(world, hub.leaf)) Shield_Mark(world.Get<Shield>(sentShield), hubStatics);
+            foreach (var sentHealth in AllAboveWithHealth(world, hub.leaf)) Health_Mark() at sentHealth;
+            foreach (var sentShield in AllAboveWithShield(world, hub.leaf)) Shield_Mark() at sentShield;
         }
         hub.up = hubStatics.marks;
     }
@@ -84,17 +78,11 @@ system Leafer_Climb(mut World world, with Leafer, without UnityEngine.Inactive)
 {
     foreach (var sentHealth in AllAboveWithHealth(world, this))
     {
-        world.Edit<Health>(sentHealth, health)
-        {
-            Health_Heal(health, 10);
-        }
+        Health_Heal(10) at sentHealth;
     }
     foreach (var sentShield in AllAboveWithShield(world, this))
     {
-        world.Edit<Shield>(sentShield, shield)
-        {
-            Shield_Heal(shield, 10);
-        }
+        Shield_Heal(10) at sentShield;
     }
 }
 
@@ -104,22 +92,22 @@ component Shield
     int points;
 }
 
-void Health_Heal(mut Health health, int amount)
+void Health_Heal(int amount) given (mut Health health)
 {
     health.hp += amount;
 }
 
-void Shield_Heal(mut Shield shield, int amount)
+void Shield_Heal(int amount) given (mut Shield shield)
 {
     shield.points += amount;
 }
 
-void Health_Mark(Health health, mut HubStatics hubStatics)
+void Health_Mark() given (Health health, mut HubStatics hubStatics)
 {
     hubStatics.marks = hubStatics.marks * 10 + health.id;
 }
 
-void Shield_Mark(Shield shield, mut HubStatics hubStatics)
+void Shield_Mark() given (Shield shield, mut HubStatics hubStatics)
 {
     hubStatics.marks = hubStatics.marks * 10 + shield.id;
 }

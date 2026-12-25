@@ -419,7 +419,7 @@ static void put_timers_order(lowering *l)
         const decl *d = l->prog.decls.items[i];
         for (int k = 0; d->simulated && d->used && k < d->methods.count; k++) {
             const method *x = d->methods.items[k];
-            if (x->mark == M_SIMULATE && !x->pure && !x->times && !x->ends) sb_printf(&all, "%s" STR_FMT "_" STR_FMT, all.len ? ", " : "", STR_ARG(d->name), STR_ARG(x->name));
+            if (x->mark == M_SIMULATE && !x->pure && !x->times && !x->ends) put_run_names(l, &all, x);
         }
     }
     if (all.len) put(l, (loc){0}, "[After(%s)]", all.data);

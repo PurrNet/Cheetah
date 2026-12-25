@@ -1005,6 +1005,11 @@ static void parse_params(parser *p, method *m)
         one.refers = take(p, "&") || take(p, "&&");
         one.changes = one.refers && !fixed;
         if (p->t->kind == T_NAME) one.name = p->t++->s;
+        else { // `void Hear(const FTold&)`, which its body never names
+            sb unused = {0};
+            sb_printf(&unused, CPP_UNUSED "%d", m->params.count + 1);
+            one.name = str_from(unused.data);
+        }
         if (take(p, "=")) one.value = p->t;
         if (one.value) while (!tok_is(p->t, ",") && !tok_is(p->t, ")") && p->t->kind != T_EOF) p->t = tok_is(p->t, "(") ? cpp_past(p->t) : p->t + 1;
         vec_push(m->params, one);

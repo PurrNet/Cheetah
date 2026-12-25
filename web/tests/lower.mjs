@@ -1,6 +1,7 @@
 // The TypeScript front end's tests: each folder of tests/lower is a project whose simulated
 // TypeScript is lowered. One with expected.purr lowers to exactly that, with no problem, and purr builds it with no
-// warning; one without expects the problems its `// expect: PTS0000` comments name, each at its line, and no others.
+// warning; one without expects the problems its `// expect: PTS0000` comments name (PURR, one purr says of what the
+// lowering let through), each at its line, and no others.
 // What purr bakes beside the game (an animator's controllers) is expected.purrbake, and what purr refuses of it is
 // expected as the lowering's own problems are. expected.untested is each use of a reference purrc sees no test of, checked
 // with --purrc.
@@ -46,7 +47,7 @@ for (const name of only ? [only] : readdirSync(cases).sort()) {
     const expectedFile = join(folder, 'expected.purr');
     const said = lowered.problems.map(p => `${relative(folder, p.file).replace(/\\/g, '/')}:${p.line}: ${p.code} ${p.message}`);
     // (one purr refuses lowers with no problem)
-    const refused = readdirSync(join(folder, 'src')).some(file => readFileSync(join(folder, 'src', file), 'utf8').includes('// expect: PTS'));
+    const refused = readdirSync(join(folder, 'src')).some(file => readFileSync(join(folder, 'src', file), 'utf8').search(/\/\/ expect: (PTS|PURR)/) >= 0);
     if (existsSync(expectedFile) || update && !lowered.problems.length && !refused) {
         if (lowered.problems.length) {
             fail(`${name} lowers with no problem`, said.join('\n'));
@@ -96,7 +97,7 @@ for (const name of only ? [only] : readdirSync(cases).sort()) {
         // ...and each function the TypeScript's name for it, where the TypeScript wrote it
         const named = new Set(lowered.map.split('\n').filter(l => l.startsWith('name\t')).map(l => l.split('\t')[1]));
         const unnamed = lines.findIndex((line, i) => {
-            const its = /^\w.*\W(\w+)\([^()]*\)$/.exec(line)?.[1]; // The name before the last parentheses: `event(Hit hit) Tower_hit(...)`
+            const its = /^\w.*\W(\w+)\([^()]*\)$/.exec(line.replace(/ given \(.*$/, ''))?.[1]; // The name before the last parentheses: `event(Hit hit) Tower_hit(...)`
             return its && originAt(lowered.map, i + 1) && !/^purr/i.test(its) && !named.has(its);
         });
         if (unnamed >= 0) fail(`${name}'s functions are called what the TypeScript calls them`, `line ${unnamed + 1}: ${lines[unnamed]}`);
@@ -132,9 +133,13 @@ for (const name of only ? [only] : readdirSync(cases).sort()) {
     // A folder of refusals: the codes its comments expect, at their lines. What the lowering lets through, purr refuses
     const problems = [...lowered.problems];
     if (!problems.length && (purr || purrc)) {
-        const baked = join(written(name, lowered), BAKED);
+        const gen = written(name, lowered);
+        const from = join(gen, lowered.assets.has(BAKED) ? BAKED : 'game.purr');
+        writeFileSync(join(gen, 'game.purr.map'), lowered.map);
         // From the project, as the plugin runs it: its places are said from there
-        const { messages } = await runPurr(purr ?? purrc, purr ? ['bake', baked] : ['--schedule', baked], folder);
+        const { messages } = purrc
+            ? await runPurr(purrc, ['--schedule', from, '--packages', resolve(web, '..', 'packages')], folder)
+            : await runPurr(purr, from.endsWith(BAKED) ? ['bake', from] : ['schedule', gen], folder);
         for (const p of messages) {
             const code = p.code ?? 'PURR', message = p.words ?? p.text;
             problems.push({ file: p.file ?? folder, line: p.line ?? 0, code, message });
@@ -147,9 +152,9 @@ for (const name of only ? [only] : readdirSync(cases).sort()) {
     const expected = [];
     for (const file of readdirSync(join(folder, 'src'))) {
         readFileSync(join(folder, 'src', file), 'utf8').split(/\r?\n/).forEach((line, i) => {
-            const m = /\/\/ expect: ((?:PTS\d{4} ?)+)/.exec(line);
+            const m = /\/\/ expect: ((?:(?:PTS\d{4}|PURR) ?)+)/.exec(line);
             if (m) for (const code of m[1].trim().split(' ')) expected.push(`src/${file}:${i + 1}: ${code}`);
-            const hint = /\/\/ expect: (PTS\d{4}) includes: (.+)/.exec(line);
+            const hint = /\/\/ expect: (PTS\d{4}|PURR) includes: (.+)/.exec(line);
             if (hint) {
                 const at = `src/${file}:${i + 1}: ${hint[1]}`;
                 const messages = said.filter(s => s.startsWith(at));

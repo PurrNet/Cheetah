@@ -496,7 +496,7 @@ if(MODE STREQUAL "lower")
     if(NOT DEFINED PURRC OR NOT EXISTS "${PURRC}" OR NOT DEFINED PACKAGES)
         message(FATAL_ERROR "MODE=lower needs -DPURRC=<purrc executable> and -DPACKAGES=<packages folder>")
     endif()
-    godot("lowering fixtures" 120 --script res://tests/lower_cases.gd -- "${TESTS}/lower" "${OUT}/actual")
+    godot("lowering fixtures" 120 --script res://tests/lower_cases.gd -- "${TESTS}/lower" "${OUT}/actual" "${PURRC}" "${PACKAGES}")
     # This copy has no built game: Simulated.worker and Simulated.start_worker must refuse the call
     godot("workers without a game" 60 --script res://tests/workers_plain.gd)
     godot("view packet text and integer lists" 30 --script res://tests/packet_text.gd)

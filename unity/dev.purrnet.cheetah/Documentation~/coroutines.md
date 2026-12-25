@@ -157,17 +157,19 @@ The coroutine is the other object's, as in Unity: it runs on that object's field
 started it is destroyed, and ends with the object it runs on. It works the same on a field, a local, a parameter,
 and on each object `foreach (var found in FindAll<Target>())` finds.
 
-Write the start on its own line, or keep what it returns in a field: it changes the other object, and a change of
-another object is a statement of its own. **Refused, each with what to write:**
+Your coroutine can wait for another object's: `yield return other.Flash();` runs it in yours, and
+`yield return other.StartCoroutine(other.Flash());` waits for one that is the other object's. What `StartCoroutine`
+returns can be kept in a local or a field, and a method that starts one (`hp += other.Bleed();`) can be called anywhere
+in a line. A coroutine a class under overrides runs as the object's class has it.
+
+**Refused, with what to write:**
 
 - `StartCoroutine(other.Flash())`, one of your object's coroutines running another object's code, and
   `other.StartCoroutine(Flash())`, the other way round. Start it as the object's whose code it is,
   `other.StartCoroutine(other.Flash())`, or give your class a coroutine handed the other object,
   `IEnumerator FlashOf(Target other) { ... other.hp ... }`, started `StartCoroutine(FlashOf(other))`.
-- `yield return other.Flash();` in your coroutine, which would run the other's in yours: keep it in a field and wait
-  for that, `flashing = other.StartCoroutine(other.Flash()); yield return flashing;`.
-- `Coroutine kept = other.StartCoroutine(...)` in a local, and `hp += other.Bleed();` where `Bleed` starts one: keep it
-  in a field, and call the method on its own line.
+- A start by its name of a coroutine a class under overrides, `StartCoroutine(nameof(Flash))`: start it by its call,
+  `StartCoroutine(Flash())`.
 
 ## What a start or a stop costs
 

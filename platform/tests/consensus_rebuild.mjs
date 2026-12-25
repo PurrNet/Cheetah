@@ -91,7 +91,8 @@ const test = (name, run, options = {}) => cases.push(async at => {
     try {
         await run(lay, player);
         check(lay.apart === undefined, `the world came out differently for ${lay.apart}`);
-        check(purrlay || lay.reports > 100, `${lay.reports} worlds were compared`);
+        const least = options.worlds ?? 100; // How long a match lasts is the machine's: this many it has whatever that is
+        check(purrlay || lay.reports > least, `${lay.reports} worlds were compared, and a match here has more than ${least}`);
         check(lay.unknown === undefined, `the relay heard a message of kind ${lay.unknown}`);
         console.log(`ok: ${name}`);
         return true;
@@ -141,7 +142,7 @@ for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change
     const [, why] = await c.line(/^gone \d+, server \d: (.*)/);
     check(/^The players in this room changed the game's code a moment ago\. Join again in a few seconds/.test(why), why);
     await Promise.all([b.done(), c.done()]);
-}, { tools });
+}, { tools, worlds: 60 }); // The 60 ticks the first plays, and more
 
 test('what a view shows goes in at once, asking nobody', async (lay, player) => {
     const a = player('opener', mode, ['open', 'in', 'players:2', 'reloaded', 'ticks:150', 'bump', 'bumps:1', 'players:1', 'leave']);

@@ -13,14 +13,14 @@ component Turret
 [Tick]
 system Turret__step(mut Turret turret, Aim playerInput)
 {
-    Turret_look(turret, playerInput);
+    Turret_look();
     if (playerInput.fire)
     {
         turret.shots += 1;
     }
 }
 
-void Turret_look(mut Turret turret, Aim playerInput)
+void Turret_look() given (mut Turret turret, Aim playerInput)
 {
     turret.target = playerInput.screen0;
 }

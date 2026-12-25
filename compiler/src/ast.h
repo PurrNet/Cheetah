@@ -454,6 +454,12 @@ typedef struct param {
     // the code runs, as it sees the match (blended, or as its event's tick left it)
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
+    bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
+    bool given_refused; // ...that its code can't be given, which was said (given.inc)
+    bool given_reread; // A query's: some read of it is through the World, as its loop changes it (given.inc)
+    bool given_bound;  // A query's `with`, made a binding for a call `at` its rows (given.inc)
+    bool given_kept;   // A query's binding: something reads it as the row has it (given.inc)
+    bool given_named; // Its code names it only as the entity of a call that is given nothing of it (given.inc)
     // A function's query: the queries of systems that run once a tick it's handed, through whatever functions hand
     // it on, that aren't the match's rows as they are (one with a `previous` binding, or whose rows are made for its
     // code): what can keep its plain loops in order (settle_row_callers in check.c, row_loop_why in codegen.c)
@@ -717,6 +723,13 @@ typedef struct command_channel {
     const enum_member *member;
 } command_channel;
 
+// `Aura: Aura_power`, a case of a function that is a dispatch (decl.dispatch): the component, which the last may leave out
+typedef struct dispatch_case {
+    str component;
+    loc component_at;
+    struct expr *function; // Its name, an E_NAME or an E_MEMBER chain
+} dispatch_case;
+
 typedef struct decl {
     // Generated per-invocation causal counter slots: its own places and those of every function that takes a
     // block written into it, each call's apart (codegen.c, causal_copies). The first causal_match of them are
@@ -942,6 +955,16 @@ typedef struct decl {
     // Methods and functions
     struct decl *owner;       // A method's struct or component; NULL for a function
     struct decl *placement_method; // Independently parsed body for a component method's local specialization
+    // What a function is given (given.inc): its clause's parameters as written,
+    // and once worked out, how many of `params` are what it and all it calls are given: the first ones
+    VEC(param) givens;
+    loc given_at;
+    int given_count;
+    VEC(dispatch_case) dispatch; // `= Aura: Aura_power, Weapon_power;` in place of a body
+    struct given_code *given_code;
+    bool given_made;             // It is one of those
+    bool dispatch_hands;         // A dispatch's own, named for it: what looks up for one body what that takes (IHurt_Hurt_any_Body)
+    struct decl *given_wrapper;  // The function made for its calls at another entity whose value is used
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.
@@ -1542,13 +1565,46 @@ typedef struct prefab_instance {
     bool said;                      // Checking it said something, or a Spawn has it as its own tree already
 } prefab_instance;
 
+// A call of a function that is given what it needs, or `at` an entity (given.inc)
+typedef struct given_call {
+    expr *entity;               // `F(...) at entity`: whose components the function is given; NULL once worked out
+    loc at;                     // ...the word
+    expr *held;                 // `F(...) at entity with bag`: that entity's component as the code has it already, or NULL
+    struct given_code *callee;  // The function it calls, while what each is given is worked out
+    decl *gives;                // E_BLOCK, of a call at an entity it changes: the function whose value it leaves, NULL once checked;
+                                // a `held`: its component
+    const decl *case_of;        // Of a call that is one case of another, which picks by what the entity has: that one's function
+    int row;                    // Of a call `at row.entity`: its query among what the code needs, from 1
+    int first;                  // How many of the written arguments, the first, are what the function is given, where another written one
+                                // changes something: they're worked out after the others, as the function's own reads are
+} given_call;
+
 struct expr {
+    // What every walk of the tree reads, together: the struct is many cache lines long, and most of it is of a few kinds
+    expr_kind kind;
+    loc at;
+    str name;     // E_NAME, and the callee/method name for E_CALL/E_METHOD
+    expr *object; // E_MEMBER, E_METHOD
+    expr *lhs;    // E_BINARY, E_UNARY; E_CONDITIONAL's two sides
+    expr *rhs;
+    expr *cond;   // E_CONDITIONAL
+    VEC(expr *) args;         // E_CALL, E_METHOD
+    struct given_call *given; // What it says of whom its function is given things of, and what was worked out of that (given.inc); or NULL
+    str member;               // E_MEMBER, E_METHOD
+    VEC(field_init) inits;    // E_LITERAL
+    struct stmt *block;       // A call's block, written in braces after it: Repeat(3) { ... }
+    VEC(param) lambda_params;
+    struct expr *lambda_body;
+    struct stmt *binding;     // E_IS: the local its name declares, an S_VAR with no value
+    struct stmt *out_local;   // The local an argument written `out` declares, or the place `out _` makes
+    // A local worker call's `priority:`, a WorkerPriority, or NULL: written after the call's arguments by its
+    // name, and kept off `args`. Every pass that goes through a call's parts goes through it.
+    struct expr *priority_arg;
+
     uint32_t causal_site;
     // A call of a function that takes a block: where the function's places start among the caller's, those the
     // match can follow and those only local code hears
     uint32_t copy_match, copy_heard;
-    expr_kind kind;
-    loc at;
     const unit *authored_unit; // A copied prefab value keeps its source namespace.
     str prefab_scope;          // Its source prefab instance's root path.
     int prefab_entity;         // Authored entity reference, when prefab_reference is set.
@@ -1578,8 +1634,6 @@ struct expr {
     loc end; // E_SWITCH: just past its closing brace, for editor spans
     type type;
     bool lambda;
-    VEC(param) lambda_params;
-    struct expr *lambda_body;
     bool callable_reference;
     // Task.Count(entity[, Burn]) and Task.CancelAll(entity[, Burn]) (CALL_TASKS): 1 counts, 2 ends. task_fns are
     // the async functions and handlers of the name it gives, none for every task of the entity
@@ -1600,8 +1654,7 @@ struct expr {
     // E_BOOL
     bool bool_value;
 
-    // E_NAME, and the callee/method name for E_CALL/E_METHOD
-    str name;
+    // E_NAME
     binding_kind bind;
     param *param;       // BIND_PARAM
     stmt *local;        // BIND_LOCAL: the S_VAR declaring it
@@ -1612,8 +1665,6 @@ struct expr {
     bool asset_ref_value; // .Value on a checked static/skinned model Asset<T>
 
     // E_MEMBER, E_METHOD
-    expr *object;
-    str member;
     field *field;          // Field of a component, singleton, input or record; BIND_FIELD's field.
     field *snapped_field;  // CALL_SNAP of one field, `f.since.Snap()`: that field (type_decl is its component or singleton)
     property *property;    // Source member, including after lowering its read to a getter call.
@@ -1641,7 +1692,6 @@ struct expr {
     bool sized;                 // E_LIST: [default; n], n of the element type's default: `args` is n alone
 
     // E_CALL, E_METHOD
-    VEC(expr *) args;
     // Arguments written with their parameter's name, `crit: true`, and
     // parameters a call leaves out for their defaults. The parser leaves
     // `args` as written. Where a call names arguments or leaves some out, the
@@ -1692,6 +1742,10 @@ struct expr {
     // lowered; a front end writes one itself as `Expected(entity, "message")`, which the checker takes off
     str expected;
     bool maybe; // An entity written `Maybe(entity)`: the developer's own test of it is the call's, so nothing is said
+    bool given_as; // An Entity<T>(entity) which elaborating a call `at` an entity added (given.inc): no developer said it is a T
+    bool given_known; // ...in the case of a dispatch that asked whether it is one: nothing asks again
+    bool given_whose; // The entity of a World call which elaborating a call `at` it made: nobody wrote the pair (through_use.given)
+    bool given_edit; // world.Edit, made for a call at an entity (given.inc)
     bool world_previous;  // CALL_WORLD: world.GetPrevious, TryGetPrevious, HasPrevious: `name` is Get, TryGet or Has, of the tick's start (previous_codegen.inc)
     bool local_world;     // CALL_SPAWN, CALL_ADD, CALL_REMOVE, CALL_DESTROY and CALL_SEND: in the local world
     // A World call's or an entity method's entity is an Entity<T> whose entity isn't known to have T: the T, which
@@ -1710,7 +1764,6 @@ struct expr {
     bool kept;            // ...or any value read before a call that writes: `hoisted` is its copy, as it was then
     unsigned arg_mut;     // A built-in call: a bit per argument the call changes, which it takes by address
     unsigned arg_out;     // ...and per argument it makes, for an `out` parameter: its bit in arg_mut is set too
-    struct stmt *block;   // A call's block, written in braces after it: Repeat(3) { ... }
     bool stacked;         // One of the calls listed with commas before one block: each one's block is the
                           // call after it, and the last one's the block itself
     int skin_operation;  // Checked model/pose operation; shared with generated adapters.
@@ -1723,9 +1776,6 @@ struct expr {
     bool web_fetch;          // Web.Fetch, awaited the same way: its body is the task's value
     bool web_request;        // ...and a WebRequest's Send, with web_fetch: its object is the request, its value a WebResponse
     bool storage_await;      // Storage.Load(key) or Storage.List(prefix[, after]) awaited by a match task: its answer is the value
-    // A local worker call's `priority:`, a WorkerPriority, or NULL: written after the call's arguments by its
-    // name, and kept off `args`. Every pass that goes through a call's parts goes through it.
-    struct expr *priority_arg;
     str type_arg;         // E_METHOD: the type written in <> after its name, world.Get<Health>(e), or empty
     loc type_arg_at;      // ...its last part, if it's qualified
     loc type_arg_qual_at; // ...and where it starts
@@ -1737,9 +1787,6 @@ struct expr {
     // E_BINARY, E_UNARY; E_CONDITIONAL's two sides. `method` is the struct's
     // operator, if one is used.
     tok_kind op;
-    expr *lhs;
-    expr *rhs;
-    expr *cond; // E_CONDITIONAL
 
     // E_INTERP: the text before, between and after the values (escapes as written),
     // and each value's format as written ("F2") and as purr/text.h takes it
@@ -1748,18 +1795,16 @@ struct expr {
     VEC(int32_t) format_codes;
 
     // E_LITERAL
-    VEC(field_init) inits;
     bool passed; // A call's argument: a value its function is given, on no entity by itself
     loc qual_at; // Where a qualified name starts (Combat.Health { }); `at` is its last part
 
     // E_IS: the type after `is` as written ("ParseError", or "ParseError.Empty"),
-    // and the local its name declares, an S_VAR with no value
+    // and the local its name declares (`binding`)
     str pattern;
     const type_ref *pattern_ref; // ...as written (an enum's member reads as a qualified name)
     loc pattern_at;      // Its last part
     loc pattern_qual_at; // Where it starts
     is_pattern looks_for;
-    struct stmt *binding;
     bool binding_ok;     // In an if's or loop's condition, joined by &&: its name is in scope where it's true
 
     // An argument written with `out`, for an `out` parameter, as C#'s. The
@@ -1770,8 +1815,7 @@ struct expr {
     // with `discard`). Once checked it's bound like any variable, so the code
     // that takes a `mut` argument by address takes it the same way.
     bool is_out;
-    loc out_at;             // The word
-    struct stmt *out_local; // The local it declares, or the place `out _` makes
+    loc out_at; // The word
 
     // E_INDEX of the grid a parallel loop goes over, at its step's place plus
     // constants: read from, or written in, the step's window (the loop's
@@ -1848,31 +1892,40 @@ typedef struct switch_case {
 } switch_case;
 
 struct stmt {
+    // What every walk of the tree reads, together, as expr's
+    stmt_kind kind;
+    loc at;
+    VEC(stmt *) stmts; // S_BLOCK
+    // S_VAR initializer (NULL for the name after `is`), S_ASSIGN value, S_EXPR
+    // expression, S_RETURN value (or NULL), S_FAIL error
+    expr *value;
+    expr *target;    // S_ASSIGN
+    expr *cond;      // S_IF, and S_SWITCH's value; S_WHILE and S_FOR, with then_stmt their body
+    stmt *then_stmt;
+    stmt *else_stmt;
+    stmt *init;      // S_FOR: a local, an assignment or a call, or NULL
+    stmt *step;      // S_FOR: an assignment, i++ or a call, or NULL
+    str name;        // S_VAR, S_FOREACH, S_PARALLEL
+    // S_PARALLEL: each step's block (a constant int or vector; NULL for a
+    // cell) and where blocks start (NULL for 0), and the block's cells along
+    // each axis (`block`). A foreach over a grid whose steps only touch their own cell
+    // runs as one (`parallel`).
+    expr *by;
+    expr *offset;
+    VEC(switch_case) cases; // S_SWITCH
+
     uint32_t causal_site;
     // How many expressions inside it take a cause or may, and whether that was counted: the code generator's
     // numbering sets both (causal_stmt), and a statement it never went through is taken to hold some
     // (causal_inside, codegen.c)
     uint32_t causal_within;
     bool causal_counted;
-    stmt_kind kind;
-    loc at;
 
     // S_BLOCK
-    VEC(stmt *) stmts;
     loc end; // The closing brace, or where a block cut short by a syntax error ends
+    bool given_said;    // A local that is what a call at an entity gives: its type is what is assigned to it (given.inc)
+    bool given_several; // The block is the statements one became, for the block around it to take in (given.inc)
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
-
-    // S_IF, and S_SWITCH's value; S_WHILE and S_FOR, with then_stmt their body
-    expr *cond;
-    stmt *then_stmt;
-    stmt *else_stmt;
-
-    // S_FOR
-    stmt *init; // A local, an assignment or a call, or NULL
-    stmt *step; // An assignment, i++ or a call, or NULL
-
-    // S_SWITCH
-    VEC(switch_case) cases;
 
     // S_VAR
     bool is_mut;
@@ -1894,7 +1947,6 @@ struct stmt {
     const expr *out_arg; // ...and the argument that declares it
     str type_name; // Empty for `var`. With its namespace if it's qualified.
     const type_ref *type_ref; // ...as written; NULL for `var`
-    str name;
     type type;
     loc type_at;      // The type's name (the last part if it's qualified)
     loc name_at;
@@ -1912,16 +1964,7 @@ struct stmt {
     loc index_why_at;
     bool index_guarded; // Its body starts by skipping rows on a condition
 
-    // S_VAR initializer (NULL for the name after `is`), S_ASSIGN value, S_EXPR
-    // expression, S_RETURN value (or NULL), S_FAIL error
-    expr *value;
-
-    // S_PARALLEL: each step's block (a constant int or vector; NULL for a
-    // cell) and where blocks start (NULL for 0), and the block's cells along
-    // each axis. A foreach over a grid whose steps only touch their own cell
-    // runs as one (`parallel`).
-    expr *by;
-    expr *offset;
+    // S_PARALLEL
     int block[3];
     bool parallel;
     // A parallel loop whose steps read and write the cells near their places
@@ -1960,7 +2003,6 @@ struct stmt {
     const struct stmt *fold_loop;
 
     // S_ASSIGN
-    expr *target;
     expr *property_set; // Checked setter call; target is the getter for compound assignments.
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
     struct decl *operator_decl; // A compound assignment's struct operator: `money += tip` uses `+`
@@ -1988,6 +2030,7 @@ typedef struct through_use {
     unsigned forms;
     loc at;                  // The first such call, for an error of the pair
     const struct decl *code; // ...and the code it's in
+    bool given;              // Only calls `at` an entity made it: no error where nothing has `of`, a class not spawned yet
 } through_use;
 
 // An Add or Remove, and whose entity it changes: the system (or handler, or
@@ -2130,6 +2173,8 @@ typedef struct program {
     VEC(str) keep_words;
     decl *preparation_order;
     bool uses_prepared;
+    bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
+    bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name
     bool uses_storage;   // Match code uses the server's store (Storage.Save, Load, Delete or List), first at storage_at
     loc storage_at;
@@ -2438,6 +2483,7 @@ bool field_bytes(const decl *d, const struct field *f, int *off, int *size);
 void schedule_bytes_reset(void);
 // Whether `p` is written as the match's time scale, Time.Scale, in a program that never changes it (program.time_scale)
 bool names_unscaled(const program *prog, const param *p);
+const expr *got_from_world(const expr *e);
 // Whether a per-entity system only gathers into the singletons it takes `mut` (decl.gathers), and puts off what it
 // writes through its World: sets the system's gathers, gathers_little, gathers_world and world_kept
 void system_gather_check(const program *prog, decl *sys);

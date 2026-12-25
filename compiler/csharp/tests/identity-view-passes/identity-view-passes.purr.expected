@@ -21,7 +21,7 @@ system Scout_Run(mut Scout scout)
 }
 
 // What `Scout.Gather` does for one entity: `Scout_Gather`, below, runs it for each that has a Scout, at once
-void Scout_Gather_Each(mut Scout scout)
+void Scout_Gather_Each() given (mut Scout scout)
 {
     scout.gathered += scout.speed;
 }
@@ -29,11 +29,11 @@ void Scout_Gather_Each(mut Scout scout)
 view Scout_Gather(query (mut Scout scout) everyScout)
 {
     parallel (var each in everyScout)
-        Scout_Gather_Each(each.scout);
+        Scout_Gather_Each() at each.entity;
 }
 
 // What `Scout.Tidy` does for one entity: `Scout_Tidy`, below, runs it for each that has a Scout, at once
-void Scout_Tidy_Each(mut Scout scout)
+void Scout_Tidy_Each() given (mut Scout scout)
 {
     scout.gathered *= 0.5;
 }
@@ -42,11 +42,11 @@ void Scout_Tidy_Each(mut Scout scout)
 view Scout_Tidy(query (mut Scout scout) everyScout)
 {
     parallel (var each in everyScout)
-        Scout_Tidy_Each(each.scout);
+        Scout_Tidy_Each() at each.entity;
 }
 
 // What `Scout.Plan` does for one entity: `Scout_Plan`, below, runs it for each that has a Scout, at once
-void Scout_Plan_Each(mut Scout scout)
+void Scout_Plan_Each() given (mut Scout scout)
 {
     scout.planned = scout.hitPoint + scout.gathered;
 }
@@ -55,7 +55,7 @@ void Scout_Plan_Each(mut Scout scout)
 view Scout_Plan(query (mut Scout scout) everyScout)
 {
     parallel (var each in everyScout)
-        Scout_Plan_Each(each.scout);
+        Scout_Plan_Each() at each.entity;
 }
 
 [Embed(2)]

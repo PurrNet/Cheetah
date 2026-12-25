@@ -1,0 +1,7 @@
+// expect: 'Power' takes 0 arguments, not 1
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+system Tick(mut Bank bank, with Unit) { bank.gold = Power(3); }

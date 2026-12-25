@@ -1,0 +1,7 @@
+// expect: 'Pad' is checked and guessed from its own fields, and this needs the Unit of the entity it is of
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+input Pad { int a; Sample(Devices devices) { a = 1; } Sanitize() { a = Power(); } }

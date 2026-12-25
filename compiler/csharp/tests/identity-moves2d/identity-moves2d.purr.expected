@@ -61,10 +61,10 @@ system Turner_Turn(mut Turner turner, Box2D.Body rb, mut Box2D.Target target)
         UnityMovePosition2D(target, rb.position + float2(0, 1));
         UnityMoveRotation2D(target, Math.Radians(90.0));
     }
-    if (turner.ticks == 40) Turner_Turned(target);
+    if (turner.ticks == 40) Turner_Turned();
 }
 
-void Turner_Turned(mut Box2D.Target target)
+void Turner_Turned() given (mut Box2D.Target target)
 {
     UnityMovePositionAndRotation2D(target, float2(5, 2), UnityAngle2D(quaternion.identity));
 }

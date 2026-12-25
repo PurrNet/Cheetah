@@ -1,0 +1,163 @@
+// The same game as written.purr's, with nothing said of what a function's calls reach: purrc writes the same C and the
+// same schedule for both (compiler/tests/given_same.cmake)
+settings { title = "given"; }
+scene Main { }
+component Weapon { int level = 1; int timer; int shots; }
+component Aura { int radius = 2; int pulses; }
+component Blade { int swings; }
+component Unit { int hp = 10; int ticks; int strength; Entity<Unit> target; Entity<Weapon> gear; }
+component Harvester { int carried; int hits; }
+component Elite { int rank = 1; }
+singleton UnitStatics { int made; int seen; }
+struct Pick { Entity<Unit> who; }
+
+int Weapon_power() given (Weapon purrSelf) { return purrSelf.level; }
+int Aura_power() given (Aura purrSelf) { return Weapon_power() * purrSelf.radius; }
+void Aura_fire() given (mut Aura purrSelf, Weapon purrWeapon) { purrSelf.pulses += purrSelf.radius * purrWeapon.level; }
+void Blade_fire() given (mut Blade purrSelf, mut Weapon purrWeapon) { purrSelf.swings += 1; purrWeapon.level = purrSelf.swings / 4 + 1; }
+int Weapon_power_any() given (Entity<Weapon> purrTarget) = Aura: Aura_power, Weapon_power;
+
+[Tick] system Aura_swing(mut Weapon purrSelf, with Aura)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0) { purrSelf.timer = 3; Aura_fire(); purrSelf.shots += 1; }
+}
+[Tick] system Blade_swing(mut Weapon purrSelf, with Blade)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0) { purrSelf.timer = 3; Blade_fire(); purrSelf.shots += 1; }
+}
+
+void Unit_takeDamage(int amount) given (mut Unit purrSelf, mut UnitStatics purrStatics) { purrSelf.hp -= amount; purrStatics.seen += amount; }
+void Harvester_takeDamage(int amount) given (mut Harvester purrSelf) { Unit_takeDamage(amount); purrSelf.hits += 1; }
+int Unit_hit(int amount) given (mut Unit purrSelf) { purrSelf.hp -= amount; return purrSelf.hp; }
+void Unit_takeDamage_any(int amount) given (Entity<Unit> purrTarget) = Harvester: Harvester_takeDamage, Unit_takeDamage;
+Pick Unit_pick() given (Unit purrSelf) { return Pick { who = purrSelf.target }; }
+
+[Tick] system Unit_tick(mut Unit purrSelf)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.gear != default) purrSelf.strength = Weapon_power_any() at purrSelf.gear;
+    Entity<Unit> t = purrSelf.target;
+    if (t != default && purrSelf.ticks % 3 == 0) Unit_takeDamage_any(2) at t;
+    Unit_hit(1) at Unit_pick().who;
+    purrSelf.strength += Unit_hit(1) at Unit_pick().who;
+}
+event(EarlySpawned) Start(with Main)
+{
+    Entity<Weapon> aura = Entity<Weapon>(Spawn(Aura { radius = 3 }, Weapon));
+    Entity<Weapon> blade = Entity<Weapon>(Spawn(Blade, Weapon { level = 2 }, Transform));
+    Entity<Unit> a = Entity<Unit>(Spawn(Unit { hp = 20, gear = blade }));
+    Entity<Unit> h = Entity<Unit>(Spawn(Harvester { carried = 2 }, Unit { hp = 15, target = a, gear = aura }, Transform));
+    Spawn(Elite, Unit { hp = 30, target = h }, Owner);
+}
+
+// A query one of its functions only counts and the other reads; Time through two calls; each other's callers
+int Unit_total() given (query (Unit purrUnit) purrAllUnit) { mut int n = 0; foreach (var row in purrAllUnit) n += row.purrUnit.hp; return n; }
+int Unit_count() given (query (with Unit) purrAllUnit) { mut int n = 0; foreach (var row in purrAllUnit) n += 1; return n; }
+int Unit_mean() { return Unit_total() / Unit_count(); }
+int Unit_ticks() given (Time time) { return int(time.tick); }
+int Unit_later() { return Unit_ticks() + 1; }
+[Tick, After(Unit_tick)] system Tally(mut UnitStatics purrStatics, query (with Unit) units)
+{
+    foreach (var row in units) purrStatics.made += 1;
+    purrStatics.made += Unit_mean() + Unit_later();
+}
+
+// For a row: what it reads is the row's own, and the query that only counted them reads it
+int Unit_age() given (Unit purrSelf) { return purrSelf.ticks; }
+[Tick, After(Tally)] system Ages(mut UnitStatics purrStatics, query (with Unit, without Elite) plain)
+{
+    foreach (var row in plain) purrStatics.made += Unit_age() at row.entity;
+}
+
+// An input's Sample is given the devices, and this machine's own
+local singleton Keys { int turned = 3; }
+int Pad_held() given (Devices devices, Keys keys) { return devices.keyboard.space.down ? keys.turned : 0; }
+input Pad { int held; Sample() { held = Pad_held(); } }
+[Tick, After(Ages)] system Pads(mut Unit purrSelf, Pad pad, with Owner) { purrSelf.ticks += pad.held; }
+
+// A class nothing spawns: no entity is of it, and the call for the rest is
+component Never { int n; }
+int Never_power() given (Never purrSelf) { return purrSelf.n; }
+int Weapon_strength_any() given (Entity<Weapon> purrTarget) = Never: Never_power, Weapon_power;
+[Tick, After(Pads)] system Strengths(mut Unit purrSelf) { purrSelf.strength += Weapon_strength_any() at purrSelf.gear; }
+
+// The Transform of an entity of the game's: the schedule has it as a Unit's, and not anyone's, so a Weapon's moves at once
+void Unit_lift(float by) given (mut Transform transform) { transform.position += float3(0, by, 0); }
+float Unit_raise(float by) given (mut Transform transform, Unit purrSelf) { transform.position += float3(0, by, 0); return transform.position.y * purrSelf.hp; }
+[Tick, After(Strengths)] system Turns(mut Transform transform, with Weapon) { transform.position += float3(1, 0, 0); }
+[Tick, After(Strengths)] system Lifts(Unit purrSelf, mut UnitStatics purrStatics)
+{
+    Unit_lift(1) at purrSelf.target;
+    if (Unit_raise(1) at Unit_pick().who > 100) purrStatics.made += 1;
+}
+
+// A row's own asked and then changed: the World is read for it, and the query still only counts them, so no thread is lost
+[Tick, After(Lifts)] system Mends(query (with Unit, with Owner) owned)
+{
+    foreach (var row in owned) { if (Unit_age() at row.entity > 5) Unit_hit(-1) at row.entity; }
+}
+
+// A dispatch for a row is its cases there, each given what the row has: no call goes through the function that picks
+[Tick, After(Mends)] system Strikes(query (with Unit) every, query (with Unit, with Harvester) carts, query (with Weapon, without Aura) blades, mut UnitStatics purrStatics)
+{
+    foreach (var row in every) { Unit_takeDamage_any(1) at row.entity; }
+    foreach (var row in carts) Unit_takeDamage_any(purrStatics.made % 2) at row.entity;
+    foreach (var row in blades) purrStatics.made += Weapon_power_any() at row.entity;
+}
+int Unit_worth() given (Unit purrSelf) { return purrSelf.hp + purrSelf.ticks; }
+int Harvester_worth() given (Unit purrSelf, Harvester purrHarvester) { return purrSelf.hp * purrHarvester.carried; }
+int Unit_worth_any() given (Entity<Unit> purrTarget) = Harvester: Harvester_worth, Unit_worth;
+[Tick, After(Strikes)] system Worths(query (with Unit) every, mut UnitStatics purrStatics)
+{
+    foreach (var row in every) purrStatics.seen += Unit_worth_any() at row.entity;
+}
+
+// In an Edit of the row's own, what's read of it is what that holds
+[Tick, After(Mends)] system Rests(query (Unit purrUnit) every, mut World purrWorld)
+{
+    foreach (var row in every) purrWorld.Edit<Unit>(row.entity, held) { held.hp += 1; held.ticks = row.purrUnit.hp; }
+}
+
+// ...and so is what a call for that entity reads and changes, in any Edit of it, until the name is another entity's. What
+// else it changes of the entity is an Edit of its own. A function handed a component says whose it is and that it has it
+void Unit_give(mut Unit from, Entity<Unit> whose, int by) { Harvester_takeDamage(by) at whose with from; from.strength += Unit_hit(by) at whose with from; }
+void Unit_lose(mut Unit from, Entity<Unit> whose) { Unit_hit(1) at whose with from; }
+[Tick, After(Rests)] system Trades(query (with Unit, with Elite) elites, mut World purrWorld, mut UnitStatics purrStatics)
+{
+    foreach (var row in elites)
+    {
+        mut Entity<Unit> mate = purrWorld.Get<Unit>(row.entity).target;
+        purrWorld.Edit<Unit>(mate, held)
+        {
+            held.hp -= 1;
+            Unit_hit(Unit_age() at mate) at mate;
+            held.strength += Unit_hit(2) at mate;
+            Unit_lift(1) at mate;
+            Harvester_takeDamage(3) at mate;
+            Unit_give(held, mate, 2);
+            Unit_lose(held, mate);
+            if (purrWorld.TryGet<Harvester>(mate, out var worker)) purrStatics.seen += Harvester_worth() at mate with worker;
+            mate = row.entity;
+            Unit_hit(3) at mate;
+        }
+    }
+}
+
+// A call of its own entity's, of a component the code has already. And generic functions, given what each instance of them
+// is, called of their own entity and of another's
+bool Unit_marks<T>(T mark, T other) given (mut Unit purrSelf) where T : comparable { purrSelf.hp -= Unit_hit(1) % 2; return mark == other; }
+bool Unit_seen<T>(T mark) where T : comparable { return Unit_marks<T>(mark, mark); }
+[Tick, After(Trades)] system Marks(with Unit, with Elite, World purrWorld, mut UnitStatics purrStatics)
+{
+    if (purrWorld.TryGet<Harvester>(this, out var worker)) purrStatics.made += Harvester_worth() with worker;
+    if (Unit_marks(2, 2) && Unit_seen(1.5)) purrStatics.made += 1;
+}
+[Tick, After(Marks)] system Sights(Unit purrSelf, mut World purrWorld)
+{
+    Unit_marks(3, purrSelf.hp) at purrSelf.target;
+    Unit_hit(1) at Maybe(purrSelf.target);
+    Unit_tell() at Maybe(purrSelf.target);
+}
+void Unit_tell() given (Unit purrSelf, mut UnitStatics purrStatics) { purrStatics.made += purrSelf.hp + 1; }

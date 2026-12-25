@@ -97,10 +97,7 @@ system Partner_Update(mut Partner partner, mut World world, without UnityEngine.
     if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(partner.blinker)))
     {
         partner.offSeen += 1;
-        world.Edit<Blinker>(partner.blinker, blinker)
-        {
-            Blinker_Bump(blinker);
-        }
+        Blinker_Bump() at partner.blinker;
     }
     if (partner.age == 6)
     {
@@ -123,7 +120,7 @@ system Sleeper_Update(mut Sleeper sleeper, without UnityEngine.Inactive)
     if (sleeper.ticks == 3) this.Add(Asleep);
 }
 
-void Blinker_Bump(mut Blinker blinker)
+void Blinker_Bump() given (mut Blinker blinker)
 {
     blinker.bumps += 1;
 }

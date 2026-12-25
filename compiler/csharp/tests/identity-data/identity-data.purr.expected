@@ -44,7 +44,7 @@ system Inventory_Update(mut Inventory inventory)
         inventory.slots[0] = taken3;
         if (tested) inventory.taken++;
     }
-    inventory.taken += Inventory_Drain(inventory, 1);
+    inventory.taken += Inventory_Drain(1);
     Slot first = inventory.slots[0];
     inventory.total += first.count + Inventory_Worth(first);
     for (int eachAt = 0; eachAt < inventory.slots.count; eachAt++) inventory.slots[eachAt].count++;
@@ -287,7 +287,7 @@ void Inventory_Refill(mut Slot slot, int amount)
     slot.name = "full";
 }
 
-int Inventory_Drain(mut Inventory inventory, int amount)
+int Inventory_Drain(int amount) given (mut Inventory inventory)
 {
     {
         mut var taken2 = inventory.slots[0];

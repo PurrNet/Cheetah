@@ -54,7 +54,7 @@ system Car_Drive(mut Box3D.Body body, mut Vehicles.Vehicle vehicle, mut Car car,
         car.Low = world.Get<Box3D.Wheel>(car.FrontLeft).point.y + world.Get<Box3D.Wheel>(car.FrontLeft).normal.y;
     }
     car.Low = GodotWheelPosition(world, car.FrontLeft).y + GodotWheelGlobalPosition(world, car.FrontLeft).y + Godot.Euler(GodotWheelTurn(world, car.FrontLeft)).x + Godot.Euler(GodotWheelGlobalTurn(world, car.FrontLeft)).x;
-    if (Entity<Car>(world.Get<Box3D.Part>(car.FrontLeft).of) == this && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).steers && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).frictionSlip > 1.0) Car_Stop(vehicle, world, this, car.FrontLeft);
+    if (Entity<Car>(world.Get<Box3D.Part>(car.FrontLeft).of) == this && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).steers && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).frictionSlip > 1.0) Car_Stop(car.FrontLeft);
     body.impulse += float3(0, 1, 0);
 }
 
@@ -68,9 +68,9 @@ event(PlayerLeft) Car_LetGo(mut Vehicles.Vehicle vehicle, Car car, mut World wor
 component Machine { }
 
 [Tick]
-system Truck_Tick(mut Vehicles.Vehicle vehicle, with Machine, with Truck)
+system Truck_Tick(with Machine, with Truck)
 {
-    Truck_Work(vehicle);
+    Truck_Work();
 }
 
 component Marshal
@@ -89,10 +89,7 @@ system Marshal_Step(mut Marshal marshal, query (Car car) everyCar, mut World wor
     GodotWheelBrake(world, world.Get<Car>(marshal.Pace).FrontLeft, world.Get<Vehicles.Vehicle>(marshal.Pace).brake + 2.0);
     GodotWheelSuspensionStiffness(world, world.Get<Car>(marshal.Pace).Rear[0], 60.0);
     var PaceFrontRight = world.Get<Car>(marshal.Pace).FrontRight;
-    world.Edit<Vehicles.Vehicle>(marshal.Pace, PaceVehiclesVehicle)
-    {
-        Car_Stop(PaceVehiclesVehicle, world, marshal.Pace, PaceFrontRight);
-    }
+    Car_Stop(PaceFrontRight) at marshal.Pace;
     GodotCarBrake(world, marshal.Parked, 10.0);
     marshal.Slowest = world.Get<Vehicles.Vehicle>(marshal.Parked).engineForce;
     if (marshal.Slowest > 100.0)
@@ -117,14 +114,14 @@ system Marshal_Coast(mut Vehicles.Vehicle vehicle, Car car, Time time, mut World
 
 component Truck { }
 
-void Car_Stop(mut Vehicles.Vehicle vehicle, mut World world, Entity self, Entity wheel)
+void Car_Stop(Entity wheel) given (mut Vehicles.Vehicle vehicle, mut World world, Entity self)
 {
     mut Entity wheel2 = wheel;
     GodotWheelBrakeByCar(world, wheel2, self, vehicle, 20.0);
     Vehicles.SetBrake(vehicle, 1.0);
 }
 
-void Truck_Work(mut Vehicles.Vehicle vehicle)
+void Truck_Work() given (mut Vehicles.Vehicle vehicle)
 {
     Vehicles.SetEngineForce(vehicle, 400.0);
 }

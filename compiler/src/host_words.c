@@ -117,6 +117,75 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_UNREAL] = "This changes another Actor's %s, which keeps %s on one thread. If many Actors do it in a tick, send "
                              "that Actor an event instead, and change it in %s's own graph of the event.",
     },
+    [HW_GIVEN_SAMPLE] = {
+        [DIAG_HOST_PURR] = "'%.*s' is sampled from the devices and local singletons, and this needs %s",
+        [HOST_ANY] = "'%.*s' is an input, read from the devices alone, and this needs %s",
+    },
+    [HW_GIVEN_SAMPLE_NOTE] = {
+        [DIAG_HOST_PURR] = "copy what it needs into a local singleton from a view",
+        [HOST_ANY] = "read what was pressed here, and work out what it means in simulated code",
+    },
+    [HW_GIVEN_SANITIZE] = {
+        [DIAG_HOST_PURR] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
+        [HOST_ANY] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
+    },
+    [HW_GIVEN_SPAWNED] = {
+        [DIAG_HOST_PURR] = "'%.*s' finds nothing here: its entity is there once the tick ends, when the Spawn is made",
+        [HOST_ANY] = "'%.*s' finds nothing here: what it's called on is spawned at the end of the tick",
+    },
+    [HW_GIVEN_SPAWNED_NOTE] = {
+        [DIAG_HOST_PURR] = "give its components their values in the Spawn, or call it in its own 'event(EarlySpawned)'",
+        [HOST_ANY] = "set its fields where it's spawned, or call it later",
+        [DIAG_HOST_WEB] = "set its fields in spawn({ ... }), or call it in a later tick",
+        [DIAG_HOST_GODOT] = "set its variables where it's made, or call it in a later tick",
+    },
+    [HW_GIVEN_OWNERS] = {
+        [DIAG_HOST_PURR] = "'%.*s' takes %s, which here is the owner's of this code's own entity, not of the one it's 'at'",
+        [HOST_ANY] = "'%.*s' uses %s, and here that is the player who owns this, not the one who owns what it's called on",
+    },
+    [HW_GIVEN_OWNERS_NOTE] = {
+        [DIAG_HOST_PURR] = "read it where the system runs for that entity, or pass the value",
+        [HOST_ANY] = "call it from the other object's own code, or read what it needs here and pass it the value",
+        [DIAG_HOST_GODOT] = "call it from the other node's own code, or read what it needs here and pass it the value",
+    },
+    [HW_GIVEN_WORKER] = {
+        [DIAG_HOST_PURR] = "'%.*s' runs on a worker, which has only what it's passed, and this needs %s",
+        [HOST_ANY] = "'%.*s' is a worker, so it has only what it's passed, and this reaches %s",
+    },
+    [HW_GIVEN_WORKER_NOTE] = {
+        [DIAG_HOST_PURR] = "pass what it needs of that as a parameter",
+        [HOST_ANY] = "pass what it needs of that as a parameter",
+    },
+    [HW_GIVEN_INPUT_TASK] = {
+        [DIAG_HOST_PURR] = "'%.*s' takes %s, which is a tick's, and '%.*s' is a task, which goes on after it",
+        [HOST_ANY] = "'%.*s' uses %s, which is one tick's, and '%.*s' waits, so it goes on after that tick",
+    },
+    [HW_GIVEN_INPUT_EACH] = {
+        [DIAG_HOST_PURR] = "'%.*s' takes %s, which is one player's, and '%.*s' runs for every entity at once",
+        [HOST_ANY] = "'%.*s' uses %s, and '%.*s' runs for every object at once, not for one player's",
+        [DIAG_HOST_GODOT] = "'%.*s' uses %s, and '%.*s' runs for every node at once, not for one player's",
+        [DIAG_HOST_UNREAL] = "'%.*s' uses %s, and '%.*s' runs for every Actor at once, not for one player's",
+    },
+    [HW_GIVEN_INPUT_NOTE] = {
+        [DIAG_HOST_PURR] = "read it in a tick's system, and keep what's needed in a component",
+        [HOST_ANY] = "read it in the code that runs each tick, and keep what you need in a field",
+    },
+    [HW_WORKER_ACTS] = {
+        [DIAG_HOST_PURR] = "local worker '%.*s' can't send events, change entities or start tasks",
+        [HOST_ANY] = "'%.*s' is a worker, so it can't send events, change the match or wait: it runs to its end on another thread",
+    },
+    [HW_WORKER_ACTS_NOTE] = {
+        [DIAG_HOST_PURR] = "return what it worked out, and do that where it's awaited",
+        [HOST_ANY] = "return what it worked out, and do that where you await it",
+    },
+    [HW_WORKER_ROLLS] = {
+        [DIAG_HOST_PURR] = "local worker '%.*s' can't read the match's random generator or seed",
+        [HOST_ANY] = "'%.*s' is a worker, so it can't use the match's random numbers",
+    },
+    [HW_WORKER_ROLLS_NOTE] = {
+        [DIAG_HOST_PURR] = "pass a seed as a parameter, and make a Random of it",
+        [HOST_ANY] = "pass a seed as a parameter, and work its numbers out from that",
+    },
     [HW_MISSED] = {
         [DIAG_HOST_PURR] = "%s names no %s here: it was never set, it was spawned this tick (it is there once the tick ends), its "
                            "entity was destroyed, or it lost the component, so %s. %s",

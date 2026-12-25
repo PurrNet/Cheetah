@@ -15,17 +15,17 @@ component ACrate
     Map<int, int> Worth;
 }
 
-int ACrate_Half(ACrate self)
+int ACrate_Half() given (ACrate self)
 {
     return self.Hp / 2;
 }
 
-void ACrate_Hurt(int By, mut ACrate self)
+void ACrate_Hurt(int By) given (mut ACrate self)
 {
     self.Hp -= By;
 }
 
-void ACrate_Put(float3 At, float Damping, mut Transform purrPlace, mut Box3D.Body purrBody)
+void ACrate_Put(float3 At, float Damping) given (mut Transform purrPlace, mut Box3D.Body purrBody)
 {
     purrPlace.position = At;
     purrBody.linearDamping = Damping;
@@ -38,9 +38,9 @@ event(Spawned) ACrate_Change(ACrate self, mut World purrWorld)
         return;
     }
     purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Hp = purrOther.Hp - 1; }
-    purrWorld.Edit<ACrate>(self.Other, purrOtherACrate) { ACrate_Hurt(purrOtherACrate.Armor, purrOtherACrate); }
+    ACrate_Hurt(purrWorld.Get<ACrate>(self.Other).Armor) at self.Other;
     Debug.Log($"9 - 1 - 2 is {purrWorld.Get<ACrate>(self.Other).Hp}");
-    purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Hp = ACrate_Half(purrOther); }
+    purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Hp = (ACrate_Half() at self.Other); }
     purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Hp -= purrOther.Armor; }
     purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Bag[purrOther.Hp] = purrOther.Bag[0] + purrOther.Hp; }
     purrWorld.Edit<ACrate>(self.Other, purrOther) { purrOther.Bag.Add(purrOther.Hp); }
@@ -55,7 +55,7 @@ event(Spawned) ACrate_Change(ACrate self, mut World purrWorld)
     float3 purrTo4 = purrWorld.LocalToWorld(self.Other).c3.xyz + float3(0, 0, purrWorld.Get<ACrate>(self.Other).Hp);
     purrWorld.Edit<Transform>(self.Other, purrOther) { purrOther.position = purrTo4; }
     Debug.Log($"up to {double(purrWorld.LocalToWorld(self.Other).c3.xyz.z):F0}");
-    purrWorld.Edit<Transform>(self.Other, purrOtherPlace) { purrWorld.Edit<Box3D.Body>(self.Other, purrOtherBody) { ACrate_Put(purrOtherPlace.localScale, purrOtherBody.linearDamping + 1, purrOtherPlace, purrOtherBody); } }
+    ACrate_Put(purrWorld.Get<Transform>(self.Other).localScale, purrWorld.Get<Box3D.Body>(self.Other).linearDamping + 1) at self.Other;
     purrWorld.Edit<Box3D.Body>(self.Other, purrOther) { purrOther.linearDamping = purrOther.linearDamping + 1; }
     Debug.Log($"at {double(purrWorld.LocalToWorld(self.Other).c3.xyz.x):F0}, damped by {double(purrWorld.Get<Box3D.Body>(self.Other).linearDamping):F2}");
 }

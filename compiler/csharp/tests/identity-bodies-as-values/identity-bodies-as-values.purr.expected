@@ -107,7 +107,7 @@ system Kept_Either(Kept kept, mut World world, with Box3D.Body, with Box3D.Wheel
 [Tick]
 system Kept_Handed(mut Kept kept, World world, with Box3D.Body, with Box3D.Wheel)
 {
-    kept.asked = Kept_Heavy(world, Entity<Box3D.Body>(this)) && Kept_Driven(world, Entity<Box3D.Wheel>(this));
+    kept.asked = Kept_Heavy(Entity<Box3D.Body>(this)) && Kept_Driven(Entity<Box3D.Wheel>(this));
 }
 
 scene Main { }
@@ -117,12 +117,12 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Kept, Around, Box3D.Body, Box3D.Box, Box3D.Wheel);
 }
 
-bool Kept_Heavy(World world, Entity<Box3D.Body> of)
+bool Kept_Heavy(Entity<Box3D.Body> of) given (World world)
 {
     return world.Get<Box3D.Body>(of).mass > 1;
 }
 
-bool Kept_Driven(World world, Entity<Box3D.Wheel> of)
+bool Kept_Driven(Entity<Box3D.Wheel> of) given (World world)
 {
     return world.Get<Box3D.Wheel>(of).motorTorque > 0;
 }

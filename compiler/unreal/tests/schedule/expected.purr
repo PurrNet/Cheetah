@@ -45,11 +45,11 @@ event(FStruck Struck) AMark_Take(mut AMark self)
 }
 
 [Tick]
-system ATurret_Work(ATurret self, mut World purrWorld)
+system ATurret_Work(ATurret self, World purrWorld)
 {
     if ((self.Turn > 1) && (purrWorld.Has<AMark>(self.Mark)))
     {
-        ATurret_Strike(2, self, purrWorld);
+        ATurret_Strike(2);
     }
 }
 
@@ -73,7 +73,7 @@ command(int Shots) ATurret_Load(mut ATurret self, with ownership)
     self.Turn = Shots;
 }
 
-void ATurret_Strike(int By, ATurret self, mut World purrWorld)
+void ATurret_Strike(int By) given (ATurret self, mut World purrWorld)
 {
     purrWorld.Edit<AMark>(self.Mark, purrOther) { purrOther.Total += By; }
 }

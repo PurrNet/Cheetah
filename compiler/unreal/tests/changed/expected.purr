@@ -97,7 +97,7 @@ system AForge_Say(AForge self, UFuel self_UFuel, Time purrTime, without ABigForg
     Debug.Log($"{purrTime.tick}: hp {self.Hp}, lost {self.Lost}, rises {self.Rises}, heat {int(self.Heat)}, heard {self.Heard}, turned {double(self.Turned):F0}, fuel {self_UFuel.Left}, refills {self_UFuel.Refills}");
 }
 
-void AForge_Weaken_Each(int Was, mut AForge self)
+void AForge_Weaken_Each(int Was) given (mut AForge self)
 {
     if (Was > self.Hp)
     {
@@ -105,9 +105,9 @@ void AForge_Weaken_Each(int Was, mut AForge self)
     }
 }
 
-event(Changed<AForge.Hp> purrChange) AForge_Weaken(mut AForge self)
+event(Changed<AForge.Hp> purrChange) AForge_Weaken(with AForge)
 {
-    AForge_Weaken_Each(purrChange.old, self);
+    AForge_Weaken_Each(purrChange.old);
 }
 
 [After(AForge_Weaken)]
@@ -134,14 +134,14 @@ event(Changed<AForge.Score> purrChange) AForge_Scored(mut AForge self)
     self.Heard += self.Score.Kills - purrChange.old.Kills;
 }
 
-void AForge_Turn_Each(float3 Was, mut AForge self)
+void AForge_Turn_Each(float3 Was) given (mut AForge self)
 {
     self.Turned += Math.Length((self.Aim - Was));
 }
 
-event(Changed<AForge.Aim> purrChange) AForge_Turn(mut AForge self, without ABigForge)
+event(Changed<AForge.Aim> purrChange) AForge_Turn(with AForge, without ABigForge)
 {
-    AForge_Turn_Each(purrChange.old, self);
+    AForge_Turn_Each(purrChange.old);
 }
 
 event(Changed<AForge.Target> purrChange) AForge_Found(mut AForge self)
@@ -165,9 +165,9 @@ event(Changed<AForge.Hp>) ABigForge_Louder(mut ABigForge self)
     self.Big++;
 }
 
-event(Changed<AForge.Aim> purrChange) ABigForge_Turn(mut ABigForge self, mut AForge self_AForge)
+event(Changed<AForge.Aim> purrChange) ABigForge_Turn(mut ABigForge self)
 {
-    AForge_Turn_Each(purrChange.old, self_AForge);
+    AForge_Turn_Each(purrChange.old);
     self.Big += 100;
 }
 
@@ -181,13 +181,13 @@ system ABigForge_Say(ABigForge self, AForge self_AForge, Time purrTime)
     }
 }
 
-void ABigForge_ByHand(mut AForge self_AForge)
+void ABigForge_ByHand()
 {
-    AForge_Weaken_Each(50, self_AForge);
+    AForge_Weaken_Each(50);
 }
 
-event(Spawned) ABigForge_Begin(mut AForge self_AForge, with ABigForge)
+event(Spawned) ABigForge_Begin(with ABigForge)
 {
-    ABigForge_ByHand(self_AForge);
+    ABigForge_ByHand();
 }
 

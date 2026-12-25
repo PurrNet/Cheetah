@@ -14,7 +14,7 @@ public class User : SimulatedIdentity
     void Tick()
     {
         hurt.Hp = 3; // expect: PCS0522
-        hurt.Hurt(1, tree); // expect: PCS0522
+        hurt.Hurt(1, tree);
         twice.Twice(); // expect: PCS0522
         go.Go(); // expect: PCS0522
         again.Again(); // expect: PCS0522

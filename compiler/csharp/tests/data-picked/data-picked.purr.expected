@@ -187,7 +187,7 @@ system Ranks_Tick(mut Ranks ranks)
     ranks.foes[odd[0]].hp++;
     ranks.foes[odd[odd.count - 1]].hp += 2;
     ranks.foes[odd[odd.count - 1]].hits.Add(ranks.ticks);
-    ranks.byIndex = Ranks_Sum(ranks);
+    ranks.byIndex = Ranks_Sum();
     mut List<int> foeAt5Sorted = [];
     for (int f = 0; f < ranks.foes.count; f++)
     {
@@ -265,7 +265,7 @@ system Ranks_Tick(mut Ranks ranks)
         taken2.Hit(2);
         ranks.foes[copy[0]] = taken2;
     }
-    ranks.whole = Ranks_Sum(ranks);
+    ranks.whole = Ranks_Sum();
     mut List<int> some = [];
     for (int f = 0; f < ranks.foes.count; f++)
     {
@@ -306,7 +306,7 @@ system Ranks_Tick(mut Ranks ranks)
         if (ranks.foes[fAt2].hp > 20) ranks.foes[fAt2].hp = 1;
         ranks.foes[fAt2].hp += 1;
     }
-    ranks.each = Ranks_Sum(ranks);
+    ranks.each = Ranks_Sum();
     mut List<int> first = [];
     mut int taken2 = 0;
     for (int item = 0; item < ranks.foes.count; item++)
@@ -317,7 +317,7 @@ system Ranks_Tick(mut Ranks ranks)
     }
     ranks.foes[0].hp = ranks.ticks;
     ranks.stale = ranks.stale * 3 + ranks.foes[first[0]].hp;
-    ranks.all = Ranks_Sum(ranks);
+    ranks.all = Ranks_Sum();
 }
 
 struct Foe
@@ -334,7 +334,7 @@ struct Foe
     }
 }
 
-int Ranks_Sum(Ranks ranks)
+int Ranks_Sum() given (Ranks ranks)
 {
     mut int sum = 0;
     foreach (var foe in ranks.foes) sum = sum * 3 + foe.hp + foe.hits.count * 7 + foe.name.length;

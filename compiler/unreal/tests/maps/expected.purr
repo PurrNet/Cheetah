@@ -42,9 +42,8 @@ component ABag
 }
 
 [Tick]
-system ABag_Run(mut ABag self, Transform purrPlace, Time purrTime, mut World purrWorld, query (with ABag) everyABag)
+system ABag_Run(ABag self, Transform purrPlace, Time purrTime)
 {
-    Entity purrMe = this;
     if (purrPlace.position.x > 0)
     {
         if (purrTime.tick == 4)
@@ -55,13 +54,13 @@ system ABag_Run(mut ABag self, Transform purrPlace, Time purrTime, mut World pur
         {
             return;
         }
-        ABag_Read(self);
-        ABag_Change(self, purrMe, purrWorld);
-        ABag_Find(self);
-        ABag_Loop(self);
-        ABag_Refer(self);
-        ABag_Reach(self, purrMe, purrWorld, everyABag);
-        ABag_Nest(self);
+        ABag_Read();
+        ABag_Change();
+        ABag_Find();
+        ABag_Loop();
+        ABag_Refer();
+        ABag_Reach();
+        ABag_Nest();
     }
 }
 
@@ -70,14 +69,14 @@ event(FTally T) ABag_Hear(mut ABag self)
     self.Heard = T.Counts.count * 100 + T.Counts["bumped"];
 }
 
-void ABag_Read(ABag self)
+void ABag_Read() given (ABag self)
 {
     Debug.Log($"read {self.Scores.count} {self.Scores["ann"]} {self.Scores["none"]} {(self.Scores.Has("bo") ? 1 : 0)}");
     Debug.Log($"seen {self.Seen.count} {(self.Seen.Has(3) ? 1 : 0)} {(self.Seen.Has(2) ? 1 : 0)} {((self.Stats.count == 0) ? 1 : 0)}");
     Debug.Log($"made {((self.Stats.Has(9) ? self.Stats[9] : FBagStats { }).Wins)}");
 }
 
-void ABag_Change(mut ABag self, Entity purrMe, World purrWorld)
+void ABag_Change() given (mut ABag self, Entity purrMe, World purrWorld)
 {
     self.Scores["cy"] = 7;
     self.Scores["ann"] = 6;
@@ -113,15 +112,15 @@ void ABag_Change(mut ABag self, Entity purrMe, World purrWorld)
     ABag_Bump(self.Scores);
     Copy.Clear();
     Debug.Log($"copy {Copy.count} {self.Scores.count} total {ABag_Total(self.Scores)}");
-    int purrAt3 = ABag_Next(self);
+    int purrAt3 = ABag_Next();
     if (!self.Stats.Has(purrAt3)) self.Stats[purrAt3] = FBagStats { };
     self.Stats[purrAt3].Wins = 20;
-    int purrAt4 = ABag_Next(self);
+    int purrAt4 = ABag_Next();
     int Then = (self.Stats.Has(purrAt4) ? self.Stats[purrAt4] : FBagStats { }).Wins;
     Debug.Log($"once {self.Asked} {self.Stats[1].Wins} {Then}");
 }
 
-void ABag_Find(mut ABag self)
+void ABag_Find() given (mut ABag self)
 {
     {
         bool Score = self.Scores.Has("ann");
@@ -154,7 +153,7 @@ void ABag_Find(mut ABag self)
     Debug.Log($"two {self.Stats[2].Wins} {self.Stats[2].Rounds.count} three {self.Stats[3].Wins} {(!self.Stats.Has(77) ? 1 : 0)}");
 }
 
-void ABag_Loop(mut ABag self)
+void ABag_Loop() given (mut ABag self)
 {
     mut string Order = "";
     foreach (var purrPair1 in self.Scores)
@@ -202,7 +201,7 @@ void ABag_Loop(mut ABag self)
     Debug.Log($"arrays {Names.count} {Names[0]} {self.Numbers.count} {self.Numbers[1]}");
 }
 
-void ABag_Refer(mut ABag self)
+void ABag_Refer() given (mut ABag self)
 {
     self.Rows.Add(FBagStats { Wins = 1 });
     self.Rows.Add(FBagStats { Wins = 2 });
@@ -231,7 +230,7 @@ void ABag_Refer(mut ABag self)
     Debug.Log($"local {Local[1]} {Words.count}");
 }
 
-void ABag_Reach(mut ABag self, Entity purrMe, mut World purrWorld, query (with ABag) everyABag)
+void ABag_Reach() given (mut ABag self, Entity purrMe, mut World purrWorld, query (with ABag) everyABag)
 {
     foreach (var purrRow1 in everyABag)
     {
@@ -269,7 +268,7 @@ void ABag_Reach(mut ABag self, Entity purrMe, mut World purrWorld, query (with A
     purrMe.Send(T);
 }
 
-void ABag_Nest(mut ABag self)
+void ABag_Nest() given (mut ABag self)
 {
     self.Teams.Add(FBagTeam { });
     self.Teams.Add(FBagTeam { });
@@ -280,17 +279,17 @@ void ABag_Nest(mut ABag self)
     mut int purrGone6 = 0;
     { mut FBagTeam purrItem7 = self.Teams[1]; if (purrItem7.Kills.Remove("none")) purrGone6 = 1; self.Teams[1] = purrItem7; }
     int Went = purrGone6;
-    int purrAt8 = ABag_Next(self) - 2;
+    int purrAt8 = ABag_Next() - 2;
     { mut FBagTeam purrItem9 = self.Teams[purrAt8]; purrItem9.Players.Add(FBagStats { Wins = 9 }); self.Teams[purrAt8] = purrItem9; }
-    int purrAt10 = ABag_Next(self) - 3;
+    int purrAt10 = ABag_Next() - 3;
     { mut FBagTeam purrItem11 = self.Teams[1]; { mut FBagStats purrItem12 = purrItem11.Players[purrAt10]; purrItem12.Title += "b"; purrItem11.Players[purrAt10] = purrItem12; } self.Teams[1] = purrItem11; }
     Debug.Log($"nest {self.Teams[1].Players[0].Title}{self.Teams[1].Players[1].Title} {self.Teams[1].Players[0].Wins} {self.Teams[1].Kills["x"]} {Went} {self.Teams[1].Players.count} {self.Teams[0].Players.count} {self.Asked}");
-    int purrAt13 = ABag_Win(self);
+    int purrAt13 = ABag_Win();
     { mut FBagStats purrItem14 = self.Rows[0]; purrItem14.Rounds.Add(purrAt13); self.Rows[0] = purrItem14; }
-    string purrRight15 = $"{ABag_Win(self)}";
+    string purrRight15 = $"{ABag_Win()}";
     { mut FBagStats purrItem16 = self.Rows[0]; purrItem16.Title += purrRight15; self.Rows[0] = purrItem16; }
     { mut FBagStats purrItem17 = self.Rows[0]; purrItem17.Rounds.Add(6); self.Rows[0] = purrItem17; }
-    int purrAt18 = ABag_Win(self);
+    int purrAt18 = ABag_Win();
     { mut FBagStats purrItem19 = self.Rows[0]; purrItem19.Rounds[1] = purrAt18; self.Rows[0] = purrItem19; }
     Debug.Log($"kept {self.Rows[0].Wins} {self.Rows[0].Rounds[0]} {self.Rows[0].Rounds[1]} {self.Rows[0].Title}");
 }
@@ -310,13 +309,13 @@ void ABag_Bump(mut Map<string, int> Of)
     Of["bumped"] = 1;
 }
 
-int ABag_Next(mut ABag self)
+int ABag_Next() given (mut ABag self)
 {
     self.Asked++;
     return self.Asked;
 }
 
-int ABag_Win(mut ABag self)
+int ABag_Win() given (mut ABag self)
 {
     self.Rows[0].Wins++;
     return self.Rows[0].Wins;

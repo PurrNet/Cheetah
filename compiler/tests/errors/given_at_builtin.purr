@@ -1,0 +1,7 @@
+// expect: 'Max' isn't a function that can be given an entity's components
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+system Tick(mut Bank bank, Unit u) { bank.gold = Math.Max(1, 2) at u.next; }

@@ -24,8 +24,7 @@ component AStreetLamp
 [Tick]
 system ALamp_Think(mut ALamp self, Time purrTime)
 {
-    Entity purrMe = this;
-    ALamp_Machine_Run(self, purrMe, purrTime);
+    ALamp_Machine_Run();
     if (self.purrMachine_Machine.TicksIn(purrTime.tick) > 20)
     {
         self.Mode = ELampMode.Off;
@@ -39,24 +38,24 @@ system ALamp_Think(mut ALamp self, Time purrTime)
     }
 }
 
-void ALamp_Light(mut ALamp self, Entity purrMe)
+void ALamp_Light() given (mut ALamp self, Entity purrMe)
 {
     self.Lit++;
     Send(PurrShown_ALamp_Glow { self = purrMe, line = 0, a0 = self.Mode });
 }
 
-void ALamp_Dim(mut ALamp self, Entity purrMe)
+void ALamp_Dim() given (mut ALamp self, Entity purrMe)
 {
     self.Lit = 0;
     Send(PurrShown_ALamp_Fade { self = purrMe, line = 1 });
 }
 
-void ALamp_Machine_Run(mut ALamp self, Entity purrMe, Time purrTime)
+void ALamp_Machine_Run() given (mut ALamp self, Time purrTime)
 {
     machine (self.purrMachine_Machine, self.Mode, purrTime.tick)
     {
-        case ELampMode.On: enter ALamp_Light(self, purrMe); exit ALamp_Dim(self, purrMe);
-        case ELampMode.Blink: simulate ALamp_Light(self, purrMe);
+        case ELampMode.On: enter ALamp_Light(); exit ALamp_Dim();
+        case ELampMode.Blink: simulate ALamp_Light();
     }
 }
 

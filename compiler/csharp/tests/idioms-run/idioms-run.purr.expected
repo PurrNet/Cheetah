@@ -71,7 +71,7 @@ system Idioms_Inventory(mut Idioms idioms)
 {
     mut Kind k = Kind((idioms.ticks % 3 + 1));
     if (k == Kind(3)) k = Kind.Potion;
-    if (Idioms_AddItem(idioms, k, idioms.ticks % 2 + 1)) idioms.added++;
+    if (Idioms_AddItem(k, idioms.ticks % 2 + 1)) idioms.added++;
     else idioms.slots[idioms.ticks % idioms.slots.count] = default;
     idioms.slotSum = 0;
     foreach (var s in idioms.slots) idioms.slotSum = idioms.slotSum * 7 + s.count + int(s.kind);
@@ -252,7 +252,7 @@ system Idioms_Calls(mut Idioms idioms, World world)
     mut int q = 100;
     Idioms_Swap(p, q);
     idioms.swapped = p * 1000 + q;
-    idioms.best = Idioms_Best(world, [4, idioms.ticks, 9, 2], PurrHeard { who = this, which = 1 });
+    idioms.best = Idioms_Best([4, idioms.ticks, 9, 2], PurrHeard { who = this, which = 1 });
 }
 
 [Tick]
@@ -344,15 +344,15 @@ system Idioms_Think(mut Idioms idioms)
     idioms.timer += 0.25;
     if (idioms.state == State.Idle && idioms.timer >= 1.0)
     {
-        Idioms_Go(idioms, State.Chase);
+        Idioms_Go(State.Chase);
     }
     else if (idioms.state == State.Chase && idioms.timer >= 0.75)
     {
-        Idioms_Go(idioms, State.Flee);
+        Idioms_Go(State.Flee);
     }
     else if (idioms.state == State.Flee)
     {
-        if (idioms.timer >= 0.5) Idioms_Go(idioms, State.Idle);
+        if (idioms.timer >= 0.5) Idioms_Go(State.Idle);
     }
     idioms.stateNow = int(idioms.state) * 10 + int((idioms.timer * 4));
     mut List<int> all = [];
@@ -464,7 +464,7 @@ enum Kind
     Shield,
 }
 
-bool Idioms_AddItem(mut Idioms idioms, Kind kind, int amount)
+bool Idioms_AddItem(Kind kind, int amount) given (mut Idioms idioms)
 {
     for (int i = 0; i < idioms.slots.count; i++)
     {
@@ -558,13 +558,13 @@ void Idioms_Swap<T>(mut T a, mut T b)
     b = t;
 }
 
-int Idioms_Best(World world, List<int> items, PurrHeard score)
+int Idioms_Best(List<int> items, PurrHeard score) given (World world)
 {
     mut int best = default;
     mut int most = 0x80000000;
     foreach (var i in items)
     {
-        int s = Idioms_Best_score_call(score, world, i);
+        int s = Idioms_Best_score_call(score, i);
         if (s > most)
         {
             most = s;
@@ -574,7 +574,7 @@ int Idioms_Best(World world, List<int> items, PurrHeard score)
     return best;
 }
 
-void Idioms_Go(mut Idioms idioms, State next)
+void Idioms_Go(State next) given (mut Idioms idioms)
 {
     idioms.state = next;
     idioms.timer = 0;
@@ -586,7 +586,7 @@ Slot Slot_Of(Kind k, int n)
 }
 
 // `score` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Idioms_Best_score_call(PurrHeard heard, World world, int value0)
+int Idioms_Best_score_call(PurrHeard heard, int value0) given (World world)
 {
     mut int result = default;
     switch (heard.which)

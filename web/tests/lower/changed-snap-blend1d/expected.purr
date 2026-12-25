@@ -34,12 +34,12 @@ system Forge_step(mut Forge purrSelf, mut Transform purrTransform, mut Animator.
     if (purrSelf.heat > 50.0)
     {
         purrTransform.localPosition = float3(0.0, 0.0, 0.0);
-        Forge_cool(purrSelf, this);
+        Forge_cool();
     }
     Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -1169889544), purrSelf.heat / 50.0);
 }
 
-void Forge_cool(mut Forge purrSelf, Entity<Forge> purrEntity)
+void Forge_cool() given (mut Forge purrSelf, Entity<Forge> purrEntity)
 {
     purrSelf.armTip = float3(0, 0, 0);
     purrEntity.Snap();

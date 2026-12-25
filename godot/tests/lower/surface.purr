@@ -88,11 +88,11 @@ system Hero__move(mut Hero hero, mut Transform transform, Time time, Time.Scale 
 
 [Tick]
 [After(Hero__move)]
-system Hero__after_move(mut Hero hero)
+system Hero__after_move(Hero hero)
 {
     if (hero.hp <= 0)
     {
-        Hero_reload(hero);
+        Hero_reload();
     }
 }
 
@@ -159,7 +159,7 @@ command(string what) Hero_whisper(PlayerID sender, mut Hero hero, World world)
     }
 }
 
-async void Hero_reload(mut Hero hero)
+async void Hero_reload() given (mut Hero hero)
 {
     await Wait.Steps(1);
     await Wait.Seconds(1.5);

@@ -34,12 +34,12 @@ event(EarlySpawned) Board_OnEarlySpawned(mut Board board)
 [Tick]
 system Board_Tick(mut Board board, World world)
 {
-    Board_fill_call(board.fill, world, board.lines);
-    Board_Use(board, world, board.fill, board.lines);
-    board.sum = Board_total_call(board.total, world, board.lines);
-    board.taken += Board_take_call(board.take, world, board.lines);
-    board.after = Board_total_call(board.total, world, board.lines);
-    Board_raise_call(board.raise, world, board.upgrade);
+    Board_fill_call(board.fill, board.lines);
+    Board_Use(board.fill, board.lines);
+    board.sum = Board_total_call(board.total, board.lines);
+    board.taken += Board_take_call(board.take, board.lines);
+    board.after = Board_total_call(board.total, board.lines);
+    Board_raise_call(board.raise, board.upgrade);
 }
 
 scene Main { }
@@ -59,14 +59,14 @@ struct Upgrade
     int level;
 }
 
-void Board_Use(mut Board board, World world, PurrHeard with_, mut List<Line> of)
+void Board_Use(PurrHeard with_, mut List<Line> of) given (mut Board board, World world)
 {
-    Board_fill_call(with_, world, of);
+    Board_fill_call(with_, of);
     board.forwarded = of.count;
 }
 
 // `Board.fill` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Board_fill_call(PurrHeard heard, World world, mut List<Line> obj)
+void Board_fill_call(PurrHeard heard, mut List<Line> obj) given (World world)
 {
     switch (heard.which)
     {
@@ -83,7 +83,7 @@ void Board_OnEarlySpawned_heard2(mut List<Line> of)
 }
 
 // `Board.total` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Board_total_call(PurrHeard heard, World world, List<Line> value0)
+int Board_total_call(PurrHeard heard, List<Line> value0) given (World world)
 {
     mut int result = default;
     switch (heard.which)
@@ -107,7 +107,7 @@ int Board_OnEarlySpawned_heard1(List<Line> of)
 }
 
 // `Board.take` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
-int Board_take_call(PurrHeard heard, World world, mut List<Line> value0)
+int Board_take_call(PurrHeard heard, mut List<Line> value0) given (World world)
 {
     mut int result = default;
     switch (heard.which)
@@ -127,7 +127,7 @@ int Board_Take(mut List<Line> of)
 }
 
 // `Board.raise` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
-void Board_raise_call(PurrHeard heard, World world, mut Upgrade obj)
+void Board_raise_call(PurrHeard heard, mut Upgrade obj) given (World world)
 {
     switch (heard.which)
     {

@@ -30,7 +30,7 @@ event(Box3D.Touched touched) Ball_OnCollisionEnter(mut Ball ball, Box3D.Physics 
     if (touched.sensor) return;
     UnityCollision collision = UnityCollision { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart, contacts = UnityContacts(physics, world, this, touched.part, touched.other, touched.otherPart) };
     ball.landings += 1;
-    Ball_Keep(ball, physics, world, collision);
+    Ball_Keep(collision);
     foreach (UnityContactPoint contact in collision.contacts) ball.points += 1;
 }
 
@@ -137,7 +137,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Bell, Box3D.Body { position = float3(-5, 3, 0) }, Box3D.Box);
 }
 
-void Ball_Keep(mut Ball ball, Box3D.Physics physics, World world, UnityCollision collision)
+void Ball_Keep(UnityCollision collision) given (mut Ball ball, Box3D.Physics physics, World world)
 {
     ball.rise = UnityRelativeVelocity(physics, world, collision).y;
 }

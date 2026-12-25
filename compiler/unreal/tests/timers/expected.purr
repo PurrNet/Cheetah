@@ -67,7 +67,7 @@ event(Spawned) UShield_Start(mut UShield self, Time purrTime)
     self.Charging = self.purrTimers.Set(self.Charging.id, purrMe, 1, 1, 0, purrTime.ticks, purrTime, 0.5, true, -1.0, false);
 }
 
-void UShield_Recharge(mut UShield self, Time purrTime)
+void UShield_Recharge() given (mut UShield self, Time purrTime)
 {
     self.Charge++;
     if (self.Charge == 3)
@@ -87,7 +87,7 @@ system UShield_purrTimers(mut UShield self, Time purrTime)
         switch (purrDue)
         {
             case 0:
-                UShield_Recharge(self, purrTime);
+                UShield_Recharge();
                 break;
         }
     }
@@ -141,18 +141,18 @@ system ATurret_Step(mut ATurret self, Time purrTime)
     }
 }
 
-void ATurret_Fire(mut ATurret self, Time purrTime)
+void ATurret_Fire() given (mut ATurret self, Time purrTime)
 {
     self.Shots++;
     Debug.Log($"{self.Number}: shot {self.Shots} at {purrTime.tick}");
 }
 
-void ATurret_Cooled(ATurret self, Time purrTime)
+void ATurret_Cooled() given (ATurret self, Time purrTime)
 {
     Debug.Log($"{self.Number}: cooled at {purrTime.tick}, active {(self.purrTimers.Of(self.Cooling.id).IsActive() ? 1 : 0)}");
 }
 
-void ATurret_Tock(mut ATurret self, Time purrTime)
+void ATurret_Tock() given (mut ATurret self, Time purrTime)
 {
     self.Tocks++;
     if ((self.Tocks == 1) || (self.Tocks == 6))
@@ -166,7 +166,7 @@ void ATurret_Tock(mut ATurret self, Time purrTime)
     }
 }
 
-void ATurret_Next(mut ATurret self, Entity purrMe, Time purrTime)
+void ATurret_Next() given (mut ATurret self, Entity purrMe, Time purrTime)
 {
     Debug.Log($"{self.Number}: next at {purrTime.tick}");
     if (purrTime.tick < 4)
@@ -175,41 +175,60 @@ void ATurret_Next(mut ATurret self, Entity purrMe, Time purrTime)
     }
 }
 
-void ATurret_Never(ATurret self)
+void ATurret_Never() given (ATurret self)
 {
     Debug.Log($"{self.Number}: never");
 }
 
 [After(ATurret_Step, AJammer_Jam)]
-system ATurret_purrTimers(mut ATurret self, Time purrTime, World purrWorld)
+system ATurret_purrTimers(mut ATurret self, Time purrTime, without ATwinTurret)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
-    Entity purrMe = this;
     while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
     {
         switch (purrDue)
         {
             case 0:
-                if (purrWorld.Has<ATwinTurret>(purrMe))
-                {
-                    ATwinTurret_Fire(self, purrTime);
-                }
-                else
-                {
-                    ATurret_Fire(self, purrTime);
-                }
+                ATurret_Fire();
                 break;
             case 1:
-                ATurret_Cooled(self, purrTime);
+                ATurret_Cooled();
                 break;
             case 2:
-                ATurret_Next(self, purrMe, purrTime);
+                ATurret_Next();
                 break;
             case 3:
-                ATurret_Tock(self, purrTime);
+                ATurret_Tock();
                 break;
             case 4:
-                ATurret_Never(self);
+                ATurret_Never();
+                break;
+        }
+    }
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ATwinTurret_Fire();
+                break;
+            case 1:
+                ATurret_Cooled();
+                break;
+            case 2:
+                ATurret_Next();
+                break;
+            case 3:
+                ATurret_Tock();
+                break;
+            case 4:
+                ATurret_Never();
                 break;
         }
     }
@@ -221,13 +240,13 @@ event(Spawned) ATwinTurret_Aim(mut ATwinTurret self, mut ATurret self_ATurret, T
     self.Second = self_ATurret.purrTimers.Set(self.Second.id, purrMe, 2, 3, 0, purrTime.ticks, purrTime, 0.02, true, -1.0, false);
 }
 
-void ATwinTurret_Fire(mut ATurret self_ATurret, Time purrTime)
+void ATwinTurret_Fire() given (ATurret self_ATurret)
 {
-    ATurret_Fire(self_ATurret, purrTime);
+    ATurret_Fire();
     Debug.Log($"{self_ATurret.Number}: and its twin");
 }
 
-void ATwinTurret_FireSecond(mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
+void ATwinTurret_FireSecond() given (mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
 {
     self_ATurret.Shots += 100;
     if (self_ATurret.Shots >= 700)
@@ -239,7 +258,7 @@ void ATwinTurret_FireSecond(mut ATwinTurret self, mut ATurret self_ATurret, Time
 }
 
 [After(ATurret_Step, AJammer_Jam)]
-system ATwinTurret_purrTimers(mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
+system ATwinTurret_purrTimers(mut ATurret self_ATurret, with ATwinTurret, Time purrTime)
 {
     if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
     while (self_ATurret.purrTimers.Due(3, purrTime.ticks, out var purrDue))
@@ -247,7 +266,7 @@ system ATwinTurret_purrTimers(mut ATwinTurret self, mut ATurret self_ATurret, Ti
         switch (purrDue)
         {
             case 0:
-                ATwinTurret_FireSecond(self, self_ATurret, purrTime);
+                ATwinTurret_FireSecond();
                 break;
         }
     }
@@ -268,7 +287,7 @@ system AJammer_Jam(mut AJammer self, Time purrTime, mut World purrWorld)
     }
     if (self.Age == 26)
     {
-        Debug.Log($"{self.Number}: jammed, {double(AJammer_Left(purrWorld.Get<ATurret>(self.Target).Firing, purrTime, purrWorld)):F2} left, shield {double(AJammer_Left(purrWorld.Get<UShield>(self.Target).Charging, purrTime, purrWorld)):F2}");
+        Debug.Log($"{self.Number}: jammed, {double(AJammer_Left(purrWorld.Get<ATurret>(self.Target).Firing)):F2} left, shield {double(AJammer_Left(purrWorld.Get<UShield>(self.Target).Charging)):F2}");
     }
     if (self.Age == 30)
     {
@@ -290,7 +309,7 @@ system AJammer_Jam(mut AJammer self, Time purrTime, mut World purrWorld)
     }
 }
 
-float AJammer_Left(UnrealTimerHandle Of, Time purrTime, World purrWorld)
+float AJammer_Left(UnrealTimerHandle Of) given (Time purrTime, World purrWorld)
 {
     return UnrealTimerOf(purrWorld, Of).Left(purrTime.ticks, purrTime, purrTime.delta);
 }
@@ -301,7 +320,7 @@ event(Spawned) ATimeFuse_Light(mut ATimeFuse self, Time purrTime)
     self.Burning = self.purrTimers.Set(self.Burning.id, purrMe, 3, 4, 0, purrTime.ticks, purrTime, 0.005, true, 0.1, false);
 }
 
-void ATimeFuse_Burn(mut ATimeFuse self, Entity purrMe, Time purrTime)
+void ATimeFuse_Burn() given (mut ATimeFuse self, Entity purrMe, Time purrTime)
 {
     self.Burns++;
     Debug.Log($"{self.Number}: burns {self.Burns} at {purrTime.tick}, active {(self.purrTimers.Of(self.Burning.id).IsActive() ? 1 : 0)}, {double(self.purrTimers.Of(self.Burning.id).Left(purrTime.ticks, purrTime, purrTime.delta)):F2} left");
@@ -324,13 +343,12 @@ void ATimeFuse_Burn(mut ATimeFuse self, Entity purrMe, Time purrTime)
 system ATimeFuse_purrTimers(mut ATimeFuse self, Time purrTime)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
-    Entity purrMe = this;
     while (self.purrTimers.Due(4, purrTime.ticks, out var purrDue))
     {
         switch (purrDue)
         {
             case 0:
-                ATimeFuse_Burn(self, purrMe, purrTime);
+                ATimeFuse_Burn();
                 break;
         }
     }

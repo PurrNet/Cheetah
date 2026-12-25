@@ -14,16 +14,16 @@ component Guard
 }
 
 [Tick]
-system Guard__step(mut Guard guard, Time time, mut World world)
+system Guard__step(mut Guard guard, mut World world)
 {
-    Guard_tree_Run(guard, time);
+    Guard_tree_Run();
     if (guard.alert && world.Exists(guard.partner))
     {
         world.Edit<Guard>(guard.partner, edited) { edited.purrTree_tree.Reset(); }
     }
 }
 
-BehaviorTrees.Status Guard_see(Guard guard)
+BehaviorTrees.Status Guard_see() given (Guard guard)
 {
     if (guard.alert)
     {
@@ -32,19 +32,19 @@ BehaviorTrees.Status Guard_see(Guard guard)
     return BehaviorTrees.Status.Failure;
 }
 
-BehaviorTrees.Status Guard_attack(mut Guard guard)
+BehaviorTrees.Status Guard_attack() given (mut Guard guard)
 {
     guard.attacks += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Guard_patrol(mut Guard guard)
+BehaviorTrees.Status Guard_patrol() given (mut Guard guard)
 {
     guard.patrols += 1;
     return BehaviorTrees.Status.Running;
 }
 
-BehaviorTrees.Status Guard_tree_Run(mut Guard guard, Time time)
+BehaviorTrees.Status Guard_tree_Run() given (mut Guard guard, Time time)
 {
     tree (guard.purrTree_tree, time.tick)
     {
@@ -52,12 +52,12 @@ BehaviorTrees.Status Guard_tree_Run(mut Guard guard, Time time)
         {
             Sequence
             {
-                Guard_see(guard);
-                Guard_attack(guard);
+                Guard_see();
+                Guard_attack();
             }
             Cooldown (10)
             {
-                Guard_patrol(guard);
+                Guard_patrol();
             }
         }
     }

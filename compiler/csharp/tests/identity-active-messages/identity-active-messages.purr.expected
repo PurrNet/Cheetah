@@ -85,7 +85,7 @@ event(Spawned) Lit_OnSpawned(mut Lit lit, mut Stamps stamps, without UnityEngine
     lit.starts += 1;
     stamps.next += 1;
     lit.startedAt = stamps.next;
-    Lit_Burn(lit);
+    Lit_Burn();
     this.Send(Lit_Tick_Repeated { seconds = 0.1, every = 0.1 });
 }
 
@@ -94,7 +94,7 @@ event(Lit_Started) Lit_OnSpawned_TurnedOn(mut Lit lit, mut Stamps stamps)
     lit.starts += 1;
     stamps.next += 1;
     lit.startedAt = stamps.next;
-    Lit_Burn(lit);
+    Lit_Burn();
     this.Send(Lit_Tick_Repeated { seconds = 0.1, every = 0.1 });
 }
 
@@ -190,7 +190,7 @@ system Switcher_OnTick(mut Switcher switcher, query (Lit litOnOrOff) everyLitOnO
     }
 }
 
-async void Lit_Burn(mut Lit lit)
+async void Lit_Burn() given (mut Lit lit)
 {
     var stops = lit.burnStops;
     while (true)
@@ -201,7 +201,7 @@ async void Lit_Burn(mut Lit lit)
     }
 }
 
-void Lit_Tick(mut Lit lit)
+void Lit_Tick() given (mut Lit lit)
 {
     lit.ticks += 1;
 }
@@ -212,12 +212,12 @@ event Lit_Tick_Repeated
     float every;
 }
 
-async event(Lit_Tick_Repeated invoked) Lit_Tick_Repeat(mut Lit lit)
+async event(Lit_Tick_Repeated invoked) Lit_Tick_Repeat(with Lit)
 {
     await Wait.Seconds(invoked.seconds);
     while (true)
     {
-        Lit_Tick(lit);
+        Lit_Tick();
         await Wait.Seconds(invoked.every);
     }
 }

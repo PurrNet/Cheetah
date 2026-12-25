@@ -70,7 +70,7 @@ async event(Spawned) Fuse_OnSpawned(mut Fuse fuse)
     fuse.afterField = fuse.age;
     await Wait.Seconds(fuse.none);
     fuse.afterNone = fuse.age;
-    await Wait.Seconds(Fuse_Length(fuse));
+    await Wait.Seconds(Fuse_Length());
     fuse.afterWorked = fuse.age;
     await Wait.Ticks(1);
     fuse.afterNull = fuse.age;
@@ -167,17 +167,17 @@ event(Beeped) Support_Count(mut Tally tally)
     tally.beeps += 1;
 }
 
-void Beeper_Bang(mut Beeper beeper)
+void Beeper_Bang() given (mut Beeper beeper)
 {
     beeper.bangAt = beeper.age;
 }
 
-void Beeper_Soon(mut Beeper beeper)
+void Beeper_Soon() given (mut Beeper beeper)
 {
     beeper.soonAt = beeper.age;
 }
 
-void Beeper_Beep(mut Beeper beeper)
+void Beeper_Beep() given (mut Beeper beeper)
 {
     beeper.beeps += 1;
     if (beeper.beeps == 1) beeper.firstBeepAt = beeper.age;
@@ -187,7 +187,7 @@ void Beeper_Beep(mut Beeper beeper)
 
 event Lit { }
 
-float Fuse_Length(mut Fuse fuse)
+float Fuse_Length() given (mut Fuse fuse)
 {
     fuse.worked += 1;
     return 0.2;
@@ -209,10 +209,10 @@ event Beeper_Bang_Invoked
     float seconds;
 }
 
-async event(Beeper_Bang_Invoked invoked) Beeper_Bang_Invoke(mut Beeper beeper)
+async event(Beeper_Bang_Invoked invoked) Beeper_Bang_Invoke(with Beeper)
 {
     await Wait.Seconds(invoked.seconds);
-    Beeper_Bang(beeper);
+    Beeper_Bang();
 }
 
 event Beeper_Soon_Invoked
@@ -220,10 +220,10 @@ event Beeper_Soon_Invoked
     float seconds;
 }
 
-async event(Beeper_Soon_Invoked invoked) Beeper_Soon_Invoke(mut Beeper beeper)
+async event(Beeper_Soon_Invoked invoked) Beeper_Soon_Invoke(with Beeper)
 {
     await Wait.Seconds(invoked.seconds);
-    Beeper_Soon(beeper);
+    Beeper_Soon();
 }
 
 event Beeper_Beep_Repeated
@@ -232,12 +232,12 @@ event Beeper_Beep_Repeated
     float every;
 }
 
-async event(Beeper_Beep_Repeated invoked) Beeper_Beep_Repeat(mut Beeper beeper)
+async event(Beeper_Beep_Repeated invoked) Beeper_Beep_Repeat(with Beeper)
 {
     await Wait.Seconds(invoked.seconds);
     while (true)
     {
-        Beeper_Beep(beeper);
+        Beeper_Beep();
         await Wait.Seconds(invoked.every);
     }
 }

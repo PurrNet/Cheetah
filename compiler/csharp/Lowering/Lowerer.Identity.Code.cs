@@ -638,31 +638,32 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0521", $"`{original.Name}` is a method of `{owner.Name}`, which runs for an entity. Call it from a method that runs for one.");
             // One that is virtual is refused where it's declared
             var known = Known(original);
-            string on = (receiver == null || Strip(receiver) is ThisExpressionSyntax ? code.Self : BoundOf(receiver, code))?.Name;
+            var bound = receiver == null || Strip(receiver) is ThisExpressionSyntax ? code.Self : BoundOf(receiver, code);
             // On a component the code is handed: its entity is handed beside it (Identity.Entities, Handed)
-            string entity = null;
-            if (receiver != null && !(Strip(receiver) is ThisExpressionSyntax) && BoundOf(receiver, code) is Bound handed && HandedComponent(code, handed))
+            if (receiver != null && HandedComponent(code, bound))
             {
-                if (HandedRefused(call, original, known, handed, receiver) is string refused)
+                if (HandedRefused(call, original, known, bound, receiver) is string refused)
                     return refused;
-                entity = handed.EntityName;
+                Reach(original);
+                Gives(known, call);
+                string passed = Reference(original) + "(" + string.Join(", ", CallArguments(call, method)) + ")";
+                return bound.EntityName == null ? Standing(call, passed + " with " + bound.Name) : CalledAt(passed, bound.EntityName, call, bound.Name);
             }
-            if (on == null && receiver != null)
+            string looked = null;
+            if (bound == null && receiver != null)
             {
                 var held = HeldOf(receiver, code);
                 if (held == null)
                     return RefuseAt(call, "PCS0513", $"`{receiver}` isn't a `{owner.Name}` the simulation can find. Call `{original.Name}` on a field, a local, a parameter or `x.GetComponent<{owner.Name}>()`.");
-                // A component of this entity looked up through the World is passed as it is named; another
-                // entity's is handed its own component and entity
-                if (held.Kind == Hold.Own || held.Kind == Hold.Lookup)
-                    on = ComponentText(held, receiver);
-                else
+                // A component of this entity looked up through the World is the one the code has; another entity's is asked
+                // of the World at the call
+                if (held.Kind != Hold.Own && held.Kind != Hold.Lookup)
                     return ThroughCall(call, method, original, known, held, receiver);
+                if (held.Kind == Hold.Lookup && known?.Self != null && known.Self.Use != Access.None)
+                    looked = ComponentText(held, receiver);
             }
             Reach(original);
-            var passed = HiddenArguments(known, on, call, entity);
-            passed.AddRange(CallArguments(call, method));
-            return Reference(original) + "(" + string.Join(", ", passed) + ")";
+            return Called(Reference(original), known, CallArguments(call, method), call, looked);
         }
 
         string NotAComponent(SyntaxNode at, ITypeSymbol type, string call)

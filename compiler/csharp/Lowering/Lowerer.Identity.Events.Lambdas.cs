@@ -230,7 +230,7 @@ namespace PurrNet.Cheetah.CSharp
             names[space + "/" + l.Name] = lambda;
             if (output.Length > 0)
                 output.Append('\n');
-            var head = HiddenParameters(code);
+            var head = new List<string>();
             foreach (var captured in l.Captures)
                 head.Add(CaptureType(captured, syntax) + " " + captured.Name);
             for (int i = 0; i < lambda.Parameters.Length; i++)
@@ -245,7 +245,7 @@ namespace PurrNet.Cheetah.CSharp
             var h = l.Subscribers;
             Line(0, h.Single ? $"// The lambda `{LambdaText(l.Syntax)}` in `{lambda.ContainingType.Name}.{l.Around?.Name}`, kept in `{PlaceSaid(h)}`: a method of its class's, which a call of it runs"
                 : $"// The lambda `{LambdaText(l.Syntax)}` in `{lambda.ContainingType.Name}.{l.Around?.Name}`, subscribed to `{h.Owner.Name}.{h.Event.Name}`: a method of its class's, which a raise calls");
-            Line(0, (lambda.ReturnsVoid ? "void" : TypeName(lambda.ReturnType, syntax)) + " " + l.Name + "(" + string.Join(", ", head) + ")");
+            Line(0, (lambda.ReturnsVoid ? "void" : TypeName(lambda.ReturnType, syntax)) + " " + l.Name + "(" + string.Join(", ", head) + ")" + Given(HiddenParameters(code)));
             Body(syntax, 0);
         }
     }

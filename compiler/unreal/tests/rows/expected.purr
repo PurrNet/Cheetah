@@ -43,15 +43,15 @@ component AWatch
     Entity Best;
 }
 
-bool AKind_IsKind(int Of, AKind self)
+bool AKind_IsKind(int Of) given (AKind self)
 {
     return self.Kind == Of;
 }
 
 [Each]
-event(FCall Call) AMember_Answer(AMember self, AKind self_AKind, Transform purrPlace)
+event(FCall Call) AMember_Answer(with AMember)
 {
-    AMember_Log(Call, self, self_AKind, purrPlace);
+    AMember_Log(Call);
 }
 
 [Each]
@@ -60,17 +60,17 @@ event(PlayerJoined purrHeard) AMember_Meet(mut AMember self, AKind self_AKind)
     self.Marks.Add(self_AKind.Kind);
 }
 
-bool AMember_IsNear(float3 At, float Within, Entity purrMe, Transform purrPlace, World purrWorld)
+bool AMember_IsNear(float3 At, float Within) given (Transform purrPlace)
 {
-    return Math.Distance(Math.Transform(purrWorld.ParentToWorld(purrMe), purrPlace.localPosition), At) < Within;
+    return Math.Distance(purrPlace.position, At) < Within;
 }
 
-bool AMember_IsWell(int Least, AMember self)
+bool AMember_IsWell(int Least) given (AMember self)
 {
     return self.Hp >= Least;
 }
 
-int AMember_Hurt(int By, mut AMember self)
+int AMember_Hurt(int By) given (mut AMember self)
 {
     self.Hp -= By;
     return self.Hp;
@@ -96,29 +96,29 @@ system AMember_Total(mut AMember self, AKind self_AKind, Time purrTime, World pu
     self.Hp -= 100;
 }
 
-void AMember_Log(FCall Call, AMember self, AKind self_AKind, Transform purrPlace)
+void AMember_Log(FCall Call) given (AMember self, AKind self_AKind, Transform purrPlace)
 {
     Debug.Log($"{self.Name} of {self_AKind.Kind} hears {Call.Number} at {double(purrPlace.position.x):F2}");
 }
 
 [Tick]
-system AWatch_Look(mut AWatch self, Time purrTime, mut World purrWorld, query (AMember purrAMember, Transform purrWhere, AKind purrAKind) everyAMember, query (with APost, Transform purrWhere) everyAPost)
+system AWatch_Look(mut AWatch self, Time purrTime, World purrWorld)
 {
     if (purrTime.tick > 3)
     {
         return;
     }
-    self.Best = AWatch_Nearest(float3(10, 1, 0), 1, everyAMember);
+    self.Best = AWatch_Nearest(float3(10, 1, 0), 1);
     if (purrWorld.Has<AMember>(self.Best))
     {
-        Debug.Log($"nearest {purrWorld.Get<AMember>(self.Best).Name}, {purrWorld.Get<AMember>(self.Best).Hp}, sum {AWatch_Sum(purrWorld, everyAMember)}");
+        Debug.Log($"nearest {purrWorld.Get<AMember>(self.Best).Name}, {purrWorld.Get<AMember>(self.Best).Hp}, sum {AWatch_Sum()}");
     }
     if (purrWorld.Has<AMember>(self.Best))
     {
-        AWatch_Better(self, purrWorld);
+        AWatch_Better();
     }
-    AWatch_Change(purrWorld, everyAMember, everyAPost);
-    AWatch_Compare(purrWorld, everyAMember, everyAPost);
+    AWatch_Change();
+    AWatch_Compare();
     if (purrTime.tick == 3)
     {
         Send(FCall { Number = 7 });
@@ -160,25 +160,25 @@ system AWatch_Ends(with AWatch, Time purrTime, World purrWorld, query (with AMem
 }
 
 [Each]
-event(FCall Call) AWatch_Ring(with AWatch, mut World purrWorld, query (AMember purrAMember, AKind purrAKind) everyAMember)
+event(FCall Call) AWatch_Ring(with AWatch, query (AMember purrAMember, with AKind, with Transform) everyAMember)
 {
     foreach (var purrRow1 in everyAMember)
     {
-        if (AKind_IsKind(2, purrRow1.purrAKind))
+        if ((AKind_IsKind(2) at purrRow1.entity))
         {
-            purrWorld.Edit<AMember>(purrRow1.entity, purrOtherAMember) { AMember_Hurt(Call.Number, purrOtherAMember); }
+            AMember_Hurt(Call.Number) at purrRow1.entity;
         }
         Debug.Log($"rung {Call.Number}, {purrRow1.purrAMember.Name} has {purrRow1.purrAMember.Hp}");
     }
 }
 
-Entity AWatch_Nearest(float3 To, int Kind, query (AMember purrAMember, Transform purrWhere, AKind purrAKind) everyAMember)
+Entity AWatch_Nearest(float3 To, int Kind) given (query (AMember purrAMember, with AKind, Transform purrWhere) everyAMember)
 {
     mut Entity Found = default;
     mut float Least = 1000000;
     foreach (var purrRow1 in everyAMember)
     {
-        if (!AKind_IsKind(Kind, purrRow1.purrAKind) || (purrRow1.purrAMember.Hp <= 0))
+        if (!(AKind_IsKind(Kind) at purrRow1.entity) || (purrRow1.purrAMember.Hp <= 0))
         {
             continue;
         }
@@ -192,7 +192,7 @@ Entity AWatch_Nearest(float3 To, int Kind, query (AMember purrAMember, Transform
     return Found;
 }
 
-int AWatch_Sum(World purrWorld, query (AMember purrAMember, AKind purrAKind) everyAMember)
+int AWatch_Sum() given (World purrWorld, query (AMember purrAMember, AKind purrAKind) everyAMember)
 {
     mut int All = 0;
     foreach (var purrRow1 in everyAMember)
@@ -213,28 +213,24 @@ int AWatch_Sum(World purrWorld, query (AMember purrAMember, AKind purrAKind) eve
     return All;
 }
 
-void AWatch_Better(AWatch self, mut World purrWorld)
+void AWatch_Better() given (AWatch self, mut World purrWorld)
 {
     purrWorld.Edit<AMember>(self.Best, purrOther) { purrOther.Hp = purrOther.Hp * 2 - purrWorld.Get<AKind>(self.Best).Kind; }
-    purrWorld.Edit<AMember>(self.Best, purrOther) { purrOther.bWell = AMember_IsWell(purrWorld.Get<AKind>(self.Best).Kind, purrOther); }
-    mut int purrSaid1 = 0;
-    purrWorld.Edit<AMember>(self.Best, purrOtherAMember) { purrSaid1 = AMember_Hurt(purrOtherAMember.Hp / 2, purrOtherAMember); }
-    if (purrSaid1 > 0)
+    purrWorld.Edit<AMember>(self.Best, purrOther) { purrOther.bWell = (AMember_IsWell(purrWorld.Get<AKind>(self.Best).Kind) at self.Best); }
+    if ((AMember_Hurt(purrWorld.Get<AMember>(self.Best).Hp / 2) at self.Best) > 0)
     {
-        float3 purrTo2 = purrWorld.LocalToWorld(self.Best).c3.xyz * (purrWorld.Get<Transform>(self.Best).localScale * UnrealScaleAbove(purrWorld, self.Best)).x;
-        purrWorld.Edit<Transform>(self.Best, purrOther) { purrOther.position = purrTo2; }
+        float3 purrTo1 = purrWorld.LocalToWorld(self.Best).c3.xyz * (purrWorld.Get<Transform>(self.Best).localScale * UnrealScaleAbove(purrWorld, self.Best)).x;
+        purrWorld.Edit<Transform>(self.Best, purrOther) { purrOther.position = purrTo1; }
     }
     Debug.Log($"best has {purrWorld.Get<AMember>(self.Best).Hp}, {(purrWorld.Get<AMember>(self.Best).bWell ? 1 : 0)}");
 }
 
-void AWatch_Change(mut World purrWorld, query (AMember purrAMember, AKind purrAKind, Transform purrWhere) everyAMember, query (with APost, Transform purrWhere) everyAPost)
+void AWatch_Change() given (mut World purrWorld, query (AMember purrAMember, AKind purrAKind, Transform purrWhere) everyAMember, query (with APost, Transform purrWhere) everyAPost)
 {
     foreach (var purrRow1 in everyAMember)
     {
         purrWorld.Edit<AMember>(purrRow1.entity, purrOther) { purrOther.Hp = purrRow1.purrAMember.Hp - purrRow1.purrAKind.Kind; }
-        mut int purrSaid2 = 0;
-        purrWorld.Edit<AMember>(purrRow1.entity, purrOtherAMember) { purrSaid2 = AMember_Hurt(purrRow1.purrAKind.Kind, purrOtherAMember); }
-        if (purrSaid2 % 2 == 0)
+        if ((AMember_Hurt(purrRow1.purrAKind.Kind) at purrRow1.entity) % 2 == 0)
         {
             purrWorld.Edit<AMember>(purrRow1.entity, purrOther) { purrOther.Name += "'"; }
         }
@@ -246,13 +242,13 @@ void AWatch_Change(mut World purrWorld, query (AMember purrAMember, AKind purrAK
         }
         purrWorld.Edit<Transform>(purrRow1.entity, purrOther) { purrOther.position = purrRow1.purrWhere.position + float3(purrRow1.purrAKind.Kind, 0, 0); }
     }
-    foreach (var purrRow3 in everyAPost)
+    foreach (var purrRow2 in everyAPost)
     {
-        purrWorld.Edit<Transform>(purrRow3.entity, purrOther) { purrOther.position = purrRow3.purrWhere.position * 2; }
+        purrWorld.Edit<Transform>(purrRow2.entity, purrOther) { purrOther.position = purrRow2.purrWhere.position * 2; }
     }
 }
 
-void AWatch_Compare(World purrWorld, query (Transform purrWhere, AMember purrAMember, AKind purrAKind) everyAMember, query (with APost, Transform purrWhere) everyAPost)
+void AWatch_Compare() given (World purrWorld, query (AMember purrAMember, AKind purrAKind, Transform purrWhere) everyAMember, query (with APost, Transform purrWhere) everyAPost)
 {
     mut int Same = 0;
     mut int All = 0;
@@ -260,7 +256,7 @@ void AWatch_Compare(World purrWorld, query (Transform purrWhere, AMember purrAMe
     {
         Entity Found = purrRow1.entity;
         All++;
-        if ((purrRow1.purrWhere.position == purrWorld.LocalToWorld(Found).c3.xyz) && ((purrRow1.purrWhere.localScale * UnrealScaleAbove(purrWorld, purrRow1.entity)) == (purrWorld.Get<Transform>(Found).localScale * UnrealScaleAbove(purrWorld, Found))) && (purrRow1.purrAMember.Hp == purrWorld.Get<AMember>(Found).Hp) && (purrRow1.purrAKind.Kind == purrWorld.Get<AKind>(Found).Kind) && (purrRow1.purrAMember.Name.ToLower() == purrWorld.Get<AMember>(Found).Name.ToLower()) && AMember_IsNear(purrWorld.LocalToWorld(Found).c3.xyz, 0.001, purrRow1.entity, purrRow1.purrWhere, purrWorld))
+        if ((purrRow1.purrWhere.position == purrWorld.LocalToWorld(Found).c3.xyz) && ((purrRow1.purrWhere.localScale * UnrealScaleAbove(purrWorld, purrRow1.entity)) == (purrWorld.Get<Transform>(Found).localScale * UnrealScaleAbove(purrWorld, Found))) && (purrRow1.purrAMember.Hp == purrWorld.Get<AMember>(Found).Hp) && (purrRow1.purrAKind.Kind == purrWorld.Get<AKind>(Found).Kind) && (purrRow1.purrAMember.Name.ToLower() == purrWorld.Get<AMember>(Found).Name.ToLower()) && (AMember_IsNear(purrWorld.LocalToWorld(Found).c3.xyz, 0.001) at purrRow1.entity))
         {
             Same++;
         }

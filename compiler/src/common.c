@@ -25,6 +25,7 @@ typedef struct arena_block {
     struct arena_block *next;
     size_t used;
     size_t cap;
+    size_t dirty; // How much of it was given out once and taken back (arena_rewind): the rest is as calloc left it, zero
     _Alignas(16) char data[];
 } arena_block;
 
@@ -103,18 +104,17 @@ void *arena_alloc(size_t size)
     if (arena_other) return arena_alloc_other(size);
     if (!arena_head || arena_head->used + size > arena_head->cap) {
         const size_t cap = size > 1u << 20 ? size : 1u << 20;
-        arena_block *block = malloc(sizeof(arena_block) + cap);
+        arena_block *block = calloc(1, sizeof(arena_block) + cap); // The system's own zeroes, at this size: only what's used costs
         if (!block) {
             say_fatal("out of memory");
         }
         block->next = arena_head;
-        block->used = 0;
         block->cap = cap;
         arena_head = block;
     }
-    void *p = arena_head->data + arena_head->used;
+    char *p = arena_head->data + arena_head->used;
+    if (arena_head->used < arena_head->dirty) memset(p, 0, size < arena_head->dirty - arena_head->used ? size : arena_head->dirty - arena_head->used);
     arena_head->used += size;
-    memset(p, 0, size);
     return p;
 }
 
@@ -171,7 +171,9 @@ void arena_rewind(const arena_mark mark)
         free(arena_head);
         arena_head = next;
     }
-    if (arena_head) arena_head->used = mark.used;
+    if (!arena_head) return;
+    if (arena_head->dirty < arena_head->used) arena_head->dirty = arena_head->used;
+    arena_head->used = mark.used;
 }
 
 void *vec_grow(void *items, const size_t old_cap, const size_t new_cap, const size_t elem_size)

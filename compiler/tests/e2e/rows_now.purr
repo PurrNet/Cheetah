@@ -1,0 +1,25 @@
+// A query's row is what its entity holds now, in a program that has nothing given: what the loop changed through the
+// World is read as changed, the field it changed and no other's row
+settings { title = "rows now"; }
+scene Main { }
+component Ball { int hits; int size = 5; }
+component Tag { int n; }
+singleton Said { List<int> all; }
+[Tick] system Count(mut Said said, query (Ball ball, Tag tag) balls, mut World world)
+{
+    foreach (var row in balls)
+    {
+        said.all.Add(row.ball.hits);
+        world.Edit<Ball>(row.entity, held) { held.hits += 1; }
+        said.all.Add(row.ball.hits * 10 + row.ball.size);
+        if (row.tag.n == 1)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                said.all.Add(row.ball.size); // The one before set it, the second time round
+                world.Set<Ball>(row.entity, Ball { hits = row.ball.hits, size = 7 });
+            }
+        }
+    }
+}
+event(EarlySpawned) Go(with Main) { Spawn(Ball, Tag); Spawn(Ball { hits = 3 }, Tag { n = 1 }); }

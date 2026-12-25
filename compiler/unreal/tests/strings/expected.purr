@@ -20,83 +20,83 @@ component AScribe
 }
 
 [Tick]
-system AScribe_Step(mut AScribe self)
+system AScribe_Step(AScribe self)
 {
     if (self.Said.count > 0)
     {
         return;
     }
-    AScribe_Work(self);
+    AScribe_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
     }
 }
 
-void AScribe_Work(mut AScribe self)
+void AScribe_Work()
 {
-    AScribe_Formats(7, 3.14159, 12345678901, self);
-    AScribe_Reads(self);
-    AScribe_Changes(self);
-    AScribe_Splits(self);
-    AScribe_Letters(self);
-    AScribe_Numbers(self);
-    AScribe_Lists(self);
-    AScribe_Nodes(self);
-    AScribe_Names("scribeblue", self);
+    AScribe_Formats(7, 3.14159, 12345678901);
+    AScribe_Reads();
+    AScribe_Changes();
+    AScribe_Splits();
+    AScribe_Letters();
+    AScribe_Numbers();
+    AScribe_Lists();
+    AScribe_Nodes();
+    AScribe_Names("scribeblue");
 }
 
-void AScribe_Formats(int N, float X, long Far, mut AScribe self)
+void AScribe_Formats(int N, float X, long Far) given (AScribe self)
 {
     byte Small = byte(9);
     double Exact = 1234.5d;
     string Name = "Ann";
-    AScribe_Say($"{UnrealPadZeros($"{(N / 60)}", 2)}:{UnrealPadZeros($"{N}", 2)}.{UnrealPadZeros($"{(N * 10)}", 3)}", self);
-    AScribe_Say($"[{$"{N}".PadLeft(5)}] [{$"{N}".PadRight(5)}] [{UnrealPadZeros($"{-N}", 5)}] [{UnrealSigned($"{N}")}] [{UnrealSigned($"{-N}")}]", self);
-    AScribe_Say($"[{$"{double(X):F2}".PadLeft(6)}] [{$"{double(X):F1}".PadRight(8)}] [{UnrealPadZeros($"{double(-X):F2}", 7)}] [{double(X):F0}] [{double(X):F6}] [{UnrealSigned($"{double(X):F1}")}]", self);
-    AScribe_Say($"[{Name.PadLeft(10)}] [{Name.PadRight(10)}] [{Name.Substring(0, 2)}] [{"{plain}"}]", self);
-    AScribe_Say($"{Far} {$"{255:X}".ToLower()} {255:X} {UnrealPadZeros($"{48879:X}".ToLower(), 8)} {'o'}{'k'} 100%", self);
-    AScribe_Say($"{Small} {((N > 3) ? 1 : 0)} {Exact:F1}" + " joined \"quoted\" \\ é\ttab", self);
-    AScribe_Say($"{double(16777216.0):F2}" + $" {double(12345.678):F3}", self);
-    AScribe_Say($"{-N}" + "|" + $"{1234567:N0}" + "|" + $"{'-'}".Repeat(3) + $"{'>'}", self);
-    AScribe_Say($"{double(1.5):0.0#####}" + " " + $"{double(2.0):0.0#####}" + " " + $"{double(2.0):0.######}" + " " + $"{double(0.25):0.000###}" + " " + $"{double(X):0.0#####}", self);
-    AScribe_Say($"{N}" + ((N > 3) ? "true" : "false") + " " + $"{double(X):F6}" + Name, self);
-    AScribe_Say($"EMood::{self.Mood}", self);
+    AScribe_Say($"{UnrealPadZeros($"{(N / 60)}", 2)}:{UnrealPadZeros($"{N}", 2)}.{UnrealPadZeros($"{(N * 10)}", 3)}");
+    AScribe_Say($"[{$"{N}".PadLeft(5)}] [{$"{N}".PadRight(5)}] [{UnrealPadZeros($"{-N}", 5)}] [{UnrealSigned($"{N}")}] [{UnrealSigned($"{-N}")}]");
+    AScribe_Say($"[{$"{double(X):F2}".PadLeft(6)}] [{$"{double(X):F1}".PadRight(8)}] [{UnrealPadZeros($"{double(-X):F2}", 7)}] [{double(X):F0}] [{double(X):F6}] [{UnrealSigned($"{double(X):F1}")}]");
+    AScribe_Say($"[{Name.PadLeft(10)}] [{Name.PadRight(10)}] [{Name.Substring(0, 2)}] [{"{plain}"}]");
+    AScribe_Say($"{Far} {$"{255:X}".ToLower()} {255:X} {UnrealPadZeros($"{48879:X}".ToLower(), 8)} {'o'}{'k'} 100%");
+    AScribe_Say($"{Small} {((N > 3) ? 1 : 0)} {Exact:F1}" + " joined \"quoted\" \\ é\ttab");
+    AScribe_Say($"{double(16777216.0):F2}" + $" {double(12345.678):F3}");
+    AScribe_Say($"{-N}" + "|" + $"{1234567:N0}" + "|" + $"{'-'}".Repeat(3) + $"{'>'}");
+    AScribe_Say($"{double(1.5):0.0#####}" + " " + $"{double(2.0):0.0#####}" + " " + $"{double(2.0):0.######}" + " " + $"{double(0.25):0.000###}" + " " + $"{double(X):0.0#####}");
+    AScribe_Say($"{N}" + ((N > 3) ? "true" : "false") + " " + $"{double(X):F6}" + Name);
+    AScribe_Say($"EMood::{self.Mood}");
 }
 
-void AScribe_Reads(mut AScribe self)
+void AScribe_Reads() given (mut AScribe self)
 {
     string Path_ = "Maps/Arena/Red.umap";
     string Nothing = "";
-    AScribe_Is("contains", Path_.ToLower().Contains("arena"), self);
-    AScribe_Is("contains, cased", Path_.Contains("arena"), self);
-    AScribe_Is("contains nothing", Path_.ToLower().Contains(Nothing.ToLower()), self);
-    AScribe_Is("starts", UnrealStartsWith(Path_, "maps/", false), self);
-    AScribe_Is("starts, cased", Path_.StartsWith("maps/"), self);
-    AScribe_Is("starts with nothing", UnrealStartsWith(Path_, Nothing, false), self);
-    AScribe_Is("ends", UnrealEndsWith(Path_, ".UMAP", false), self);
-    AScribe_Is("ends, cased", Path_.EndsWith(".UMAP"), self);
-    AScribe_Is("equals", (Path_ == "maps/arena/red.umap"), self);
-    AScribe_Is("equals, any case", (Path_.ToLower() == "maps/arena/red.umap"), self);
-    AScribe_Is("==", Path_.ToLower() == "maps/arena/red.umap", self);
-    AScribe_Is("<", "apple".CompareTo("banana") < 0, self);
-    AScribe_Is("compares below", ("a".CompareTo("B") > 0) && ("a".CompareTo("b") < 0), self);
-    AScribe_Say($"{Path_.ToLower().IndexOf("a")} {Path_.IndexOf("A")} {UnrealFindLast(Path_.ToLower(), "a", -1)} {Path_.ToLower().IndexOf("none")}", self);
-    AScribe_Say($"{UnrealFindFrom(Path_, "/", 5)} {UnrealFindLast(Path_, "/", 8)}", self);
+    AScribe_Is("contains", Path_.ToLower().Contains("arena"));
+    AScribe_Is("contains, cased", Path_.Contains("arena"));
+    AScribe_Is("contains nothing", Path_.ToLower().Contains(Nothing.ToLower()));
+    AScribe_Is("starts", UnrealStartsWith(Path_, "maps/", false));
+    AScribe_Is("starts, cased", Path_.StartsWith("maps/"));
+    AScribe_Is("starts with nothing", UnrealStartsWith(Path_, Nothing, false));
+    AScribe_Is("ends", UnrealEndsWith(Path_, ".UMAP", false));
+    AScribe_Is("ends, cased", Path_.EndsWith(".UMAP"));
+    AScribe_Is("equals", (Path_ == "maps/arena/red.umap"));
+    AScribe_Is("equals, any case", (Path_.ToLower() == "maps/arena/red.umap"));
+    AScribe_Is("==", Path_.ToLower() == "maps/arena/red.umap");
+    AScribe_Is("<", "apple".CompareTo("banana") < 0);
+    AScribe_Is("compares below", ("a".CompareTo("B") > 0) && ("a".CompareTo("b") < 0));
+    AScribe_Say($"{Path_.ToLower().IndexOf("a")} {Path_.IndexOf("A")} {UnrealFindLast(Path_.ToLower(), "a", -1)} {Path_.ToLower().IndexOf("none")}");
+    AScribe_Say($"{UnrealFindFrom(Path_, "/", 5)} {UnrealFindLast(Path_, "/", 8)}");
     mut int At = -5;
-    AScribe_Is("a dot", UnrealFindChar(Path_, '.', At) && (At == 14), self);
-    AScribe_Is("the last slash", UnrealFindLastChar(Path_, '/', self.Where), self);
-    AScribe_Say($"{At} {self.Where}", self);
-    AScribe_Say(Path_.Substring(0, 4) + "|" + Path_.Substring(Path_.length - 5) + "|" + UnrealMid(Path_, 5, 5) + "|" + Path_.Substring(11) + "|" + Path_.Substring(0, Path_.length - 5) + "|" + Path_.Substring(11), self);
-    AScribe_Say(Path_.Substring(0, -1) + "|" + Path_.Substring(Path_.length - -1) + "|" + UnrealMid(Path_, -2, 5) + "|" + Path_.Substring(0, 100) + "|" + Path_.Substring(Path_.length - 100) + "|" + Path_.Substring(0, Path_.length - 100), self);
-    AScribe_Say(Path_.ToUpper() + Path_.ToLower() + UnrealReverse(Path_), self);
-    AScribe_Say(UnrealReplace(Path_, "R", "_") + Path_.Replace("R", "_") + Path_.Replace("/", ""), self);
-    AScribe_Say("[" + UnrealTrimStart(self.Line) + "] [" + UnrealTrimEnd(self.Line) + "] [" + self.Line.Trim() + "]", self);
-    AScribe_Say("[" + "ab".PadLeft(5) + "] [" + "ab".PadRight(5) + "]", self);
-    AScribe_Is("empty", Nothing.length == 0 && (Nothing.length == 0) && !UnrealIsValidIndex(Path_, Path_.length), self);
+    AScribe_Is("a dot", UnrealFindChar(Path_, '.', At) && (At == 14));
+    AScribe_Is("the last slash", UnrealFindLastChar(Path_, '/', self.Where));
+    AScribe_Say($"{At} {self.Where}");
+    AScribe_Say(Path_.Substring(0, 4) + "|" + Path_.Substring(Path_.length - 5) + "|" + UnrealMid(Path_, 5, 5) + "|" + Path_.Substring(11) + "|" + Path_.Substring(0, Path_.length - 5) + "|" + Path_.Substring(11));
+    AScribe_Say(Path_.Substring(0, -1) + "|" + Path_.Substring(Path_.length - -1) + "|" + UnrealMid(Path_, -2, 5) + "|" + Path_.Substring(0, 100) + "|" + Path_.Substring(Path_.length - 100) + "|" + Path_.Substring(0, Path_.length - 100));
+    AScribe_Say(Path_.ToUpper() + Path_.ToLower() + UnrealReverse(Path_));
+    AScribe_Say(UnrealReplace(Path_, "R", "_") + Path_.Replace("R", "_") + Path_.Replace("/", ""));
+    AScribe_Say("[" + UnrealTrimStart(self.Line) + "] [" + UnrealTrimEnd(self.Line) + "] [" + self.Line.Trim() + "]");
+    AScribe_Say("[" + "ab".PadLeft(5) + "] [" + "ab".PadRight(5) + "]");
+    AScribe_Is("empty", Nothing.length == 0 && (Nothing.length == 0) && !UnrealIsValidIndex(Path_, Path_.length));
 }
 
-void AScribe_Changes(mut AScribe self)
+void AScribe_Changes() given (mut AScribe self)
 {
     mut string Text = "Say hello";
     Text += " there";
@@ -105,52 +105,52 @@ void AScribe_Changes(mut AScribe self)
     Text += $"{'.'}";
     Text += $"{Text.length}";
     Text += $" {UnrealPadZeros($"{5}", 2)}";
-    AScribe_Say(Text, self);
-    AScribe_Is("a command", UnrealRemoveFromStart(Text, "say ", false), self);
-    AScribe_Is("no command", UnrealRemoveFromStart(Text, "tell ", false) || UnrealRemoveFromEnd(Text, "06", false), self);
-    AScribe_Is("its end", UnrealRemoveFromEnd(Text, " 05", true), self);
+    AScribe_Say(Text);
+    AScribe_Is("a command", UnrealRemoveFromStart(Text, "say ", false));
+    AScribe_Is("no command", UnrealRemoveFromStart(Text, "tell ", false) || UnrealRemoveFromEnd(Text, "06", false));
+    AScribe_Is("its end", UnrealRemoveFromEnd(Text, " 05", true));
     Text = Text.Insert(0, $"{'<'}");
     Text = Text.Insert(Text.length, ">>");
     Text = UnrealRemoveAt(Text, Text.length - 1, 1);
     Text = UnrealRemoveAt(Text, 1, 2);
-    AScribe_Say(Text, self);
+    AScribe_Say(Text);
     int Replaced = UnrealReplaceIn(Text, "L", "r", false);
-    AScribe_Say($"{Replaced} of them, " + Text, self);
+    AScribe_Say($"{Replaced} of them, " + Text);
     Text = Text.ToUpper();
     Text = Text.Substring(0, 6);
     Text = Text.Substring(1);
-    AScribe_Say(Text, self);
+    AScribe_Say(Text);
     self.Line = self.Line.Trim();
     self.Line = UnrealMid(self.Line, 5, 7);
-    AScribe_Say(self.Line, self);
+    AScribe_Say(self.Line);
     Text = "";
-    AScribe_Say(Text, self);
+    AScribe_Say(Text);
 }
 
-void AScribe_Splits(mut AScribe self)
+void AScribe_Splits()
 {
     mut string Key = "";
     mut string Value = "";
     mut string Rest = "a=b=c";
-    AScribe_Is("splits", UnrealSplit(Rest, Rest.IndexOf("="), "=".length, Key, Value), self);
-    AScribe_Say(Key + "|" + Value, self);
-    AScribe_Is("from its end", UnrealSplitLeft(Rest, UnrealFindLast(Rest, "=", -1), Key), self);
-    AScribe_Say(Key + "|" + Value, self);
-    AScribe_Is("into itself", UnrealSplitRight(Rest, Rest.IndexOf("="), "=".length, Rest), self);
-    AScribe_Say(Rest, self);
-    AScribe_Is("over itself", UnrealSplit(Key, Key.IndexOf("="), "=".length, Key, Rest), self);
-    AScribe_Is("by what it hasn't", UnrealSplit(Rest, Rest.IndexOf(";"), ";".length, Key, Value), self);
-    AScribe_Say(Rest + "|" + Key + "|" + Value, self);
+    AScribe_Is("splits", UnrealSplit(Rest, Rest.IndexOf("="), "=".length, Key, Value));
+    AScribe_Say(Key + "|" + Value);
+    AScribe_Is("from its end", UnrealSplitLeft(Rest, UnrealFindLast(Rest, "=", -1), Key));
+    AScribe_Say(Key + "|" + Value);
+    AScribe_Is("into itself", UnrealSplitRight(Rest, Rest.IndexOf("="), "=".length, Rest));
+    AScribe_Say(Rest);
+    AScribe_Is("over itself", UnrealSplit(Key, Key.IndexOf("="), "=".length, Key, Rest));
+    AScribe_Is("by what it hasn't", UnrealSplit(Rest, Rest.IndexOf(";"), ";".length, Key, Value));
+    AScribe_Say(Rest + "|" + Key + "|" + Value);
     mut List<string> Parts = default;
-    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", true, Parts)} ", self);
-    AScribe_Say(UnrealJoin(Parts, "+"), self);
-    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", false, Parts)} ", self);
-    AScribe_Say(UnrealJoin(Parts, "+"), self);
-    AScribe_Say($"{UnrealParseIntoArray("oneANDtwo", "and", true, Parts)} ", self);
-    AScribe_Say(UnrealJoin(Parts, "+"), self);
+    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", true, Parts)} ");
+    AScribe_Say(UnrealJoin(Parts, "+"));
+    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", false, Parts)} ");
+    AScribe_Say(UnrealJoin(Parts, "+"));
+    AScribe_Say($"{UnrealParseIntoArray("oneANDtwo", "and", true, Parts)} ");
+    AScribe_Say(UnrealJoin(Parts, "+"));
 }
 
-void AScribe_Letters(mut AScribe self)
+void AScribe_Letters()
 {
     mut int Capitals = 0;
     mut int Digits = 0;
@@ -174,84 +174,84 @@ void AScribe_Letters(mut AScribe self)
         }
         Turned += UnrealIsLower(C) ? UnrealToUpper(C) : UnrealToLower(C);
     }
-    AScribe_Say($"{Capitals} {Digits} {Sum} {Turned}", self);
+    AScribe_Say($"{Capitals} {Digits} {Sum} {Turned}");
     char First = Text[0];
     char Next = char(First + 1);
-    AScribe_Say($"{First} {Next} {int(Text[Text.length - 1])}", self);
-    AScribe_Is("letters", UnrealIsAlpha(First) && !UnrealIsAlpha(Text[5]) && UnrealIsAlnum(Text[5]) && UnrealIsPunct(Text[8]) && UnrealIsWhitespace(Text[4]) && UnrealIsHexDigit(Text[7]), self);
+    AScribe_Say($"{First} {Next} {int(Text[Text.length - 1])}");
+    AScribe_Is("letters", UnrealIsAlpha(First) && !UnrealIsAlpha(Text[5]) && UnrealIsAlnum(Text[5]) && UnrealIsPunct(Text[8]) && UnrealIsWhitespace(Text[4]) && UnrealIsHexDigit(Text[7]));
     switch (Text[6])
     {
         case '2':
-            AScribe_Say("two", self);
+            AScribe_Say("two");
             break;
         default:
-            AScribe_Say("something else", self);
+            AScribe_Say("something else");
             break;
     }
 }
 
-void AScribe_Numbers(mut AScribe self)
+void AScribe_Numbers()
 {
-    AScribe_Say($"{UnrealAtoi(" -42 apples")} {UnrealAtoi("none")} {UnrealAtoi("+7")} {UnrealAtoi("2147483647")}", self);
-    AScribe_Say($"{double(float(UnrealAtod("1.5e2x"))):F3} {UnrealAtod("-.25"):F3} {UnrealAtod("3."):F1} {double(float(UnrealAtod("e"))):F1}", self);
-    AScribe_Say($"{UnrealAtoi64("-9000000000")}", self);
-    AScribe_Is("numeric", UnrealIsNumeric("-12.5") && !UnrealIsNumeric("1.2.3") && !UnrealIsNumeric("12a") && !UnrealIsNumeric(""), self);
-    AScribe_Is("true", UnrealToBool("True") && UnrealToBool("1") && !UnrealToBool("no"), self);
+    AScribe_Say($"{UnrealAtoi(" -42 apples")} {UnrealAtoi("none")} {UnrealAtoi("+7")} {UnrealAtoi("2147483647")}");
+    AScribe_Say($"{double(float(UnrealAtod("1.5e2x"))):F3} {UnrealAtod("-.25"):F3} {UnrealAtod("3."):F1} {double(float(UnrealAtod("e"))):F1}");
+    AScribe_Say($"{UnrealAtoi64("-9000000000")}");
+    AScribe_Is("numeric", UnrealIsNumeric("-12.5") && !UnrealIsNumeric("1.2.3") && !UnrealIsNumeric("12a") && !UnrealIsNumeric(""));
+    AScribe_Is("true", UnrealToBool("True") && UnrealToBool("1") && !UnrealToBool("no"));
     mut int N = 5;
     N = UnrealAtoi("12");
-    AScribe_Is("a number", (N != 0 || UnrealSaysZero("12")), self);
+    AScribe_Is("a number", (N != 0 || UnrealSaysZero("12")));
     N = UnrealAtoi("0");
-    AScribe_Is("zero", (N != 0 || UnrealSaysZero("0")), self);
+    AScribe_Is("zero", (N != 0 || UnrealSaysZero("0")));
     N = UnrealAtoi("x");
-    AScribe_Is("not one", (N != 0 || UnrealSaysZero("x")), self);
+    AScribe_Is("not one", (N != 0 || UnrealSaysZero("x")));
     mut float X = 0;
     X = float(UnrealAtod("2.5"));
-    AScribe_Say($"{N} {double(X):F1}", self);
+    AScribe_Say($"{N} {double(X):F1}");
 }
 
-void AScribe_Lists(mut AScribe self)
+void AScribe_Lists()
 {
     mut List<string> Names = ["Ann", "bob", "Ann", "Cid"];
-    AScribe_Is("in the list", (UnrealFindText(Names, "ANN") >= 0) && !(UnrealFindText(Names, "Dan") >= 0), self);
+    AScribe_Is("in the list", (UnrealFindText(Names, "ANN") >= 0) && !(UnrealFindText(Names, "Dan") >= 0));
     if (UnrealFindText(Names, "BOB") < 0) Names.Add("BOB");
     if (UnrealFindText(Names, "Eve") < 0) Names.Add("Eve");
-    AScribe_Say($"{Names.count} {UnrealFindText(Names, "cid")}", self);
+    AScribe_Say($"{Names.count} {UnrealFindText(Names, "cid")}");
     mut int purrGone1 = 0;
     while (UnrealRemoveText(Names, "ann")) purrGone1 += 1;
     int Removed = purrGone1;
-    AScribe_Say($"{Removed} " + UnrealJoin(Names, " "), self);
+    AScribe_Say($"{Removed} " + UnrealJoin(Names, " "));
 }
 
-void AScribe_Nodes(mut AScribe self)
+void AScribe_Nodes()
 {
     string Path_ = "Maps/Arena/Red.umap";
-    AScribe_Is("a map", UnrealMatchesWildcard(Path_.ToLower(), "maps/*.umap") && UnrealMatchesWildcard(Path_.ToLower(), "*a?/r?d.*") && !UnrealMatchesWildcard(Path_, "maps/*"), self);
-    AScribe_Is("as it is", UnrealMatchesWildcard(Path_.ToLower(), Path_.ToLower()) && UnrealMatchesWildcard(Path_, "*") && UnrealMatchesWildcard(Path_.ToLower(), "maps/arena/red.umap?") && !UnrealMatchesWildcard(Path_, "?") && !UnrealMatchesWildcard(Path_, ""), self);
-    AScribe_Say($"{UnrealFindSubstring(Path_, "A", false, false, -1)} {UnrealFindSubstring(Path_, "A", true, true, -1)} {UnrealFindSubstring(Path_, "a", false, false, 7)}", self);
-    AScribe_Is("contains", (UnrealFindSubstring(Path_, "RED", false, false, -1) >= 0) && !(UnrealFindSubstring(Path_, "RED", Path_.length > 3, false, -1) >= 0), self);
-    AScribe_Say(UnrealJoin(UnrealParsed("a  b c", " ", true), "|") + UnrealJoin(UnrealParsed("a,,b", ",", false), "|"), self);
-    AScribe_Say(UnrealJoin(UnrealCharacters("Hello"), "-"), self);
-    AScribe_Say(UnrealTimeText(65.5) + " " + UnrealTimeText(-3599.996) + " " + UnrealTimeText(0), self);
+    AScribe_Is("a map", UnrealMatchesWildcard(Path_.ToLower(), "maps/*.umap") && UnrealMatchesWildcard(Path_.ToLower(), "*a?/r?d.*") && !UnrealMatchesWildcard(Path_, "maps/*"));
+    AScribe_Is("as it is", UnrealMatchesWildcard(Path_.ToLower(), Path_.ToLower()) && UnrealMatchesWildcard(Path_, "*") && UnrealMatchesWildcard(Path_.ToLower(), "maps/arena/red.umap?") && !UnrealMatchesWildcard(Path_, "?") && !UnrealMatchesWildcard(Path_, ""));
+    AScribe_Say($"{UnrealFindSubstring(Path_, "A", false, false, -1)} {UnrealFindSubstring(Path_, "A", true, true, -1)} {UnrealFindSubstring(Path_, "a", false, false, 7)}");
+    AScribe_Is("contains", (UnrealFindSubstring(Path_, "RED", false, false, -1) >= 0) && !(UnrealFindSubstring(Path_, "RED", Path_.length > 3, false, -1) >= 0));
+    AScribe_Say(UnrealJoin(UnrealParsed("a  b c", " ", true), "|") + UnrealJoin(UnrealParsed("a,,b", ",", false), "|"));
+    AScribe_Say(UnrealJoin(UnrealCharacters("Hello"), "-"));
+    AScribe_Say(UnrealTimeText(65.5) + " " + UnrealTimeText(-3599.996) + " " + UnrealTimeText(0));
 }
 
-void AScribe_Names(string Side, mut AScribe self)
+void AScribe_Names(string Side) given (mut AScribe self)
 {
-    AScribe_Say(UnrealNameText(self.Team) + " " + UnrealNameText(self.Nobody) + " " + "ScribeBlue" + " " + "ScribeGreen" + " " + "None" + " " + UnrealNameText(self.Team), self);
-    AScribe_Is("the same", (Side.ToLower() == "scribeblue") && (Side.ToLower() != "scribegreen") && (self.Team.ToLower() == "scribered") && ("scribeblue" == Side.ToLower()) && !("ScribeBlue" == Side), self);
-    AScribe_Is("none", self.Nobody.length == 0 && (self.Nobody.length == 0) && "".length == 0 && !(self.Team.length == 0) && (self.Team.length != 0) && true, self);
+    AScribe_Say(UnrealNameText(self.Team) + " " + UnrealNameText(self.Nobody) + " " + "ScribeBlue" + " " + "ScribeGreen" + " " + "None" + " " + UnrealNameText(self.Team));
+    AScribe_Is("the same", (Side.ToLower() == "scribeblue") && (Side.ToLower() != "scribegreen") && (self.Team.ToLower() == "scribered") && ("scribeblue" == Side.ToLower()) && !("ScribeBlue" == Side));
+    AScribe_Is("none", self.Nobody.length == 0 && (self.Nobody.length == 0) && "".length == 0 && !(self.Team.length == 0) && (self.Team.length != 0) && true);
     mut string Worked = "Scribe";
     Worked += $"{7}";
     string Seven = UnrealName(Worked);
     string Word = UnrealName(Worked.Substring(0, 0));
-    AScribe_Is("worked out", (Seven.ToLower() == "scribe7") && Word.length == 0 && UnrealName(UnrealNameText(self.Nobody)).length == 0, self);
-    AScribe_Is("in order", ("scribeblue".CompareTo("scribegreen") < 0) && ("scribegreen".CompareTo("scribeblue") > 0) && (UnrealNameText(Side).ToLower().CompareTo("scribeblue") == 0), self);
+    AScribe_Is("worked out", (Seven.ToLower() == "scribe7") && Word.length == 0 && UnrealName(UnrealNameText(self.Nobody)).length == 0);
+    AScribe_Is("in order", ("scribeblue".CompareTo("scribegreen") < 0) && ("scribegreen".CompareTo("scribeblue") > 0) && (UnrealNameText(Side).ToLower().CompareTo("scribeblue") == 0));
     self.Team = (Side.ToLower() == "scribeblue") ? "ScribeGreen" : Side;
     mut string Told = "";
     Told = UnrealNameText(self.Team);
     self.Marks = ["ScribeBlue", "ScribeOwl"];
     if (UnrealFindText(self.Marks, "SCRIBEOWL") < 0) self.Marks.Add("SCRIBEOWL");
     self.Marks.Add(Seven);
-    AScribe_Say($"{Told} {self.Marks.count} {UnrealFindText(self.Marks, "scribeowl")} {((UnrealFindText(self.Marks, "ScribeGreen") >= 0) ? 1 : 0)}", self);
+    AScribe_Say($"{Told} {self.Marks.count} {UnrealFindText(self.Marks, "scribeowl")} {((UnrealFindText(self.Marks, "ScribeGreen") >= 0) ? 1 : 0)}");
     self.Held["scribekey"] = 2;
     self.Held["scribekey"] = 3;
     self.Held["scribeblue"] += 5;
@@ -259,7 +259,7 @@ void AScribe_Names(string Side, mut AScribe self)
     self.Held[purrAt1] += 5;
     string purrAt2 = Side.ToLower();
     bool Has = self.Held.Has(purrAt2);
-    AScribe_Say($"{self.Held.count} {self.Held["scribekey"]} {(Has ? self.Held[purrAt2] : 0)} {(self.Held.Has(Seven.ToLower()) ? 1 : 0)}", self);
+    AScribe_Say($"{self.Held.count} {self.Held["scribekey"]} {(Has ? self.Held[purrAt2] : 0)} {(self.Held.Has(Seven.ToLower()) ? 1 : 0)}");
     mut Set<string> Seen = default;
     foreach (var One in self.Marks)
     {
@@ -272,15 +272,15 @@ void AScribe_Names(string Side, mut AScribe self)
     {
         There = There + ((UnrealFindText(self.Marks, One) >= 0) ? 1 : 0);
     }
-    AScribe_Say($"{Seen.count} {(Seen.Has("scribegreen") ? 1 : 0)} {There}", self);
+    AScribe_Say($"{Seen.count} {(Seen.Has("scribegreen") ? 1 : 0)} {There}");
 }
 
-void AScribe_Say(string What, mut AScribe self)
+void AScribe_Say(string What) given (mut AScribe self)
 {
     self.Said.Add(What);
 }
 
-void AScribe_Is(string What, bool bIt, mut AScribe self)
+void AScribe_Is(string What, bool bIt) given (mut AScribe self)
 {
     self.Said.Add($"{What}: {(bIt ? "yes" : "no")}");
 }

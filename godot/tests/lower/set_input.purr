@@ -23,16 +23,16 @@ component Player
 }
 
 [Tick]
-system Player__step(mut Player player, mut Transform transform, Time time, Aim playerInput, mut World world)
+system Player__step(mut Player player, mut Transform transform, Time time, Aim playerInput, World world)
 {
     float delta = time.delta;
     player.heading = playerInput.yaw;
     transform.localPosition += Aim_wish(playerInput, 4.0) * delta;
-    Player_steer(playerInput, delta, transform, this);
+    Player_steer(playerInput, delta);
     player.crouch = playerInput.stance == Aim_Stance.CROUCH || Aim_crouched(playerInput);
     if (world.Exists(playerInput.target))
     {
-        Godot.Call_Player_follow(world, playerInput.target, playerInput);
+        Player_follow(playerInput) at playerInput.target;
         player.mark = playerInput.target;
     }
     if (playerInput.fire)
@@ -47,12 +47,12 @@ event(Godot.Signals.hurt e) Player__hurt(mut Player player, Aim playerInput)
     player.shots -= e.amount + playerInput.slot;
 }
 
-void Player_steer(Aim aim, float delta, mut Transform transform, Entity me)
+void Player_steer(Aim aim, float delta) given (mut Transform transform, Entity me)
 {
     transform.localPosition.y += aim.move.x * delta;
 }
 
-void Player_follow(Aim aim, mut Player player)
+void Player_follow(Aim aim) given (mut Player player)
 {
     player.heading = aim.yaw;
 }
@@ -104,15 +104,6 @@ namespace Godot.Views
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
-
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
-{
-    void Call_Player_follow(mut World world, Entity e, Aim a0)
-    {
-        world.Edit<Player>(e, c0) { Player_follow(a0, c0); }
-    }
-}
 
 input Aim
 {

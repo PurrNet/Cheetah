@@ -24,25 +24,25 @@ component Bags
 system Bags_Tick(mut Bags bags)
 {
     bags.ticks++;
-    Bags_Lay(bags, Item { id = 1 + Bags_Roll(bags, 6), count = Bags_Roll(bags, 4) });
-    bags.bag.Take(Item { id = 1 + Bags_Roll(bags, 6) });
-    mut var made2 = Item { id = 1 + Bags_Roll(bags, 6) };
-    bags.bag.Own(made2, Bags_Roll(bags, 3));
-    mut Item made3 = Item { id = 1 + Bags_Roll(bags, 6) };
+    Bags_Lay(Item { id = 1 + Bags_Roll(6), count = Bags_Roll(4) });
+    bags.bag.Take(Item { id = 1 + Bags_Roll(6) });
+    mut var made2 = Item { id = 1 + Bags_Roll(6) };
+    bags.bag.Own(made2, Bags_Roll(3));
+    mut Item made3 = Item { id = 1 + Bags_Roll(6) };
     bags.other.Own(made3, 4);
-    mut var made = Item { id = 1 + Bags_Roll(bags, 6) };
-    made.count = Bags_Roll(bags, 5);
+    mut var made = Item { id = 1 + Bags_Roll(6) };
+    made.count = Bags_Roll(5);
     bags.bag.Mark(made, 2);
-    var kept = Item { id = 1 + Bags_Roll(bags, 6) };
+    var kept = Item { id = 1 + Bags_Roll(6) };
     bags.bag.Take(kept);
     bags.last = kept.id;
     if (bags.bag.Try(Item { id = 2 }, 6)) bags.tried++;
-    bags.bag.Hold(Item { id = 1 + Bags_Roll(bags, 6), count = 3 });
-    if (!bags.other.Fill(Item { id = 1 + Bags_Roll(bags, 3), count = bags.ticks % 5 })) bags.other.places[Bags_Roll(bags, 4)].id = 0;
+    bags.bag.Hold(Item { id = 1 + Bags_Roll(6), count = 3 });
+    if (!bags.other.Fill(Item { id = 1 + Bags_Roll(3), count = bags.ticks % 5 })) bags.other.places[Bags_Roll(4)].id = 0;
     var first = bags.ground[0];
     bags.ground.RemoveAt(0);
-    Bags_Give(bags, first);
-    var secondAt = Bags_Roll(bags, bags.bag.items.count);
+    Bags_Give(first);
+    var secondAt = Bags_Roll(bags.bag.items.count);
     var second = bags.bag.items[secondAt];
     bags.other.Take(second);
     bags.bag.items.RemoveAt(secondAt);
@@ -58,8 +58,8 @@ system Bags_Tick(mut Bags bags)
         bags.loot.Add(bags.bag.items[thirdAt]);
         if (thirdAt >= 0) bags.bag.items.RemoveAt(thirdAt);
     }
-    if (Bags_Roll(bags, 3) == 0) bags.line.Enqueue(Item { id = 9, count = bags.ticks });
-    if (QueueTryDequeue(bags.line, out var next)) Bags_Lay(bags, next);
+    if (Bags_Roll(3) == 0) bags.line.Enqueue(Item { id = 9, count = bags.ticks });
+    if (QueueTryDequeue(bags.line, out var next)) Bags_Lay(next);
     if (bags.loot.count > 2)
     {
         for (int itemAt = 0; itemAt < bags.loot.count; itemAt++)
@@ -98,10 +98,10 @@ system Crafts_Tick(mut Crafts crafts)
 {
     crafts.ticks++;
     Crafts_Shelve(crafts.parts, Part { size = crafts.ticks * 5 % 7 });
-    Crafts_Build(crafts, Part { size = crafts.ticks * 3 % 8, wear = 1 });
+    Crafts_Build(Part { size = crafts.ticks * 3 % 8, wear = 1 });
     if (crafts.parts.count > 3)
     {
-        Crafts_Build(crafts, crafts.parts[1]);
+        Crafts_Build(crafts.parts[1]);
         crafts.parts.RemoveAt(1);
     }
     for (int toolAt = 0; toolAt < crafts.tools.count; toolAt++) crafts.tools[toolAt].head.wear += crafts.tools[toolAt].made % 2;
@@ -191,19 +191,19 @@ struct Item
     int owner;
 }
 
-void Bags_Lay(mut Bags bags, Item item)
+void Bags_Lay(Item item) given (mut Bags bags)
 {
     if (false) return;
     bags.ground.Add(item);
 }
 
-int Bags_Roll(mut Bags bags, int below)
+int Bags_Roll(int below) given (mut Bags bags)
 {
     bags.state = (bags.state * 1103 + 12345) % 65536;
     return bags.state / 7 % below;
 }
 
-void Bags_Give(mut Bags bags, Item item)
+void Bags_Give(Item item) given (mut Bags bags)
 {
     bags.bag.Take(item);
 }
@@ -225,7 +225,7 @@ void Crafts_Shelve(mut List<Part> shelf, Part part)
     shelf.Add(part);
 }
 
-void Crafts_Build(mut Crafts crafts, Part head)
+void Crafts_Build(Part head) given (mut Crafts crafts)
 {
     if (head.size > 2) crafts.tools.Add(Tool_New(head, crafts.ticks));
     else crafts.bySize[head.size] = head;

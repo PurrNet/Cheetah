@@ -67,14 +67,14 @@ system Health_Quench(mut Health health, mut World world)
     world.Edit<Burning>(this, burning)
     {
         burning.heat = 0;
-        Burning_Cool(burning, 1);
+        Burning_Cool(1) with burning;
     }
 }
 
 [Tick]
 system Health_Expire(Health health)
 {
-    if (Health_Dead(health)) this.Destroy();
+    if (Health_Dead()) this.Destroy();
     if (health.hp > health.Cap * 2) this.Destroy();
 }
 
@@ -82,7 +82,7 @@ system Health_Expire(Health health)
 [Tick]
 system Health_Warn(Health health, World world)
 {
-    if (!Health_Safe(health, world, this)) Debug.Log("low");
+    if (!Health_Safe()) Debug.Log("low");
 }
 
 command(int amount) Health_Heal(mut Health health, PlayerID sender)
@@ -119,8 +119,8 @@ system Burning_Scorch(Burning burning, mut Health health)
 [Tick]
 system Burning_Flare(Burning burning, mut Health health)
 {
-    Health_Hurt(health, burning.heat);
-    if (Health_Dead(health)) this.Remove(Burning);
+    Health_Hurt(burning.heat);
+    if (Health_Dead()) this.Remove(Burning);
 }
 
 [Tick]
@@ -179,7 +179,7 @@ system Mover_Grow(mut Transform transform, mut Mover mover, Time time)
 {
     mover.age = time.now;
     mover.born = time.tick;
-    Mover_Nudge(transform, mover, time, 0.5);
+    Mover_Nudge(0.5);
 }
 
 [Tick]
@@ -238,9 +238,9 @@ event(EarlySpawned) Rules_Start(with Main)
 }
 
 [Tick]
-system Rules_Wait(mut Clock clock, Time time)
+system Rules_Wait(mut Clock clock)
 {
-    clock.waited += Rules_Step(time, 1);
+    clock.waited += Rules_Step(1);
 }
 
 [Tick]
@@ -250,34 +250,34 @@ system Rules_Smolder(mut Health health, Burning burning, mut Clock clock)
     clock.flares += 1;
 }
 
-void Burning_Cool(mut Burning burning, int by)
+void Burning_Cool(int by) given (mut Burning burning)
 {
     burning.heat -= by;
 }
 
-bool Health_Dead(Health health)
+bool Health_Dead() given (Health health)
 {
     return health.hp <= 0;
 }
 
-bool Health_Safe(Health health, World world, Entity self)
+bool Health_Safe() given (Health health, World world, Entity self)
 {
     return health.hp > 50 || world.Has<Shielded>(self);
 }
 
-void Health_Hurt(mut Health health, int amount)
+void Health_Hurt(int amount) given (mut Health health)
 {
     health.hp -= amount > health.armor ? amount - health.armor : 0;
 }
 
-void Mover_Nudge(mut Transform transform, Mover mover, Time time, float amount)
+void Mover_Nudge(float amount) given (mut Transform transform, Mover mover, Time time)
 {
     transform.localPosition += UnityVector3Normalized(mover.velocity) * amount * time.delta;
 }
 
 event Emptied { }
 
-float Rules_Step(Time time, float speed)
+float Rules_Step(float speed) given (Time time)
 {
     return speed * time.delta;
 }

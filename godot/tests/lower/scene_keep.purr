@@ -33,7 +33,7 @@ system Score__step(mut Score score, SceneLoads.Scenes sceneLoads)
     {
         score.arena_ticks += 1;
     }
-    score.last_scene = Score_scene_name(sceneLoads);
+    score.last_scene = Score_scene_name();
 }
 
 [Each]
@@ -43,7 +43,7 @@ async event(PlayerJoined e) Score__on_joined(mut Score score)
     score.points += 1;
 }
 
-string Score_scene_name(SceneLoads.Scenes sceneLoads)
+string Score_scene_name() given (SceneLoads.Scenes sceneLoads)
 {
     return Godot.Levels.SceneName(sceneLoads);
 }

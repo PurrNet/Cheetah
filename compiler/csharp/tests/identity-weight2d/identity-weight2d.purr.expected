@@ -86,7 +86,7 @@ system Heavy2D_FixedUpdate(mut Heavy2D heavy2D, mut Box2D.Body rb, mut Box2D.Wei
         rb.turn += 1;
     }
     if (heavy2D.ticks == 11) heavy2D.spin = Math.Degrees(rb.spin) * 0.017453292;
-    if (heavy2D.ticks == 15) Heavy2D_Odd(heavy2D, rb, weight, physics2D);
+    if (heavy2D.ticks == 15) Heavy2D_Odd();
     if (heavy2D.ticks == 20)
     {
         rb.fixedRotation = true;
@@ -154,7 +154,7 @@ system Weigher2D_Later(mut Weigher2D weigher2D, Box2D.Physics physics2D, World w
     weigher2D.setInertia = UnityInertia2D(rigidbody2D, weight, physics2D);
 }
 
-void Heavy2D_Odd(mut Heavy2D heavy2D, Box2D.Body rb, mut Box2D.Weight weight, Box2D.Physics physics2D)
+void Heavy2D_Odd() given (mut Heavy2D heavy2D, Box2D.Body rb, mut Box2D.Weight weight, Box2D.Physics physics2D)
 {
     UnitySetMass2D(weight, heavy2D.zero / heavy2D.zero);
     heavy2D.nanMass = UnityMass2D(rb, weight, physics2D);

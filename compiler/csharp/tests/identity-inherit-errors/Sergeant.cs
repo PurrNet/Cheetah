@@ -12,6 +12,13 @@ public class Sergeant : SimulatedIdentity
         if (squad != null)
             Drill.Train(squad);
     }
+
+    // The component an Edit's block has names no entity
+    [Simulate]
+    void Punish(ref World world)
+    {
+        world.Edit(squad.entity, (ref Unit unit) => unit.Push()); // expect: PCS0522
+    }
 }
 
 public static class Drill

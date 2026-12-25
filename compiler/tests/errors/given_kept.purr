@@ -1,0 +1,7 @@
+// expect: 'Power' is given what it needs by the code that calls it, so it can't be kept or passed as a value
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+local system Tick(Unit u) { Func<int> f = Power; }

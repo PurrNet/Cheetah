@@ -546,7 +546,7 @@ namespace PurrNet.Cheetah.CSharp
             return call;
         }
 
-        // `R Door_onDone_call(PurrHeard heard, mut World world, ...)`: a call of code a group keeps, the method or the
+        // `R Door_onDone_call(PurrHeard heard, ...)`: a call of code a group keeps, the method or the
         // lambda the value says, for the entity it was made for (as a raise calls each of its methods: WriteRaise)
         void WriteCall(Subscribers h)
         {
@@ -564,29 +564,29 @@ namespace PurrNet.Cheetah.CSharp
             var invoke = InvokeOf(h);
             var taken = new HashSet<string>(StringComparer.Ordinal) { "heard", "world", "time", "result" };
             var head = new List<string> { StructOf(h) + " heard" };
-            var (staticsNames, values) = CaseHead(h, invoke, syntax, taken, head, null);
+            var values = CaseHead(h, invoke, syntax, taken, head, null);
             string returns = invoke.ReturnsVoid ? "void" : TypeName(invoke.ReturnType, syntax);
             Line(0, $"// `{PlaceSaid(h)}` called: the method or the lambda it holds, for the object it was set for (nothing where it is null{(invoke.ReturnsVoid ? "" : ", which gives the result's default")})");
-            Line(0, returns + " " + h.Name + "(" + string.Join(", ", head) + ")");
-            Line(0, "{");
-            if (!invoke.ReturnsVoid)
-                Line(1, "mut " + returns + " result = default;");
-            var cases = h.Cases.Select((c, i) => (Case: c, Which: i + 1)).Where(x => Known(x.Case) != null && !h.CaseRefused.ContainsKey(x.Case)).ToList();
-            if (cases.Count > 0)
+            WorldFunction(returns + " " + h.Name + "(" + string.Join(", ", head) + ")", () =>
             {
-                Line(1, "switch (heard.which)");
-                Line(1, "{");
-                foreach (var (c, which) in cases)
+                if (!invoke.ReturnsVoid)
+                    Line(1, "mut " + returns + " result = default;");
+                var cases = h.Cases.Select((c, i) => (Case: c, Which: i + 1)).Where(x => Known(x.Case) != null && !h.CaseRefused.ContainsKey(x.Case)).ToList();
+                if (cases.Count > 0)
                 {
-                    Line(2, "case " + which.ToString(CultureInfo.InvariantCulture) + ":");
-                    WriteCase(h, c, which, invoke, staticsNames, values, null, taken, 3, invoke.ReturnsVoid ? null : "result = ");
-                    Line(3, "break;");
+                    Line(1, "switch (heard.which)");
+                    Line(1, "{");
+                    foreach (var (c, which) in cases)
+                    {
+                        Line(2, "case " + which.ToString(CultureInfo.InvariantCulture) + ":");
+                        WriteCase(h, c, which, invoke, values, null, taken, 3, invoke.ReturnsVoid ? null : "result = ");
+                        Line(3, "break;");
+                    }
+                    Line(1, "}");
                 }
-                Line(1, "}");
-            }
-            if (!invoke.ReturnsVoid)
-                Line(1, "return result;");
-            Line(0, "}");
+                if (!invoke.ReturnsVoid)
+                    Line(1, "return result;");
+            });
             code = savedCode;
         }
 

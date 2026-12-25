@@ -1,0 +1,7 @@
+// What a level would: a crate, a chest and a barrel, each with one that moves it
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AMover { Crate = Spawn(ASimulatedActor, ACrate, Transform { }) }, Transform { });
+    Spawn(ASimulatedActor, AMover { Crate = Spawn(ASimulatedActor, ACrate, AChest, Transform { }) }, Transform { });
+    Spawn(ASimulatedActor, AMover { Crate = Spawn(ASimulatedActor, ACrate, ABarrel, Transform { localPosition = float3(0, 0, 500) }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100), density = 0.001 }) }, Transform { });
+}

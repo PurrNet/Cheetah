@@ -28,7 +28,7 @@ component ATorch
     int Kept = 0;
 }
 
-bool AFoe_IsBoss(ASimulatedActor self_ASimulatedActor)
+bool AFoe_IsBoss() given (ASimulatedActor self_ASimulatedActor)
 {
     return self_ASimulatedActor.Tag_Boss;
 }
@@ -67,19 +67,19 @@ event(EarlySpawned) AFoe_Made(AFoe self, ASimulatedActor self_ASimulatedActor, T
 {
     if (self_ASimulatedActor.Tag_Summoned)
     {
-        Debug.Log($"{purrTime.tick}: {self.Number} is summoned, a boss {(AFoe_IsBoss(self_ASimulatedActor) ? 1 : 0)}");
+        Debug.Log($"{purrTime.tick}: {self.Number} is summoned, a boss {(AFoe_IsBoss() ? 1 : 0)}");
     }
 }
 
 [Shown] event PurrShown_AFoe_Joined { Entity self; int line; string a0; string a1; }
 
 [Tick]
-system ATorch_Work(mut ATorch self, mut ASimulatedActor self_ASimulatedActor, Time purrTime, mut World purrWorld, query (with AFoeBig, AFoe purrAFoe, ASimulatedActor purrASimulatedActor) everyAFoeBig, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (AFoe purrAFoe, ASimulatedActor purrASimulatedActor) everyAFoe)
+system ATorch_Work(mut ATorch self, mut ASimulatedActor self_ASimulatedActor, Time purrTime, mut World purrWorld, query (with AFoeBig, AFoe purrAFoe, ASimulatedActor purrASimulatedActor) everyAFoeBig, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (AFoe purrAFoe, with Transform) everyAFoe)
 {
     long Now = purrTime.tick;
     if (Now == 2)
     {
-        ATorch_Count("first", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        ATorch_Count("first");
         mut Entity purrFirst1 = default;
         foreach (var purrRow2 in everyAFoeBig)
         {
@@ -105,20 +105,20 @@ system ATorch_Work(mut ATorch self, mut ASimulatedActor self_ASimulatedActor, Ti
     }
     if (Now == 3)
     {
-        ATorch_Count("one burns", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        ATorch_Count("one burns");
         Debug.Log($"kept {self.Kept}, and is one itself {(self_ASimulatedActor.Tag_Boss ? 1 : 0)}");
         Spawn(Class_AFoe, ASimulatedActor { Tag_Summoned = true, Tag_Boss = true }, AFoe { Number = 9 }, Transform { localPosition = float3(0, 0, 100) });
     }
     if (Now == 5)
     {
-        ATorch_Count("one more", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        ATorch_Count("one more");
     }
     if (Now == 6)
     {
         mut int Sum = 0;
         foreach (var purrRow5 in everyAFoe)
         {
-            if (AFoe_IsBoss(purrRow5.purrASimulatedActor))
+            if ((AFoe_IsBoss() at purrRow5.entity))
             {
                 continue;
             }
@@ -138,11 +138,11 @@ system ATorch_Work(mut ATorch self, mut ASimulatedActor self_ASimulatedActor, Ti
     }
     if (Now == 7)
     {
-        ATorch_Count("all bosses", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        ATorch_Count("all bosses");
     }
 }
 
-void ATorch_Count(string When, Time purrTime, query (with AFoe) everyAFoe, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (with AFoeBig, ASimulatedActor purrASimulatedActor) everyAFoeBig)
+void ATorch_Count(string When) given (Time purrTime, query (with AFoe) everyAFoe, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (with AFoeBig, ASimulatedActor purrASimulatedActor) everyAFoeBig)
 {
     mut List<Entity> Foes = default;
     mut List<Entity> Bosses = default;

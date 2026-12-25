@@ -17,17 +17,17 @@ component Course
 }
 
 [Tick]
-system Course__step(mut Course course, mut World world, query (with Ball) everyBall)
+system Course__step(mut Course course, mut World world, query (Ball ball) everyBall)
 {
     foreach (var ball in everyBall)
     {
         world.Edit<Ball>(ball.entity, edited) { edited.strokes += 1; }
         world.Edit<Ball>(ball.entity, edited) { edited.speed.x = 2.0; }
-        if (world.Get<Ball>(ball.entity).strokes > world.Get<Ball>(ball.entity).best)
+        if (ball.ball.strokes > ball.ball.best)
         {
-            { var given0 = world.Get<Ball>(ball.entity).strokes; world.Edit<Ball>(ball.entity, edited) { edited.best = given0; } }
+            world.Edit<Ball>(ball.entity, edited) { edited.best = ball.ball.strokes; }
         }
-        course.total += world.Get<Ball>(ball.entity).strokes + int(world.Get<Ball>(ball.entity).speed.x);
+        course.total += ball.ball.strokes + int(ball.ball.speed.x);
     }
 }
 

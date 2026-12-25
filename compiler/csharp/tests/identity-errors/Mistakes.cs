@@ -34,12 +34,6 @@ public class Body : SimulatedIdentity, IDamageable
     public void Stop([Sender] PlayerID sender = default) => velocity = Vector3.zero;
 }
 
-public struct BodyRow : IRow
-{
-    public Entity entity;
-    public Body body;
-}
-
 // ---- What a class is: one component, known by name, which nothing constructs (classes under classes:
 // identity-inherit, identity-inherit-errors) ----
 
@@ -59,13 +53,6 @@ public class Loose
 
 public static class Others
 {
-    // A method that reaches its entity's transform, called for a row's entity (Reaches.cs has the rest)
-    [Simulate]
-    static void Each(Query<BodyRow> bodies)
-    {
-        foreach (var row in bodies) row.body.Shove(1); // expect: PCS0522
-    }
-
     // Helpers a reference is handed to: one that reads the fields of what it is handed, one that changes them
     public static int Weigh(Body body) => (int)body.mass;
 

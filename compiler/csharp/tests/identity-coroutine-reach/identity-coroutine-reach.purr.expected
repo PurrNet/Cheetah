@@ -26,12 +26,12 @@ system Burner_OnTick(mut Burner burner, mut World world)
     burner.age += 1;
     if (burner.age == 1)
     {
-        Burner_Burn(burner, world, 3);
-        Burner_Watch(burner, world);
-        Burner_Outlive(burner, world);
+        Burner_Burn(3);
+        Burner_Watch();
+        Burner_Outlive();
     }
-    if (burner.age == 2) Burner_Kindle(burner, world);
-    if (burner.age == 3) Burner_Share(burner, world);
+    if (burner.age == 2) Burner_Kindle();
+    if (burner.age == 3) Burner_Share();
 }
 
 component Foe
@@ -57,7 +57,7 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Burner { target = foe, doomed = doomed });
 }
 
-async void Burner_Burn(mut Burner burner, mut World world, int times)
+async void Burner_Burn(int times) given (mut Burner burner, mut World world)
 {
     for (int i = 0; i < times; i++)
     {
@@ -69,19 +69,16 @@ async void Burner_Burn(mut Burner burner, mut World world, int times)
         burner.burned += 1;
     }
     await Wait.Ticks(1);
-    world.Edit<Foe>(burner.target, target)
-    {
-        Foe_TakeDamage(target, 1);
-    }
+    Foe_TakeDamage(1) at burner.target;
 }
 
-async void Burner_Watch(mut Burner burner, World world)
+async void Burner_Watch() given (mut Burner burner, World world)
 {
     while (!(world.Get<Foe>(burner.target).hp < 88)) await Wait.Ticks(1);
     burner.watchedAt = burner.age;
 }
 
-async void Burner_Outlive(mut Burner burner, World world)
+async void Burner_Outlive() given (mut Burner burner, World world)
 {
     while (world.Has<Foe>(burner.doomed))
     {
@@ -91,23 +88,23 @@ async void Burner_Outlive(mut Burner burner, World world)
     burner.goneAt = burner.age;
 }
 
-void Burner_Kindle(mut Burner burner, mut World world)
+void Burner_Kindle() given (mut Burner burner, mut World world)
 {
-    if (world.Get<Foe>(burner.target).hp > 0) Burner_Scorch(burner, world);
+    if (world.Get<Foe>(burner.target).hp > 0) Burner_Scorch();
 }
 
-void Burner_Share(mut Burner burner, World world)
+void Burner_Share() given (mut Burner burner, World world)
 {
     int left = world.Get<Foe>(burner.target).hp;
-    Burner_Keep(burner, left);
+    Burner_Keep(left);
 }
 
-void Foe_TakeDamage(mut Foe foe, int by)
+void Foe_TakeDamage(int by) given (mut Foe foe)
 {
     foe.hp -= by;
 }
 
-async void Burner_Scorch(mut Burner burner, mut World world)
+async void Burner_Scorch() given (mut Burner burner, mut World world)
 {
     world.Edit<Foe>(burner.target, target)
     {
@@ -118,7 +115,7 @@ async void Burner_Scorch(mut Burner burner, mut World world)
     burner.seen = world.Get<Foe>(burner.target).hp;
 }
 
-async void Burner_Keep(mut Burner burner, int was)
+async void Burner_Keep(int was) given (mut Burner burner)
 {
     await Wait.Seconds(0.3);
     burner.kept = was;

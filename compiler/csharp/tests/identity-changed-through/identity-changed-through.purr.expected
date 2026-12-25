@@ -28,10 +28,7 @@ system Blasts_Tick(query (Bomb bomb) everyBomb, mut World world, with Blasts)
         }
         if (bomb.bomb.fuse == 2)
         {
-            world.Edit<Bomber>(Maybe(bomb.bomb.ownerPlayer), ownerPlayer)
-            {
-                Bomber_Lose(ownerPlayer, 1);
-            }
+            Bomber_Lose(1) at Maybe(bomb.bomb.ownerPlayer);
         }
     }
 }
@@ -63,7 +60,7 @@ component Bomber
     int score;
 }
 
-void Bomber_Lose(mut Bomber bomber, int by)
+void Bomber_Lose(int by) given (mut Bomber bomber)
 {
     bomber.score -= by;
 }

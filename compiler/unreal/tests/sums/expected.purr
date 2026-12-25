@@ -16,16 +16,15 @@ component ASums
 }
 
 [Tick]
-system ASums_Step(mut ASums self, mut Transform purrPlace, World purrWorld)
+system ASums_Step(ASums self)
 {
-    Entity purrMe = this;
     if (self.Numbers.count == 0)
     {
-        ASums_Work(self, purrMe, purrPlace, purrWorld);
+        ASums_Work();
     }
 }
 
-void ASums_Work(mut ASums self, Entity purrMe, mut Transform purrPlace, World purrWorld)
+void ASums_Work() given (mut ASums self)
 {
     for (mut int i = 0; i < 13; i++)
     {
@@ -61,15 +60,15 @@ void ASums_Work(mut ASums self, Entity purrMe, mut Transform purrPlace, World pu
         self.Numbers.Add(Math.Lerp(1.0, 3.0, UnrealEaseOut(Alpha, 2.0)));
         self.Numbers.Add(Math.Lerp(1.0, 3.0, UnrealEaseInOut(Alpha, 2.0)));
         self.Numbers.Add((1.0 / Math.Sqrt(X + 4)));
-        ASums_Vectors(X, self);
-        ASums_Turns(X, self, purrMe, purrPlace, purrWorld);
+        ASums_Vectors(X);
+        ASums_Turns(X);
     }
     self.Places.Add(UnrealVInterpTo(float3(1, 2, 3), float3(1, 2, 3.001), 0.1, 1.0));
     self.Places.Add(UnrealClampedToMaxSize(float3(0, 0, 0), 5));
     self.Places.Add(Math.Rotate(UnrealRotator(UnrealToward(float3(0, 0, 2))), float3(1, 0, 0)));
 }
 
-void ASums_Vectors(float X, mut ASums self)
+void ASums_Vectors(float X) given (mut ASums self)
 {
     float3 A = float3(X, 1 - X, 0.5 * X);
     float3 B = float3(0.6, 0, 0.8);
@@ -106,25 +105,25 @@ void ASums_Vectors(float X, mut ASums self)
     self.Wholes.Add((Math.Abs(1.0 - Math.LengthSq(Math.Normalize(A))) < 0.01) ? 1 : 0);
 }
 
-void ASums_Turns(float X, mut ASums self, Entity purrMe, mut Transform purrPlace, World purrWorld)
+void ASums_Turns(float X) given (mut ASums self, Entity purrMe, mut Transform purrPlace, World purrWorld)
 {
     float3 A = float3(X * 20, X * 100, X * 30);
     float3 B = float3(10, 170, -20);
-    ASums_Angles(A, self);
-    ASums_Angles(A + B, self);
-    ASums_Angles(A - B, self);
-    ASums_Angles(self.Rate * 0.1, self);
-    ASums_Angles(0.5 * A, self);
-    ASums_Angles(UnrealNormalized((A * 2.0)), self);
-    ASums_Angles(UnrealDenormalized((A - B)), self);
-    ASums_Angles(UnrealDegrees(UnrealRotator(A)), self);
-    ASums_Angles(UnrealDegrees(UnrealRotator(B)), self);
-    ASums_Angles(UnrealDegrees(Math.Inverse(UnrealRotator(B))), self);
-    ASums_Angles(UnrealRInterpTo(A, B, 0.1, 3.0), self);
-    ASums_Angles(UnrealRInterpConstantTo(A, B, 0.1, 90.0), self);
-    ASums_Angles(UnrealRLerp(A, B, 0.25), self);
-    ASums_Angles(UnrealDegrees(Math.Slerp(UnrealRotator(A), UnrealRotator(B), 0.25)), self);
-    ASums_Angles(UnrealToward(float3(X, 1 - X, 0.5 * X)), self);
+    ASums_Angles(A);
+    ASums_Angles(A + B);
+    ASums_Angles(A - B);
+    ASums_Angles(self.Rate * 0.1);
+    ASums_Angles(0.5 * A);
+    ASums_Angles(UnrealNormalized((A * 2.0)));
+    ASums_Angles(UnrealDenormalized((A - B)));
+    ASums_Angles(UnrealDegrees(UnrealRotator(A)));
+    ASums_Angles(UnrealDegrees(UnrealRotator(B)));
+    ASums_Angles(UnrealDegrees(Math.Inverse(UnrealRotator(B))));
+    ASums_Angles(UnrealRInterpTo(A, B, 0.1, 3.0));
+    ASums_Angles(UnrealRInterpConstantTo(A, B, 0.1, 90.0));
+    ASums_Angles(UnrealRLerp(A, B, 0.25));
+    ASums_Angles(UnrealDegrees(Math.Slerp(UnrealRotator(A), UnrealRotator(B), 0.25)));
+    ASums_Angles(UnrealToward(float3(X, 1 - X, 0.5 * X)));
     self.Places.Add(Math.Rotate(UnrealRotator(A), float3(1, 2, 3)));
     self.Places.Add(Math.Rotate(Math.Inverse(UnrealRotator(A)), float3(1, 2, 3)));
     self.Places.Add(Math.Rotate(UnrealRotator(A), float3(1, 0, 0)));
@@ -132,7 +131,7 @@ void ASums_Turns(float X, mut ASums self, Entity purrMe, mut Transform purrPlace
     self.Look.x = Math.Clamp(self.Look.x + X * 30, -89.0, 89.0);
     self.Look += float3(0, 10, 1);
     self.Look *= 0.9;
-    ASums_Angles(self.Look, self);
+    ASums_Angles(self.Look);
     mut float3 Level = A;
     Level.x = 0;
     Level.z = 0;
@@ -149,11 +148,11 @@ void ASums_Turns(float X, mut ASums self, Entity purrMe, mut Transform purrPlace
     mut float3 Now = UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
     Now.y += 15;
     purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(Now));
-    ASums_Angles(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)), self);
+    ASums_Angles(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)));
     purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
 }
 
-void ASums_Angles(float3 R, mut ASums self)
+void ASums_Angles(float3 R) given (mut ASums self)
 {
     self.Places.Add(float3(R.x, R.y, R.z));
 }

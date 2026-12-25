@@ -1,9 +1,7 @@
 # What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
 # or `<ID> <text> >> <text>`, the parts of one message in their order. Drawer.cs raises each.
 
-PCS0528 `Reserve` changes another entity, so it can't be called in a loop's test or step, or in a field's first value. Store its result first: `var kept = pile.Reserve(...);`. In a loop, do that in the body and `break` on it.
-PCS0528 `Draw` changes another entity, so it can't be called under a `??`, a `?.` or a `switch` expression. Use an `if` on its own line: `if (x == null) x = pile.Draw(...);`
-PCS0528 `TakeAll` changes another entity and returns a list, so call it on its own line first: `var kept = pile.TakeAll(...);`
-PCS0528 `pile.Draw(...)` runs before this line, but `(ticks = 2)` changes something first. Put `ticks = 2;` on the line before, and write `ticks` here.
-PCS0528 `other.Step(...)` may change `seen`. Store its result first, `var kept = other.Step(...);`, then write `seen += kept;`.
-PCS0528 `pile.Draw(...)` runs before this line and may change `cards`, which `pile.cards` reads. Store the call's result on its own line first (`var kept = ...;`), and use `kept` here.
+PCS0550 The lambda in `Count` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
+PCS0200 `ticks = 2` can't be used as a value in the middle of a line in simulated code. Write `ticks = 2;` on its own line first, then use `ticks`.
+PCS0528 `pile.Draw()` changes `pile.cards`, and `Sum` would get the list from before that. Put it on its own line first: `var kept = pile.Draw();`, and pass `kept`.
+PCS0528 `Keeps(4) + 1` changes `kept`, and `Most` would get the list from before that. Put it on its own line first: >> and pass `kept`.

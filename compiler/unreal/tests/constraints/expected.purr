@@ -141,11 +141,11 @@ system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut 
     }
     if (self.Ticks == 60)
     {
-        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+        AWinch_Grip(First, self.Crate);
     }
     if (self.Ticks == 61)
     {
-        Debug.Log($"crane: held from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}, {(AWinch_IsHeld(self, purrWorld) ? 1 : 0)}");
+        Debug.Log($"crane: held from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}, {(AWinch_IsHeld() ? 1 : 0)}");
     }
     if ((self.Ticks > 60) && (self.Ticks <= 120))
     {
@@ -170,7 +170,7 @@ system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut 
     }
     if (self.Ticks == 299)
     {
-        Debug.Log($"crane: let go of {(!AWinch_IsHeld(self, purrWorld) ? 1 : 0)}, and it lies at {purrFn_Near(purrWorld.LocalToWorld(self.Crate).c3.xyz)}");
+        Debug.Log($"crane: let go of {(!AWinch_IsHeld() ? 1 : 0)}, and it lies at {purrFn_Near(purrWorld.LocalToWorld(self.Crate).c3.xyz)}");
     }
     if (self.Ticks == 300)
     {
@@ -178,11 +178,11 @@ system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut 
         purrPlace.position = purrWorld.LocalToWorld(self.Crate).c3.xyz + float3(0, 0, 150);
         purrMe.Snap();
         UnrealJumpBody(purrWorld, purrMe, purrPlace.position, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
-        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+        AWinch_Grip(First, self.Crate);
     }
     if (self.Ticks == 301)
     {
-        Debug.Log($"crane: held again {(AWinch_IsHeld(self, purrWorld) ? 1 : 0)}, from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}");
+        Debug.Log($"crane: held again {(AWinch_IsHeld() ? 1 : 0)}, from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}");
     }
     if ((self.Ticks > 301) && (self.Ticks <= 321))
     {
@@ -203,7 +203,7 @@ system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut 
     }
     if (self.Ticks == 400)
     {
-        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+        AWinch_Grip(First, self.Crate);
     }
     if (self.Ticks == 410)
     {
@@ -225,13 +225,13 @@ system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut 
     }
 }
 
-void AWinch_Grip(Entity By, Entity What, Entity purrMe, Transform purrPlace, mut World purrWorld)
+void AWinch_Grip(Entity By, Entity What) given (Entity purrMe, Transform purrPlace, mut World purrWorld)
 {
-    UnrealPutConstraint(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, (purrPlace.position + purrWorld.LocalToWorld(What).c3.xyz) / 2);
-    UnrealHold(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, What, purrMe);
+    UnrealPutConstraint(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, (purrPlace.localPosition + purrWorld.LocalToWorld(What).c3.xyz) / 2);
+    UnrealHold(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, What, purrMe);
 }
 
-bool AWinch_IsHeld(AWinch self, World purrWorld)
+bool AWinch_IsHeld() given (AWinch self, World purrWorld)
 {
     return (self.Holds.count > 0) && !UnrealIsBroken(purrWorld, self.Holds[0]);
 }

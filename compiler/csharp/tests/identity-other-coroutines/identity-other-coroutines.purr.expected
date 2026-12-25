@@ -36,53 +36,23 @@ system Striker_OnTick(mut Striker striker, mut World world)
         {
             spare.watcher = this;
         }
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_TakeDamage(target, 3);
-        }
+        Target_TakeDamage(3) at striker.target;
         striker.flashesSeen = world.Get<Target>(striker.target).flashes;
     }
     if (striker.age == 2)
     {
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_Flash(target);
-        }
-        world.Edit<Target>(striker.spare, spare)
-        {
-            Target_Watch(spare, world);
-        }
+        (Target_Flash() at striker.target);
+        (Target_Watch() at striker.spare);
         striker.spare.Destroy();
     }
-    if (striker.age == 3)
-    {
-        world.Edit<Target>(striker.target, target)
-        {
-            striker.routine = Target_Flash(target);
-        }
-    }
+    if (striker.age == 3) striker.routine = (Target_Flash() at striker.target);
     if (striker.age == 4) striker.routine.Cancel();
     if (striker.age == 5)
     {
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_Hit(target);
-        }
+        Target_Hit() at striker.target;
     }
-    if (striker.age == 6)
-    {
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_Watch(target, world);
-        }
-    }
-    if (striker.age == 7)
-    {
-        world.Edit<Target>(striker.target, target)
-        {
-            Target_Flash(target);
-        }
-    }
+    if (striker.age == 6) (Target_Watch() at striker.target);
+    if (striker.age == 7) (Target_Flash() at striker.target);
     if (striker.age == 8) this.Destroy();
 }
 
@@ -112,11 +82,8 @@ system Sweeper_OnTick(mut Sweeper sweeper, query (with Target) everyTarget, mut 
     {
         foreach (var found in everyTarget)
         {
-            world.Edit<Target>(found.entity, target)
-            {
-                Target_Hit(target);
-            }
-            Sweeper_Drain(sweeper, world, found.entity);
+            Target_Hit() at found.entity;
+            Sweeper_Drain(found.entity);
         }
     }
 }
@@ -136,7 +103,7 @@ component Target
 system Target_OnTick(mut Target target)
 {
     target.age += 1;
-    if (target.age == 10) target.bled = Target_Bleed(target);
+    if (target.age == 10) target.bled = Target_Bleed();
 }
 
 component Trap
@@ -152,50 +119,29 @@ system Trap_OnTick(mut Trap trap, mut World world)
     trap.age += 1;
     if (trap.age == 1)
     {
-        world.Edit<Fighter>(trap.fighter, fighter), world.Edit<Transform>(trap.fighter, fighterTransform)
-        {
-            Fighter_Hurt(fighterTransform, fighter, 120);
-        }
+        Fighter_Hurt(120) at trap.fighter;
         trap.fallsSeen = world.Get<Fighter>(trap.fighter).falls;
     }
-    if (trap.age == 4)
-    {
-        world.Edit<Fighter>(trap.fighter, fighter), world.Edit<Transform>(trap.fighter, fighterTransform2)
-        {
-            Fighter_Respawn(fighterTransform2, fighter);
-        }
-    }
+    if (trap.age == 4) (Fighter_Respawn() at trap.fighter);
     if (trap.age == 7)
     {
-        world.Edit<Fighter>(trap.fighter, fighter), world.Edit<Transform>(trap.fighter, fighterTransform3)
-        {
-            Fighter_Look(fighterTransform3, fighter);
-        }
+        Fighter_Look() at trap.fighter;
     }
-    if (trap.age == 7)
-    {
-        world.Edit<Fighter>(trap.fighter, fighter), world.Edit<Transform>(trap.fighter, fighterTransform4)
-        {
-            Fighter_Looking(fighterTransform4, fighter);
-        }
-    }
+    if (trap.age == 7) (Fighter_Looking() at trap.fighter);
     if (trap.age == 8)
     {
-        world.Edit<Fighter>(trap.fighter, fighter), world.Edit<Transform>(trap.fighter, fighterTransform5)
-        {
-            Fighter_Hurt(fighterTransform5, fighter, 200);
-        }
+        Fighter_Hurt(200) at trap.fighter;
         this.Destroy();
     }
 }
 
-void Target_TakeDamage(mut Target target, int by)
+void Target_TakeDamage(int by) given (mut Target target)
 {
     target.hp -= by;
-    Target_Flash(target);
+    Target_Flash();
 }
 
-async void Target_Flash(mut Target target)
+async void Target_Flash() given (mut Target target)
 {
     target.flashes += 1;
     await Wait.Seconds(0.2);
@@ -203,7 +149,7 @@ async void Target_Flash(mut Target target)
     target.flashedAt = target.age;
 }
 
-async void Target_Watch(mut Target target, mut World world)
+async void Target_Watch() given (Target target, mut World world)
 {
     await Wait.Ticks(1);
     world.Edit<Striker>(target.watcher, watcher)
@@ -212,12 +158,12 @@ async void Target_Watch(mut Target target, mut World world)
     }
 }
 
-void Target_Hit(mut Target target)
+void Target_Hit() given (mut Target target)
 {
-    Target_TakeDamage(target, 1);
+    Target_TakeDamage(1);
 }
 
-async void Sweeper_Drain(mut Sweeper sweeper, mut World world, Entity<Target> from)
+async void Sweeper_Drain(Entity<Target> from) given (mut Sweeper sweeper, mut World world)
 {
     await Wait.Ticks(1);
     world.Edit<Target>(from, target)
@@ -227,19 +173,19 @@ async void Sweeper_Drain(mut Sweeper sweeper, mut World world, Entity<Target> fr
     sweeper.drained = world.Get<Target>(from).hp;
 }
 
-int Target_Bleed(mut Target target)
+int Target_Bleed() given (mut Target target)
 {
-    Target_Flash(target);
+    Target_Flash();
     return target.hp;
 }
 
-void Fighter_Hurt(mut Transform transform, mut Fighter fighter, int by)
+void Fighter_Hurt(int by) given (mut Transform transform, mut Fighter fighter)
 {
     fighter.hp -= by;
-    if (fighter.hp <= 0) Fighter_Respawn(transform, fighter);
+    if (fighter.hp <= 0) Fighter_Respawn();
 }
 
-async void Fighter_Respawn(mut Transform transform, mut Fighter fighter)
+async void Fighter_Respawn() given (mut Transform transform, mut Fighter fighter)
 {
     fighter.falls += 1;
     transform.position += float3(0, -1, 0);
@@ -248,12 +194,12 @@ async void Fighter_Respawn(mut Transform transform, mut Fighter fighter)
     transform.position = float3(0, 5, 0);
 }
 
-void Fighter_Look(mut Transform transform, mut Fighter fighter)
+void Fighter_Look() given (Transform transform, mut Fighter fighter)
 {
-    Fighter_Looking(transform, fighter);
+    Fighter_Looking();
 }
 
-async void Fighter_Looking(mut Transform transform, mut Fighter fighter)
+async void Fighter_Looking() given (Transform transform, mut Fighter fighter)
 {
     await Wait.Seconds(0.1);
     fighter.seenAt = transform.position.y;

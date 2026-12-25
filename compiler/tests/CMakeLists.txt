@@ -1787,6 +1787,12 @@ add_test(NAME purrc_handler_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/handler_lanes_codegen.cmake")
 purr_e2e_test(handler_lanes_net) # ...and a client that predicts them, guesses wrong and runs them again has the server's world
 purr_e2e_test(query_borrows) # Borrowed helper queries retain selection, row projection, order and caller capabilities
+purr_e2e_test(given) # What each function is given of its caller, worked out by purrc
+purr_e2e_test(given_places) # ...where another entity is, which it reads of a Transform it's handed by value
+purr_e2e_test(rows_now) # A query row is what its entity holds, after its loop changed it
+purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
+purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
+purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
@@ -3170,6 +3176,11 @@ if(PURR_NODE)
     set_tests_properties(purrc_rows_parameters PROPERTIES TIMEOUT 120)
 endif()
 
+# What a function is given, worked out by purrc, against the same game with it written out: the same C and schedule
+add_test(NAME purrc_given_same
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/given" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/given_same"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/given_same.cmake")
+
 # Schedule tests: `purrc --schedule` on schedule/<name>.purr must print
 # schedule/<name>.txt exactly.
 file(GLOB PURR_SCHEDULE_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/schedule/*.purr")
@@ -3495,9 +3506,10 @@ endforeach()
 # method's result and a class of the game's data, each which method or lambda it holds, and fields `+=` adds to, each
 # a list (identity-code-fields), and what code kept in a field changes of a list it's handed (identity-code-lists),
 # and a method of another object that uses that object's own transform and components (identity-reach-others), and
-# one that changes another object inside a larger expression, made on the line before in C#'s order
-# (identity-reach-inline), and properties that hand on a collection of their class, each the field it hands on
-# wherever it is used (identity-collection-properties), and properties with code first named in what an override
+# one that changes another object inside a larger expression, made in C#'s order
+# (identity-reach-inline), and such calls under `?.` and `??`, on a query's row, in a coroutine that waits for another's,
+# through an interface and in code an event or a field holds (identity-given), and properties that hand on a collection
+# of their class, each the field it hands on wherever it is used (identity-collection-properties), and properties with code first named in what an override
 # calls, and ones that read a field of the class above, each handed what it reaches as a method is
 # (identity-reach-properties), and functions handed another object's component, each handed its entity beside it
 # for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and
@@ -3515,7 +3527,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
-        identity_active_enabled identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline
+        identity_active_enabled identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale)
     string(REPLACE "_" "-" folder "${name}")

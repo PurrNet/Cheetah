@@ -1,0 +1,99 @@
+// Calls `at` a loop's rows of what picks a function by the entity's components: each
+// case written at the call, or the function that picks called where that would be too much text, and always what an entity
+// alone would get; and the value of one that changes its row, wherever an expression has it
+
+settings { title = "given rows"; }
+scene Main { }
+component Foo { int v; int hits; }
+component Bar { int b; }
+component Far { int f; }
+component T1 { int n; } component T2 { int n; } component T3 { int n; } component T4 { int n; }
+component T5 { int n; } component T6 { int n; } component T7 { int n; } component T8 { int n; }
+singleton Said { List<int> all; }
+
+void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
+int Ticks() given (Time time) { return int(time.tick); }
+
+int Worth(int by) given (Foo purrSelf) { return purrSelf.v + by; }
+int BarWorth(int by) given (Foo purrSelf, Bar purrBar) { return purrSelf.v * 10 + purrBar.b + by; }
+int FarWorth(int by) given (Far purrFar) { return -purrFar.f - by; }
+int WorthAny(int by) given (Entity<Foo> purrTarget) = Far: FarWorth, Bar: BarWorth, Worth;
+void Hit(int by) given (mut Foo purrSelf) { purrSelf.v -= by; purrSelf.hits += 1; }
+void BarHit(int by) given (mut Bar purrBar) { Hit(by * 2); purrBar.b += 1; }
+void HitAny(int by) given (Entity<Foo> purrTarget) = Bar: BarHit, Hit;
+int Take(int by) given (mut Foo purrSelf) { purrSelf.v -= by; purrSelf.hits += 1; return purrSelf.v; }
+int BarTake(int by) given (mut Bar purrBar) { purrBar.b += 1; return Take(by) + 1000; }
+int TakeAny(int by) given (Entity<Foo> purrTarget) = Bar: BarTake, Take;
+bool Gone() given (mut Foo purrSelf) { purrSelf.hits += 1; return purrSelf.hits > 6; }
+
+int M1() { return 1; } int M2() { return 2; } int M3() { return 3; } int M4() { return 4; }
+int M5() { return 5; } int M6() { return 6; } int M7() { return 7; } int M8() { return 8; }
+int Which() given (Entity<Foo> purrTarget) = T1: M1, T2: M2, T3: M3, T4: M4, T5: M5, T6: M6, T7: M7, T8: M8, Left0;
+int Left0() given (Foo purrSelf) { return -purrSelf.v; }
+
+// Of a class nothing spawns yet, which reads what only its own entities would have: no rows to call it for, and no mistake
+component Mule { int load; }
+component OldMule { int age; }
+int Reach() given (Transform purrPlace) { return int(purrPlace.localPosition.x); }
+int OldReach() given (OldMule purrSelf, Transform purrPlace) { return int(purrPlace.localPosition.y) + purrSelf.age; }
+int ReachAny() given (Entity<Mule> purrTarget) = OldMule: OldReach, Reach;
+[Tick] system Reaches(query (with Mule) mules)
+{
+    foreach (var row in mules) Say(ReachAny() at row.entity);
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Foo { v = 10 });
+    Spawn(Foo { v = 20 }, Bar { b = 1 });
+    Spawn(Foo { v = 30 }, Bar { b = 2 }, Far { f = 3 });
+    Spawn(Foo { v = 40 }, T8);
+}
+
+[Tick] system Reads(query (with Foo) every, query (with Foo, with Bar) bars, query (with Foo, without Far) near)
+{
+    if (Ticks() != 1) return;
+    foreach (var row in every) Say(WorthAny(1) at row.entity);
+    foreach (var row in bars) Say(WorthAny(0) at row.entity);
+    foreach (var row in near) Say(WorthAny(0) at row.entity);
+    foreach (var row in every) Say(Which() at row.entity);
+    // What it's passed: a call of the row's own, and more than is written twice
+    foreach (var row in near) Say(WorthAny(Worth(1) at row.entity) at row.entity);
+    foreach (var row in near)
+    {
+        int a = 1;
+        Say(WorthAny(a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a) at row.entity);
+    }
+}
+
+[Tick, After(Reads)] system Changes(query (Foo purrFoo) every)
+{
+    if (Ticks() != 2) return;
+    foreach (var row in every)
+    {
+        HitAny(1) at row.entity;
+        Say(row.purrFoo.v);
+        HitAny(row.purrFoo.v) at row.entity;
+        Say(row.purrFoo.v);
+    }
+}
+
+// A value in its turn among what's beside it, in a condition, on the right of && and in a loop's
+[Tick, After(Changes)] system Values(query (Foo purrFoo) every)
+{
+    if (Ticks() != 3) return;
+    foreach (var row in every)
+    {
+        Say(row.purrFoo.v * 100 + (TakeAny(1) at row.entity) + (Take(1) at row.entity));
+        if (row.purrFoo.v < -10 && (TakeAny(5) at row.entity) > 0) Say(5);
+        int left = (Take(1) at row.entity) < 0 ? (Take(1) at row.entity) : 0;
+        Say(left);
+        mut int turns = 0;
+        while (!(Gone() at row.entity)) turns += 1;
+        Say(turns);
+        foreach (var other in every)
+        {
+            if (other.entity == row.entity) Say((Take(1) at other.entity) - row.purrFoo.v);
+        }
+    }
+}

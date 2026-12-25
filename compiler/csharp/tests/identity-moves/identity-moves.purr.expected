@@ -61,10 +61,10 @@ system Turner_Turn(mut Turner turner, Box3D.Body rb, mut Box3D.Target target)
         UnityMovePosition(target, rb.position + float3(0, 0, 1));
         UnityMoveRotation(target, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
     }
-    if (turner.ticks == 40) Turner_Turned(target);
+    if (turner.ticks == 40) Turner_Turned();
 }
 
-void Turner_Turned(mut Box3D.Target target)
+void Turner_Turned() given (mut Box3D.Target target)
 {
     UnityMove(target, float3(5, 2, 5), quaternion.identity);
 }

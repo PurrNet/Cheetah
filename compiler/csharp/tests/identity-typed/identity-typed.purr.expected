@@ -26,7 +26,7 @@ system Enemy_Close(mut Enemy enemy)
 [Tick]
 system Enemy_Ends(Enemy enemy, World world)
 {
-    if (enemy.health > 200) Enemy_End(enemy, world, this).Destroy();
+    if (enemy.health > 200) Enemy_End().Destroy();
 }
 
 [Tick]
@@ -88,7 +88,7 @@ system Squad_Takes(mut Squad squad, World world)
 [Tick]
 system Squad_Keeps(mut Squad squad, World world)
 {
-    var best = Squad_Stronger(world, squad.leader, squad.strongest);
+    var best = Squad_Stronger(squad.leader, squad.strongest);
     Entity<Enemy> other = best == squad.leader ? squad.strongest : squad.leader;
     squad.members.Clear();
     squad.members.Add(best);
@@ -142,7 +142,7 @@ command(Entity<Enemy> who) Squad_Follow(mut Squad squad, PlayerID sender)
     squad.leader = who;
 }
 
-Entity<Enemy> Enemy_End(Enemy enemy, World world, Entity self)
+Entity<Enemy> Enemy_End() given (Enemy enemy, World world, Entity self)
 {
     return world.Has<Enemy>(enemy.next) ? enemy.next : Entity<Enemy>(self);
 }
@@ -159,7 +159,7 @@ struct Pairing
     Entity<Enemy> second;
 }
 
-Entity<Enemy> Squad_Stronger(World world, Entity<Enemy> a, Entity<Enemy> b)
+Entity<Enemy> Squad_Stronger(Entity<Enemy> a, Entity<Enemy> b) given (World world)
 {
     if (!world.TryGet<Enemy>(a, out var enemy)) return b;
     if (!world.TryGet<Enemy>(b, out var enemy2)) return a;

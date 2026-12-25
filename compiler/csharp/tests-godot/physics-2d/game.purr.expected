@@ -67,10 +67,10 @@ system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut Worl
     GodotPushOtherAt2D(world, kicker2D.Crate, world.Get<Box2D.Body>(kicker2D.Crate).velocity, float2(1, 0));
     GodotPushOther2D(world, kicker2D.Crate, (float2(0, -1)) * time.dt);
     GodotTurnOther2D(world, kicker2D.Crate, (3.0) * time.dt);
-    world.Edit<Crate2D>(kicker2D.Crate, Crate), world.Edit<Box2D.Body>(kicker2D.Crate, CrateBox2DBody), world.Edit<Godot.Layers>(kicker2D.Crate, CrateGodotLayers), world.Edit<Box2D.CollisionFilter>(kicker2D.Crate, CrateBox2DCollisionFilter)
+    world.Edit<Crate2D>(kicker2D.Crate, Crate)
     {
-        if (kicker2D.Contacts > 0) Crate2D_Deliver(CrateBox2DBody, CrateGodotLayers, CrateBox2DCollisionFilter, Crate);
-        else Crate2D_Cast(CrateGodotLayers, CrateBox2DCollisionFilter, Crate);
+        if (kicker2D.Contacts > 0) Crate2D_Deliver() at kicker2D.Crate with Crate;
+        else Crate2D_Cast() at kicker2D.Crate with Crate;
     }
 }
 
@@ -119,13 +119,13 @@ system Walker2D_Step(mut Box2D.Body body, mut Godot.Character2D character, mut W
     walker2D.OnGround = character.onFloor;
 }
 
-void Crate2D_Deliver(mut Box2D.Body body, mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
+void Crate2D_Deliver() given (mut Box2D.Body body, mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
 {
-    Crate2D_Cast(layers, filter, crate2D);
+    Crate2D_Cast();
     body.velocity = float2(0, 0);
 }
 
-void Crate2D_Cast(mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
+void Crate2D_Cast() given (mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
 {
     crate2D.Spin = 0;
     layers.layer = long(4) & 0xFFFFFFFFL;

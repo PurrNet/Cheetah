@@ -26,7 +26,7 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Mine, Transform);
 }
 
-void Mine_Blow(Transform transform, mut Mine mine, Entity self)
+void Mine_Blow() given (Transform transform, mut Mine mine, Entity self)
 {
     mine.blasts += 1;
     Send(PurrShown_Game_float3_int { self = self, line = 2090796622, a0 = transform.position, a1 = mine.blasts });
@@ -38,10 +38,10 @@ event Mine_Blow_Invoked
     float seconds;
 }
 
-async event(Mine_Blow_Invoked invoked) Mine_Blow_Invoke(Transform transform, mut Mine mine)
+async event(Mine_Blow_Invoked invoked) Mine_Blow_Invoke(with Mine)
 {
     await Wait.Seconds(invoked.seconds);
-    Mine_Blow(transform, mine, this);
+    Mine_Blow();
 }
 
 [Shown]

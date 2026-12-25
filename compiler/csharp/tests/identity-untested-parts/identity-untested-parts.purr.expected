@@ -33,7 +33,7 @@ system Prober_Parts(mut Prober prober, Time time, Box3D.Physics physics, mut Wor
 {
     world.Edit<Health>(prober.other, health)
     {
-        Health_Hurt(health, 1);
+        Health_Hurt(1) at prober.other with health;
         health.hp = 3;
     }
     UnityControllerMoveOf(world, physics, prober.other, world.Get<Box3D.CharacterController>(prober.other).enabled, float3(0, 1, 0) * time.delta, time.delta);
@@ -66,10 +66,7 @@ system Prober_Casts(mut Prober prober, Box3D.Physics physics, mut World world)
     if (!UnityRaycast(physics, UnityRay { origin = prober.at, direction = float3(0, -1, 0) }, 10000, -5, true, out mut UnityRaycastHit hit)) return;
     prober.at = UnityPlace3D(world, hit.entity).c3.xyz;
     UnityColliderEnabled(world, hit.part, true);
-    world.Edit<Health>(hit.part, health)
-    {
-        Health_Hurt(health, 1);
-    }
+    Health_Hurt(1) at hit.part;
     world.Edit<Box3D.Body>(UnityRigidbodyOn(world, hit.entity), rigidbody)
     {
         rigidbody.mass = UnityMass(rigidbody.mass, 3);
@@ -79,54 +76,39 @@ system Prober_Casts(mut Prober prober, Box3D.Physics physics, mut World world)
 event(Box3D.Touched touched) Prober_OnTouched(mut Prober prober, mut World world)
 {
     prober.at = world.LocalToWorld(touched.other).c3.xyz;
-    world.Edit<Health>(touched.other, health)
-    {
-        Health_Hurt(health, 2);
-    }
+    Health_Hurt(2) at touched.other;
 }
 
 [Tick]
 system Prober_Tested(Prober prober, Box3D.Physics physics, mut World world)
 {
     var health = Entity<Health>(prober.other);
-    world.Edit<Health>(Maybe(health), otherHealth)
-    {
-        Health_Hurt(otherHealth, 1);
-    }
+    Health_Hurt(1) at Maybe(health);
     if (world.Has<Health>(prober.other))
     {
-        world.Edit<Health>(prober.other, otherHealth)
-        {
-            Health_Hurt(otherHealth, 1);
-        }
+        Health_Hurt(1) at prober.other;
     }
-    world.Edit<Health>(Maybe(prober.other), otherHealth)
+    Health_Hurt(1) at Maybe(prober.other);
+    if (Prober_Lives(prober.rival))
     {
-        Health_Hurt(otherHealth, 1);
-    }
-    if (Prober_Lives(world, prober.rival))
-    {
-        world.Edit<Prober>(prober.rival, rival)
-        {
-            Prober_Mark(rival);
-        }
+        Prober_Mark() at prober.rival;
     }
     if ((world.Exists(prober.gate))) UnityColliderEnabled(world, prober.gate, true);
     bool met = UnityRaycast(physics, UnityRay { origin = prober.at, direction = float3(0, -1, 0) }, 10000, -5, true, out mut UnityRaycastHit hit);
     if (met) UnityColliderEnabled(world, hit.part, true);
 }
 
-void Health_Hurt(mut Health health, int by)
+void Health_Hurt(int by) given (mut Health health)
 {
     health.hp -= by;
 }
 
-bool Prober_Lives(World world, Entity<Prober> of)
+bool Prober_Lives(Entity<Prober> of) given (World world)
 {
     return world.TryGet<Prober>(of, out var prober) && prober.seen >= 0;
 }
 
-void Prober_Mark(mut Prober prober)
+void Prober_Mark() given (mut Prober prober)
 {
     prober.seen = 0;
 }

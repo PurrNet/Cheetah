@@ -1,0 +1,8 @@
+// expect: 'Worth' picks a function by its entity's components, so it can't be called for an entity as it was
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Boss { int crown; }
+int Plain() given (Unit self) { return self.hp; }
+int Crowned() given (Boss self) { return self.crown; }
+int Worth() given (Entity<Unit> self) = Boss: Crowned, Plain;
+system Tick(mut Unit u) { u.hp = (Worth() at Previous(u.next)); }

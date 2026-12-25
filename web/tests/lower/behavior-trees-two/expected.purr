@@ -23,10 +23,10 @@ event(EarlySpawned) Sentry_start(with Main)
 }
 
 [Tick]
-system Sentry_think(mut Sentry purrSelf, Time purrTime)
+system Sentry_think(mut Sentry purrSelf)
 {
-    Sentry_legs_Run(purrSelf, purrTime);
-    Sentry_voice_Run(purrSelf, purrTime);
+    Sentry_legs_Run();
+    Sentry_voice_Run();
     if (purrSelf.startled)
     {
         purrSelf.startled = false;
@@ -34,32 +34,32 @@ system Sentry_think(mut Sentry purrSelf, Time purrTime)
     }
 }
 
-BehaviorTrees.Status Sentry_step(mut Sentry purrSelf)
+BehaviorTrees.Status Sentry_step() given (mut Sentry purrSelf)
 {
     purrSelf.steps += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Sentry_shout(mut Sentry purrSelf)
+BehaviorTrees.Status Sentry_shout() given (mut Sentry purrSelf)
 {
     purrSelf.shouts += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Sentry_legs_Run(mut Sentry purrSelf, Time purrTime)
+BehaviorTrees.Status Sentry_legs_Run() given (mut Sentry purrSelf, Time purrTime)
 {
     tree (purrSelf.purrTree_legs, purrTime.tick)
     {
         Sequence
         {
             Wait (3);
-            Sentry_step(purrSelf);
+            Sentry_step();
         }
     }
     return purrSelf.purrTree_legs.last;
 }
 
-BehaviorTrees.Status Sentry_voice_Run(mut Sentry purrSelf, Time purrTime)
+BehaviorTrees.Status Sentry_voice_Run() given (mut Sentry purrSelf, Time purrTime)
 {
     tree (purrSelf.purrTree_voice, purrTime.tick)
     {
@@ -67,7 +67,7 @@ BehaviorTrees.Status Sentry_voice_Run(mut Sentry purrSelf, Time purrTime)
         {
             Cooldown (5)
             {
-                Sentry_shout(purrSelf);
+                Sentry_shout();
             }
         }
     }

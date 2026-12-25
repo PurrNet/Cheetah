@@ -50,7 +50,7 @@ namespace Gameplay.system
         mut int component_ = runner.fail + runner.fail;
         foreach (var mut_ in runner.await) component_ += mut_;
         for (int indexed_ = 0; indexed_ < 2; indexed_++) component_ += indexed_;
-        Runner_Find(runner, out var with_, without_: 2);
+        Runner_Find(out var with_, without_: 2);
         var var_ = with_;
         var parallelTo = component_;
         for (int without_ = 0; without_ < 2; without_++) runner.system += var_;
@@ -98,7 +98,7 @@ namespace Gameplay.system
         int @else;
     }
 
-    void Runner_Find(Runner runner, out int fail_, int without_)
+    void Runner_Find(out int fail_, int without_) given (Runner runner)
     {
         fail_ = without_ + runner.fail;
     }

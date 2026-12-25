@@ -32,13 +32,13 @@ component ALoudFuse
 {
 }
 
-void ATarget_Hurt(int By, mut ATarget self, Time purrTime)
+void ATarget_Hurt(int By) given (mut ATarget self)
 {
     self.Hp -= By;
-    ATarget_Flash(2, self, purrTime);
+    ATarget_Flash(2);
 }
 
-async void ATarget_Flash(int Times, mut ATarget self, Time purrTime)
+async void ATarget_Flash(int Times) given (mut ATarget self, Time purrTime)
 {
     for (mut int I = 0; I < Times; I++)
     {
@@ -49,20 +49,20 @@ async void ATarget_Flash(int Times, mut ATarget self, Time purrTime)
 }
 
 [Tick]
-system AFuse_Step(mut AFuse self, Time purrTime, mut World purrWorld)
+system AFuse_Step(mut AFuse self, World purrWorld)
 {
     self.Age++;
     if (self.Age == 1)
     {
-        self.Counting = AFuse_CountUp(self);
-        AFuse_Twice(self, purrTime);
+        self.Counting = AFuse_CountUp();
+        AFuse_Twice();
         Debug.Log($"count is {self.Count} already, running {(self.Counting.isRunning ? 1 : 0)}");
     }
     if ((self.Age == 2) && (purrWorld.Has<ATarget>(self.Target)))
     {
-        purrWorld.Edit<ATarget>(self.Target, purrOtherATarget) { ATarget_Hurt(3, purrOtherATarget, purrTime); }
-        purrWorld.Edit<ATarget>(self.Target, purrOtherATarget) { ATarget_Flash(1, purrOtherATarget, purrTime); }
-        AFuse_Drain(self.Target, self, purrWorld);
+        ATarget_Hurt(3) at self.Target;
+        ATarget_Flash(1) at self.Target;
+        AFuse_Drain(self.Target);
     }
     if (self.Age == 5)
     {
@@ -75,19 +75,20 @@ system AFuse_Step(mut AFuse self, Time purrTime, mut World purrWorld)
     }
 }
 
-event(Spawned) AFuse_Start(mut AFuse self, Transform purrPlace, mut World purrWorld)
+event(Spawned) AFuse_Start(mut AFuse self, Transform purrPlace, without ALoudFuse)
 {
     Entity purrMe = this;
     self.Target = Spawn(Class_ATarget, Transform { localPosition = purrPlace.position });
     purrMe.Send(FLit { Rounds = 3 });
-    if (purrWorld.Has<ALoudFuse>(purrMe))
-    {
-        purrWorld.Edit<ALoudFuse>(purrMe, purrOtherALoudFuse) { ALoudFuse_Sound(purrOtherALoudFuse); }
-    }
-    else
-    {
-        AFuse_Sound(self);
-    }
+    AFuse_Sound();
+}
+
+event(Spawned) ALoudFuse_Start(mut AFuse self, with ALoudFuse, Transform purrPlace)
+{
+    Entity purrMe = this;
+    self.Target = Spawn(Class_ATarget, Transform { localPosition = purrPlace.position });
+    purrMe.Send(FLit { Rounds = 3 });
+    ALoudFuse_Sound();
 }
 
 async event(FLit Lit) AFuse_Burn(AFuse self, Time purrTime)
@@ -98,7 +99,7 @@ async event(FLit Lit) AFuse_Burn(AFuse self, Time purrTime)
     Debug.Log($"ready at {purrTime.tick} with {Lit.Rounds}");
 }
 
-async void AFuse_CountUp(mut AFuse self)
+async void AFuse_CountUp() given (mut AFuse self)
 {
     while (true)
     {
@@ -107,7 +108,7 @@ async void AFuse_CountUp(mut AFuse self)
     }
 }
 
-async void AFuse_Reload(int Rounds__given, mut AFuse self, Time purrTime)
+async void AFuse_Reload(int Rounds__given) given (mut AFuse self, Time purrTime)
 {
     mut int Rounds = Rounds__given;
     if (Rounds <= 0)
@@ -121,11 +122,11 @@ async void AFuse_Reload(int Rounds__given, mut AFuse self, Time purrTime)
     Debug.Log($"reloaded {Rounds} at {purrTime.tick}");
 }
 
-async void AFuse_Twice(mut AFuse self, Time purrTime)
+async void AFuse_Twice() given (mut AFuse self, Time purrTime)
 {
-    await AFuse_Reload(0, self, purrTime);
-    await AFuse_Reload(4, self, purrTime);
-    Task Again = AFuse_Reload(5, self, purrTime);
+    await AFuse_Reload(0);
+    await AFuse_Reload(4);
+    Task Again = AFuse_Reload(5);
     while (true)
     {
         mut bool purrGives1 = false;
@@ -148,20 +149,20 @@ async void AFuse_Twice(mut AFuse self, Time purrTime)
     Debug.Log($"twice at {purrTime.tick}");
 }
 
-async void AFuse_Drain(Entity From, mut AFuse self, mut World purrWorld)
+async void AFuse_Drain(Entity From) given (mut AFuse self, mut World purrWorld)
 {
     await Wait.Ticks(1);
     purrWorld.Edit<ATarget>(From, purrOther) { purrOther.Hp -= 1; }
     Debug.Log($"drained to {purrWorld.Get<ATarget>(From).Hp}");
 }
 
-async void AFuse_Sound(mut AFuse self)
+async void AFuse_Sound() given (mut AFuse self)
 {
     await Wait.Ticks(1);
     Debug.Log($"quiet");
 }
 
-async void ALoudFuse_Sound(mut ALoudFuse self)
+async void ALoudFuse_Sound() given (mut ALoudFuse self)
 {
     await Wait.Ticks(1);
     Debug.Log($"loud");

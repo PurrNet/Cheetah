@@ -31,7 +31,7 @@ event(Dug dug) Chunk_Dig(mut Chunk chunk)
 }
 
 // What `Chunk.Smooth` does for one entity: `Chunk_Smooth`, below, starts it for each that has a Chunk, and not again until it is done
-async void Chunk_Smooth_Each(mut Chunk chunk)
+async void Chunk_Smooth_Each() given (mut Chunk chunk)
 {
     if (chunk.near.count == chunk.seed) return;
     int from = chunk.seed;
@@ -43,7 +43,7 @@ async void Chunk_Smooth_Each(mut Chunk chunk)
 view Chunk_Smooth(mut Chunk chunk)
 {
     if (chunk.purrWaitsSmooth.isRunning) return;
-    chunk.purrWaitsSmooth = Chunk_Smooth_Each(chunk);
+    chunk.purrWaitsSmooth = Chunk_Smooth_Each();
 }
 
 [Embed]

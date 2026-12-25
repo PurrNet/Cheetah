@@ -122,13 +122,11 @@ namespace PurrNet.Cheetah.CSharp
             public SyntaxNode ScreenAt;
             public string ScreenName;
             public IParameterSymbol InputParameter;
-            // It reads what is above its own entity (Places: `transform.forward`). A method Purr runs asks its World,
-            // where purrc sees whose parents they are; one it calls is handed the matrix, unless it changes
-            // something through the World, which could be a Transform above it: then it asks for itself
+            // It reads what is above its own entity (Places: `transform.forward`), which it asks the World for
             public bool Above;
-            public string AboveName;
-            public bool AboveHanded => Above && !Entry && World != Access.Write;
-            public bool Positioned;             // It names `transform.position` (Identity.Entities, PlacedThroughWorld)
+            // It does, or names its `transform.position`, or calls what does for its own entity: the entity as the tick
+            // started has neither (Identity.Entities, ThroughCall)
+            public bool Placed;
             // Each AddComponent of the code's, with the type it adds
             public readonly List<(InvocationExpressionSyntax Call, ITypeSymbol Type)> Adds = new List<(InvocationExpressionSyntax, ITypeSymbol)>();
             public bool Snaps, ShowsBody;       // It snaps an entity; its body's place is its Transform's too (Unity.Physics.Snap)
@@ -235,7 +233,7 @@ namespace PurrNet.Cheetah.CSharp
 
             // The parameters a helper is handed beside its own: what its callers pass, in this order
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
-                || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity || AboveHanded
+                || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity
                 || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null
                 || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
                 || ChunksStreaming != Access.None;
@@ -1383,7 +1381,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (TakesParents(symbol, node, f.Model))
                     f.Above = true;
                 // Its place in the world, which Purr's Transform keeps for one held with its entity (Identity.Entities)
-                f.Positioned |= symbol.Name == "position" || symbol.Name == "GetPositionAndRotation";
+                f.Placed |= symbol.Name == "position" || symbol.Name == "GetPositionAndRotation";
                 return;
             }
             if (symbol is IPropertySymbol && symbol.Name == "entity" && IsIdentityBase(owner))
@@ -1701,39 +1699,12 @@ namespace PurrNet.Cheetah.CSharp
                 SettleLayerReads2D(f);
             }
             SettleSnapped(); // Whose writes of a body's place are its Transform's too (Unity.Physics.Snap)
-            for (bool again = true; again;)
+            foreach (var f in facts.Values.Where(f => f.Above))
             {
-                Reach();
-                again = false;
-                // What is above an entity: a method handed the matrix has it from its caller, which so reads it too.
-                // Whether a method is handed it turns on what it changes through the World, which is settled
-                for (bool changed = true; changed;)
-                {
-                    changed = false;
-                    foreach (var f in facts.Values)
-                    {
-                        if (f.Above)
-                            continue;
-                        foreach (var site in f.Calls)
-                        {
-                            if (!facts.TryGetValue(site.Callee, out var callee) || !callee.AboveHanded)
-                                continue;
-                            var through = site.Through == null ? null : HeldOf(site.Through, f);
-                            if (through != null && through.Kind != Hold.Own)
-                                continue;
-                            f.Above = changed = true;
-                            break;
-                        }
-                    }
-                }
-                foreach (var f in facts.Values.Where(f => f.Above))
-                {
-                    if (f.Entry || f.World != Access.Write)
-                        again |= f.Entry && Raise(ref f.World, Access.Read);
-                    else if (!f.Entity)
-                        f.Entity = again = true;
-                }
+                Raise(ref f.World, Access.Read);
+                f.Placed = true;
             }
+            Reach();
             foreach (var f in facts.Values)
                 Name(f);
             // A query a method hands a function is bound as the function reads it: the rows' component where any
@@ -1745,8 +1716,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     foreach (var site in f.Calls)
                     {
-                        // (a coroutine that waits first is handed none: Identity.Clock, `WaitsFirst`)
-                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || WaitsFirst(callee.Method))
+                        // (a function says its own, and purrc hands them on)
+                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method))
                             continue;
                         foreach (var query in callee.Queries.Where(q => q.Read))
                         {
@@ -1781,7 +1752,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         // A component looked up is read where the call is handed it: `if (TryGetComponent(out Shield
                         // shield)) shield.Mark();` asks only whether there is one where `Mark` takes the World and the
-                        // entity, not the Shield (HiddenArguments). Read wherever the callee isn't settled here.
+                        // entity, not the Shield (Lowerer.Identity.Given.cs). Read wherever the callee isn't settled here.
                         if (site.Looked != null && !site.Looked.Read && (IsOpenSite(site) || !facts.TryGetValue(site.Callee, out var handed)
                             || handed.Entry || handed.Self != null && handed.Self.Use != Access.None))
                         {
@@ -1802,18 +1773,12 @@ namespace PurrNet.Cheetah.CSharp
                             site.Looked.Written = true;
                             changed = true;
                         }
-                        // What the callee is handed, its caller holds; what it declares as a parameter, the call passes
-                        if (callee.Time && callee.TimeParameter == null && !f.Time)
-                        {
-                            f.Time = true;
-                            changed = true;
-                        }
+                        // What a call reaches is purrc's to hand on (`given`), but what one of a struct's method is
+                        // passed, its caller has (Identity.Given, `MemberArguments`)
+                        if (IsMember(callee.Method))
+                            changed |= Passes(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
-                        if (callee.PhysicsParameter == null)
-                            changed |= Raise(ref f.Physics, callee.Physics);
-                        if (callee.Physics2DParameter == null)
-                            changed |= Raise(ref f.Physics2D, callee.Physics2D);
                         if (callee.Switches2D && !f.Switches2D)
                         {
                             f.Switches2D = true;
@@ -1842,32 +1807,9 @@ namespace PurrNet.Cheetah.CSharp
                             changed = true;
                         }
                         changed |= ReachScreen(f, callee, site);
-                        // The statics a callee uses and the queries its loops go through are no entity's: whoever
-                        // calls it is handed them to pass on (Identity.Statics)
-                        foreach (var kept in callee.Statics)
-                        {
-                            f.Statics.TryGetValue(kept.Key, out var mine);
-                            if (kept.Value > mine || !f.Statics.ContainsKey(kept.Key))
-                            {
-                                f.Statics[kept.Key] = Max(mine, kept.Value);
-                                changed = true;
-                            }
-                        }
-                        // ...but a coroutine that waits first, whose call passes none of its queries (Identity.Clock,
-                        // `WaitsFirst`)
-                        if (!callee.Entry && !WaitsFirst(callee.Method))
-                        {
-                            foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
-                            {
-                                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named });
-                                changed = true;
-                            }
-                        }
                         // A method called for another entity is handed that entity and its component: the caller's
                         // own are no part of it, and a reference's component is read or changed through the World
                         var through = site.Through == null ? null : HeldOf(site.Through, f);
-                        // A task started for another entity changes its component (Identity.Clock)
-                        changed |= TaskForAnother(f, site, callee, through);
                         if (through != null && through.Kind != Hold.Own)
                         {
                             // ...and its components of the classes above its own (Identity.Inherit)
@@ -1889,9 +1831,8 @@ namespace PurrNet.Cheetah.CSharp
                             changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
                             changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
                             changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
-                            // ...one it calls for its own entity where it runs for another is handed the same copy of
-                            // that entity's Transform (Identity.Entities, ReachedThrough)
-                            changed |= ReachedThrough(f, callee);
+                            if (callee.Placed && !f.Placed)
+                                f.Placed = changed = true;
                             if (callee.Entity && !f.Entity)
                             {
                                 f.Entity = true;
@@ -1935,6 +1876,30 @@ namespace PurrNet.Cheetah.CSharp
                     }
                 }
             }
+        }
+
+        // The clock, the physics, the statics and the queries a struct's method takes: whoever calls it has them to pass
+        bool Passes(Facts f, Facts callee)
+        {
+            bool changed = false;
+            if (callee.Time && callee.TimeParameter == null && !f.Time)
+                f.Time = changed = true;
+            if (callee.PhysicsParameter == null)
+                changed |= Raise(ref f.Physics, callee.Physics);
+            if (callee.Physics2DParameter == null)
+                changed |= Raise(ref f.Physics2D, callee.Physics2D);
+            foreach (var kept in callee.Statics)
+                if (!f.Statics.TryGetValue(kept.Key, out var mine) || kept.Value > mine)
+                {
+                    f.Statics[kept.Key] = Max(mine, kept.Value);
+                    changed = true;
+                }
+            foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
+            {
+                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named });
+                changed = true;
+            }
+            return changed;
         }
 
         static bool Raise(ref Access mine, Access theirs)
@@ -2034,8 +1999,6 @@ namespace PurrNet.Cheetah.CSharp
             // The entity of each component it is handed whose methods it calls need (Identity.Entities, Handed)
             foreach (var handed in f.Method.Parameters.Select(p => f.Aliases.TryGetValue(p, out var b) ? b : null).Where(b => b != null && b.EntityHanded && b.Parameter != null).Distinct())
                 handed.EntityName = unique(handed.Parameter.Name + "Entity", "entityOf" + Capitalize(handed.Parameter.Name));
-            if (f.Above)
-                f.AboveName = unique("parents", "ownParents");
             foreach (var lookup in f.Lookups.Values.Where(l => l.Declarator != null))
                 lookup.Has = unique("has" + Capitalize(lookup.Variable.Name), "has" + Capitalize(lookup.Variable.Name) + "Component");
             if (f.Heard)

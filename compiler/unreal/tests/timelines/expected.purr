@@ -284,7 +284,7 @@ bool FPurrTimeline_Passes(FPurrTimeline self, float First, float Last, float Tim
 event(Spawned) ADoor_OnSpawned(mut ADoor self)
 {
     self.Slide.PlayRate = 2;
-    ADoor_Timeline_Slide_Goes(0, false, true, true, self);
+    ADoor_Timeline_Slide_Goes(0, false, true, true);
     FPurrTimeline_Play(self.Slide);
 }
 
@@ -297,11 +297,11 @@ system ADoor_SimulatedTick(mut ADoor self, Time purrTime)
     }
     if (purrTime.tick == 8)
     {
-        ADoor_Timeline_Slide_Goes(Math.Clamp(0.075, 0.0, self.Slide.Length), false, true, false, self);
+        ADoor_Timeline_Slide_Goes(Math.Clamp(0.075, 0.0, self.Slide.Length), false, true, false);
     }
 }
 
-void ADoor_Timeline_Slide_Goes(float To, bool bEvents, bool bUpdate, bool bJumps, mut ADoor self)
+void ADoor_Timeline_Slide_Goes(float To, bool bEvents, bool bUpdate, bool bJumps) given (mut ADoor self)
 {
     mut float First = 0;
     mut float Last = 0;
@@ -320,7 +320,7 @@ void ADoor_Timeline_Slide_Goes(float To, bool bEvents, bool bUpdate, bool bJumps
     }
     if (bUpdate)
     {
-        ADoor_Timeline_Slide_Update(self);
+        ADoor_Timeline_Slide_Update();
     }
 }
 
@@ -341,8 +341,8 @@ system ADoor_Timeline_Slide_Tick(mut ADoor self, Time purrTime)
         bool bPast = To > Length;
         if (self.Slide.bLooping)
         {
-            ADoor_Timeline_Slide_Goes(bPast ? Length : 0.0, true, false, false, self);
-            ADoor_Timeline_Slide_Goes(bPast ? 0.0 : Length, false, false, true, self);
+            ADoor_Timeline_Slide_Goes(bPast ? Length : 0.0, true, false, false);
+            ADoor_Timeline_Slide_Goes(bPast ? 0.0 : Length, false, false, true);
             To = FPurrTimeline_Round(self.Slide, To);
         }
         else
@@ -352,21 +352,21 @@ system ADoor_Timeline_Slide_Tick(mut ADoor self, Time purrTime)
             bEnds = true;
         }
     }
-    ADoor_Timeline_Slide_Goes(To, true, true, false, self);
+    ADoor_Timeline_Slide_Goes(To, true, true, false);
     if (bEnds)
     {
-        ADoor_Timeline_Slide_Finished(self);
+        ADoor_Timeline_Slide_Finished();
     }
 }
 
-void ADoor_Timeline_Slide_Update(mut ADoor self)
+void ADoor_Timeline_Slide_Update() given (mut ADoor self)
 {
     self.Opened = (self.Slide.bBegan ? UCurveFloat_GetFloatValue(UCurveBase.Drawn_0123456789abcdef, self.Slide.Position) : 0.0);
     self.Place = (self.Slide.bBegan ? UCurveVector_GetVectorValue(UCurveBase.Way_00000001, self.Slide.Position) : float3(0));
     Debug.Log($"{double(self.Slide.Position):F3}: {double(self.Opened):F2}, {UnrealText(self.Place)}, {((FPurrTimeline_GetDirection(self.Slide) == ETimelineDirection.Backward) ? "back" : "on")}");
 }
 
-void ADoor_Timeline_Slide_Finished(mut ADoor self)
+void ADoor_Timeline_Slide_Finished() given (mut ADoor self)
 {
     Debug.Log($"ends");
     self.Ends++;
@@ -381,7 +381,7 @@ void ADoor_Timeline_Slide_On_Creak()
     Debug.Log($"creak");
 }
 
-void ADoor_Timeline_Back_Goes(float To, bool bEvents, bool bUpdate, bool bJumps, mut ADoor self)
+void ADoor_Timeline_Back_Goes(float To, bool bEvents, bool bUpdate, bool bJumps) given (mut ADoor self)
 {
     mut float First = 0;
     mut float Last = 0;
@@ -392,11 +392,11 @@ void ADoor_Timeline_Back_Goes(float To, bool bEvents, bool bUpdate, bool bJumps,
     }
     if (bEvents && FPurrTimeline_Passes(self.Back, First, Last, 0))
     {
-        ADoor_Timeline_Back_On_Round(self);
+        ADoor_Timeline_Back_On_Round();
     }
     if (bUpdate)
     {
-        ADoor_Timeline_Back_Update(self);
+        ADoor_Timeline_Back_Update();
     }
 }
 
@@ -416,8 +416,8 @@ system ADoor_Timeline_Back_Tick(mut ADoor self, Time purrTime)
         bool bPast = To > Length;
         if (self.Back.bLooping)
         {
-            ADoor_Timeline_Back_Goes(bPast ? Length : 0.0, true, false, false, self);
-            ADoor_Timeline_Back_Goes(bPast ? 0.0 : Length, false, false, true, self);
+            ADoor_Timeline_Back_Goes(bPast ? Length : 0.0, true, false, false);
+            ADoor_Timeline_Back_Goes(bPast ? 0.0 : Length, false, false, true);
             To = FPurrTimeline_Round(self.Back, To);
         }
         else
@@ -426,19 +426,19 @@ system ADoor_Timeline_Back_Tick(mut ADoor self, Time purrTime)
             self.Back.bPlaying = false;
         }
     }
-    ADoor_Timeline_Back_Goes(To, true, true, false, self);
+    ADoor_Timeline_Back_Goes(To, true, true, false);
 }
 
-void ADoor_Timeline_Back_Update(mut ADoor self)
+void ADoor_Timeline_Back_Update() given (ADoor self)
 {
     Debug.Log($"round {self.Rounds}: {double(self.Back.Position):F3}");
     if ((self.Rounds == 2) && (self.Back.Position > 0.02))
     {
-        ADoor_Timeline_Back_Goes(0.01, false, true, false, self);
+        ADoor_Timeline_Back_Goes(0.01, false, true, false);
     }
 }
 
-void ADoor_Timeline_Back_On_Round(mut ADoor self)
+void ADoor_Timeline_Back_On_Round() given (mut ADoor self)
 {
     self.Rounds++;
     if (self.Rounds == 3)

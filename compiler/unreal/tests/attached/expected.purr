@@ -53,7 +53,7 @@ system UnrealLoose(Box3D.Body body, World world)
     this.SetParent(default);
 }
 
-void ABale_Load(Entity On, Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
+void ABale_Load(Entity On) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
 {
     purrBody.type = (false) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
     if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
@@ -63,14 +63,14 @@ void ABale_Load(Entity On, Entity purrMe, mut Box3D.Body purrBody, World purrWor
     }
 }
 
-void ABale_Throw(float3 Way, Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
+void ABale_Throw(float3 Way) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
 {
     purrBody.type = (true) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
     if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
     purrBody.velocity = Way;
 }
 
-void ABale_Drop(Entity On, Entity purrMe, mut Transform purrPlace, mut World purrWorld)
+void ABale_Drop(Entity On) given (Entity purrMe, mut Transform purrPlace, mut World purrWorld)
 {
     if (purrWorld.Has<ASimulatedActor>(On))
     {
@@ -83,33 +83,44 @@ void ABale_Drop(Entity On, Entity purrMe, mut Transform purrPlace, mut World pur
     }
 }
 
-bool ABale_IsHigh(Entity purrMe, Transform purrPlace, World purrWorld)
+bool ABale_IsHigh()
 {
-    return (purrWorld.Has<ATallBale>(purrMe) ? ATallBale_Height(purrMe, purrPlace, purrWorld) : ABale_Height(purrMe, purrPlace, purrWorld)) > 100;
+    return ABale_Height() > 100;
 }
 
-float ABale_Height(Entity purrMe, Transform purrPlace, World purrWorld)
+bool ABale_IsHigh_ATallBale()
 {
-    return Math.Transform(purrWorld.ParentToWorld(purrMe), purrPlace.localPosition).z;
+    return ATallBale_Height() > 100;
 }
 
-float ABale_Top(Entity purrMe, Transform purrPlace, World purrWorld)
+float ABale_Height() given (Transform purrPlace)
 {
-    return Math.Transform(purrWorld.ParentToWorld(purrMe), purrPlace.localPosition).z + 10;
+    return purrPlace.position.z;
 }
 
-void ABale_Hop(float Up, Entity purrMe, mut Transform purrPlace, World purrWorld)
+float ABale_Top() given (Transform purrPlace)
+{
+    return purrPlace.position.z + 10;
+}
+
+void ABale_Hop(float Up) given (mut Transform purrPlace)
 {
     purrPlace.position = purrPlace.position + (float3(0, 0, Up));
-    Debug.Log($"hops to {double((purrWorld.Has<ATallBale>(purrMe) ? ATallBale_Height(purrMe, purrPlace, purrWorld) : ABale_Height(purrMe, purrPlace, purrWorld))):F0}, its top to {double(ABale_Top(purrMe, purrPlace, purrWorld)):F0}");
+    Debug.Log($"hops to {double(ABale_Height()):F0}, its top to {double(ABale_Top()):F0}");
 }
 
-float ATallBale_Height(Entity purrMe, Transform purrPlace, World purrWorld)
+void ABale_Hop_ATallBale(float Up) given (mut Transform purrPlace)
 {
-    return ABale_Height(purrMe, purrPlace, purrWorld) + (purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe)).z * 100;
+    purrPlace.position = purrPlace.position + (float3(0, 0, Up));
+    Debug.Log($"hops to {double(ATallBale_Height()):F0}, its top to {double(ABale_Top()):F0}");
 }
 
-void AYard_Say(Entity What, AYard self, World purrWorld)
+float ATallBale_Height() given (Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    return ABale_Height() + (purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe)).z * 100;
+}
+
+void AYard_Say(Entity What) given (AYard self, World purrWorld)
 {
     float3 At = purrWorld.LocalToWorld(What).c3.xyz;
     float3 Own = purrWorld.Get<Transform>(What).localPosition;
@@ -117,7 +128,7 @@ void AYard_Say(Entity What, AYard self, World purrWorld)
     Debug.Log($"{self.Step}: at {double(At.x):F1} {double(At.y):F1} {double(At.z):F1} facing {double(UnrealDegrees(UnrealRotationOf(purrWorld.LocalToWorld(What))).y):F0}, {double(Own.x):F1} {double(Own.y):F1} {double(Own.z):F1} on it, {double(Size.x):F2} large");
 }
 
-void AYard_Feel(Entity What, AYard self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+void AYard_Feel(Entity What) given (AYard self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
 {
     float3 At = purrWorld.LocalToWorld(What).c3.xyz;
     mut FHitResult Hit = FHitResult { };
@@ -126,17 +137,17 @@ void AYard_Feel(Entity What, AYard self, Entity purrMe, Box3D.Physics purrPhysic
 }
 
 [Tick]
-system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
 {
     Entity purrMe = this;
     self.Step++;
     if (self.Step == 1)
     {
-        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Load(self.Truck, self.Bale, purrOtherBody, purrWorld); }
+        ABale_Load(self.Truck) at self.Bale;
     }
     if (self.Step == 2)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
         mut List<Entity> On = default;
         mut List<Entity> purrFound1 = [];
         for (var purrOne1 = purrWorld.FirstChild(self.Truck); purrOne1 != default; purrOne1 = purrWorld.NextSibling(purrOne1))
@@ -154,11 +165,11 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
             }
         }
         purrWorld.Edit<Transform>(self.Truck, purrOther) { purrOther.position = float3(1000, 0, 0); }
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 3)
     {
-        AYard_Feel(self.Bale, self, purrMe, purrPhysics, purrWorld);
+        AYard_Feel(self.Bale);
     }
     if (self.Step == 3)
     {
@@ -167,11 +178,11 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 4)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 4)
     {
-        AYard_Feel(self.Bale, self, purrMe, purrPhysics, purrWorld);
+        AYard_Feel(self.Bale);
     }
     if (self.Step == 5)
     {
@@ -183,7 +194,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 6)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 6)
     {
@@ -193,7 +204,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 7)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 7)
     {
@@ -202,7 +213,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 8)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 8)
     {
@@ -210,7 +221,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 9)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 9)
     {
@@ -227,7 +238,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 10)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 10)
     {
@@ -243,7 +254,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 11)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 11)
     {
@@ -255,27 +266,27 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 12)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 12)
     {
-        AYard_Say(self.Loose, self, purrWorld);
+        AYard_Say(self.Loose);
     }
     if (self.Step == 12)
     {
-        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Load(self.Truck, self.Bale, purrOtherBody, purrWorld); }
+        ABale_Load(self.Truck) at self.Bale;
     }
     if (self.Step == 13)
     {
-        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Throw(float3(600, 0, 0), self.Bale, purrOtherBody, purrWorld); }
+        ABale_Throw(float3(600, 0, 0)) at self.Bale;
     }
     if (self.Step == 14)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 16)
     {
-        AYard_Say(self.Bale, self, purrWorld);
+        AYard_Say(self.Bale);
     }
     if (self.Step == 16)
     {
@@ -302,7 +313,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 18)
     {
-        AYard_Say(self.Loose, self, purrWorld);
+        AYard_Say(self.Loose);
     }
     if (self.Step == 19)
     {
@@ -314,19 +325,19 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 19)
     {
-        AYard_Spawned(self);
+        AYard_Spawned();
     }
     if (self.Step == 20)
     {
-        AYard_Say(self.Made, self, purrWorld);
+        AYard_Say(self.Made);
     }
     if (self.Step == 21)
     {
-        AYard_Feel(self.Made, self, purrMe, purrPhysics, purrWorld);
+        AYard_Feel(self.Made);
     }
     if (self.Step == 21)
     {
-        AYard_Say(self.Loose, self, purrWorld);
+        AYard_Say(self.Loose);
     }
     if (self.Step == 20)
     {
@@ -342,7 +353,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if ((self.Step == 22) && purrWorld.Has<ABale>(self.Made))
     {
-        AYard_Say(self.Made, self, purrWorld);
+        AYard_Say(self.Made);
     }
     if (self.Step == 22)
     {
@@ -358,23 +369,23 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 23)
     {
-        AYard_Say(self.Made, self, purrWorld);
+        AYard_Say(self.Made);
     }
     if (self.Step == 27)
     {
-        purrWorld.Edit<Transform>(self.Bale, purrOtherPlace) { ABale_Drop(self.Loose, self.Bale, purrOtherPlace, purrWorld); }
+        ABale_Drop(self.Loose) at self.Bale;
     }
     if (self.Step == 28)
     {
-        Debug.Log($"dropped on the loose one: {(UnrealIsAttachedTo(purrWorld, self.Bale, self.Loose) ? "yes" : "no")}, high up: {(ABale_IsHigh(self.Bale, purrWorld.Get<Transform>(self.Bale), purrWorld) ? "yes" : "no")}");
+        Debug.Log($"dropped on the loose one: {(UnrealIsAttachedTo(purrWorld, self.Bale, self.Loose) ? "yes" : "no")}, high up: {((ABale_IsHigh_any() at self.Bale) ? "yes" : "no")}");
     }
     if (self.Step == 28)
     {
-        purrWorld.Edit<Transform>(self.Bale, purrOtherPlace) { ABale_Hop(20, self.Bale, purrOtherPlace, purrWorld); }
+        ABale_Hop_any(20) at self.Bale;
     }
     if (self.Step == 29)
     {
-        Debug.Log($"its top is at {double(ABale_Top(self.Bale, purrWorld.Get<Transform>(self.Bale), purrWorld)):F0}");
+        Debug.Log($"its top is at {double((ABale_Top() at self.Bale)):F0}");
     }
     if (self.Step == 23)
     {
@@ -393,7 +404,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 25)
     {
-        AYard_Feel(self.Loose, self, purrMe, purrPhysics, purrWorld);
+        AYard_Feel(self.Loose);
     }
     if (self.Step == 25)
     {
@@ -401,7 +412,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Step == 26)
     {
-        AYard_Feel(self.Loose, self, purrMe, purrPhysics, purrWorld);
+        AYard_Feel(self.Loose);
     }
     if (self.Step == 24)
     {
@@ -409,7 +420,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
 }
 
-void AYard_Spawned(mut AYard self)
+void AYard_Spawned() given (mut AYard self)
 {
     Entity One = Spawn(Class_ABale, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity }, UnrealKeepsScale);
     if (self.Truck != default)
@@ -418,6 +429,10 @@ void AYard_Spawned(mut AYard self)
     }
     self.Made = One;
 }
+
+bool ABale_IsHigh_any() given (Entity<ABale> purrTarget) = ATallBale: ABale_IsHigh_ATallBale, ABale_IsHigh;
+
+void ABale_Hop_any(float Up) given (Entity<ABale> purrTarget) = ATallBale: ABale_Hop_ATallBale, ABale_Hop;
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
 {

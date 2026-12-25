@@ -2,7 +2,8 @@
 // identity-reach-inline, whose lowered Purr this is): each line of the Hand's Play calls a method of a Deck, a Shop or a
 // Bank that changes it, inside an argument, a `+=`, a `??`, a test, `&&`, `?:`, an `else if` or a `while`. The model
 // below is C#'s order written out, one step at a time: a call made before what C# works out ahead of it, made twice, or
-// made where its test doesn't hold would leave other numbers, in the Hand or in what it changes.
+// made where its test doesn't hold would leave other numbers, in the Hand or in what it changes. The Drawer's lines are
+// where no line before could make the call: a `for` loop's test and step, `??`, `?.`, a `switch`'s arms, and itself.
 
 #include <stdio.h>
 
@@ -17,6 +18,8 @@ typedef struct Seen {
     Deck deck, pile, stack;
     Shop shop;
     Bank bank;
+    Drawer drawer;
+    Pile cards, under;
     bool all;
 } Seen;
 
@@ -24,12 +27,13 @@ static Seen look(void)
 {
     Seen s = {0};
     int found = 0;
-    for (uint32_t i = 0; i < world.entities.next_unused && found < 1; i++) {
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
         const purr_entity e = purr_entity_in_slot(&world.entities, i);
         if (purr_has_Hand(&world, e)) {
             s.hand = purr_get_Hand(&world, e);
             found++;
         }
+        if (purr_has_Drawer(&world, e)) s.drawer = purr_get_Drawer(&world, e);
     }
     for (uint32_t i = 0; i < world.entities.next_unused && found > 0; i++) {
         const purr_entity e = purr_entity_in_slot(&world.entities, i);
@@ -51,8 +55,15 @@ static Seen look(void)
             s.bank = purr_get_Bank(&world, e);
             found++;
         }
+        if (purr_has_Pile(&world, e)) {
+            if (purr_entity_equal(e, s.drawer.pile))
+                s.cards = purr_get_Pile(&world, e);
+            else
+                s.under = purr_get_Pile(&world, e);
+            found++;
+        }
     }
-    s.all = found == 6;
+    s.all = found == 8;
     return s;
 }
 
@@ -138,6 +149,61 @@ static void play(Model *m)
     }
 }
 
+// ...and for the Drawer, whose `other` is itself
+typedef struct Drawn {
+    int left, under, count;
+    int looped, stepped, either, asked, missing, arm, listed, seen, handed, last, kept, found;
+} Drawn;
+
+static int card(Drawn *m)
+{
+    m->left -= 1;
+    m->count++;
+    return m->left;
+}
+
+static int step(Drawn *m)
+{
+    m->seen += 1;
+    return m->seen;
+}
+
+static void draws(Drawn *m, const int ticks)
+{
+    // for (int i = 0; pile.Reserve(); i++) if (i == 2) break; else looped++;
+    for (int i = 0; reserve(&m->left) && i != 2; i++) m->looped++;
+    // for (int left = 9; left > 4; left -= pile.Step(2)) stepped++;
+    for (int left = 9; left > 4; left -= 2) {
+        m->stepped++;
+        m->left -= 2;
+    }
+    // either = pile.Peel() ?? pile.Draw();
+    m->left -= 1;
+    m->either = m->left % 2 == 0 ? card(m) : m->left;
+    // asked = pile?.Draw() ?? 0; missing = none?.Draw() ?? -5;
+    m->asked = card(m);
+    m->missing = -5;
+    // arm = ticks switch { 1 => pile.Draw(), 2 => pile.Draw() * 10, _ => -1 };
+    m->arm = ticks == 1 ? card(m) : ticks == 2 ? card(m) * 10 : -1;
+    // listed = pile.Cards(1).Count;
+    m->listed = ++m->count;
+    // seen += other.Step(); seen = seen % 7 * 10 + other.Step();
+    const int before = m->seen;
+    m->seen = before + step(m);
+    const int seen = m->seen % 7 * 10;
+    m->seen = seen + step(m);
+    // handed = pile.cards[pile.Put(ticks * 5)];
+    m->count++;
+    m->handed = ticks * 5;
+    // kept = pile.Top()?.left ?? -1;
+    m->left -= 1;
+    m->kept = m->under;
+    // found = (none ?? pile.Top()).Draw(); last = pile.left;
+    m->left -= 1;
+    m->found = m->under -= 1;
+    m->last = m->left;
+}
+
 PURR_TEST(identity_reach_inline_each_call_is_made_in_csharps_order)
 {
     purr_world_init(&world, 1.0f / 30.0f);
@@ -149,12 +215,14 @@ PURR_TEST(identity_reach_inline_each_call_is_made_in_csharps_order)
     }
     PURR_REQUIRE(s.all && s.hand.ticks == 1);
     Model m = {.left = 100, .pile = 3, .stack = 1000, .stock = 50, .coins = 12};
+    Drawn d = {.left = 90, .under = 40};
     for (int t = 1; t <= 8; t++) {
         if (t > 1) {
             purr_world_tick(&world);
             s = look();
         }
         play(&m);
+        draws(&d, t);
         PURR_REQUIRE(s.all && s.hand.ticks == t);
         printf("    tick %d: first %d, both %d, seen %d, reserved %d, peeled %d, picked %d, total %d, odd %d, late %d, taken %d, paid %d\n", t,
             s.hand.first, s.hand.both, s.hand.seen, s.hand.reserved, s.hand.peeled, s.hand.picked, s.hand.total, s.hand.odd, s.hand.late, s.hand.taken, s.hand.paid);
@@ -180,6 +248,17 @@ PURR_TEST(identity_reach_inline_each_call_is_made_in_csharps_order)
         PURR_CHECK(s.stack.left == m.stack);
         PURR_CHECK(s.shop.stock == m.stock);
         PURR_CHECK(s.bank.coins == m.coins);
+        PURR_CHECK(s.drawer.ticks == t);
+        PURR_CHECK(s.drawer.looped == d.looped && s.drawer.stepped == d.stepped);
+        PURR_CHECK(s.drawer.either == d.either);
+        PURR_CHECK(s.drawer.asked == d.asked && s.drawer.missing == d.missing);
+        PURR_CHECK(s.drawer.arm == d.arm);
+        PURR_CHECK(s.drawer.listed == d.listed);
+        PURR_CHECK(s.drawer.seen == d.seen);
+        PURR_CHECK(s.drawer.handed == d.handed);
+        PURR_CHECK(s.drawer.kept == d.kept && s.drawer.found == d.found);
+        PURR_CHECK(s.drawer.last == d.last && s.cards.left == d.left && s.under.left == d.under);
+        PURR_CHECK((int)purr_list_count(s.cards.cards) == d.count);
     }
     purr_world_free(&world);
 }

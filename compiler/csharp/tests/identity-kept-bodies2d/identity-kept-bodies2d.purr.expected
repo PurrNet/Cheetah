@@ -235,8 +235,8 @@ system Stopper_FixedUpdate(mut Stopper stopper, Box2D.Physics physics2D, mut Wor
     }
     if (stopper.ticks == 5 && world.Exists(stopper.sled))
     {
-        Stopper_Stop(stopper, world, stopper.sled);
-        Stopper_Stop(stopper, world, this);
+        Stopper_Stop(stopper.sled);
+        Stopper_Stop(this);
     }
 }
 
@@ -360,7 +360,7 @@ system Weigher2D_Try(mut Weigher2D weigher2D, World world)
     if (UnityRigidbody2DTriedBefore(world, weigher2D.target, out Entity<Box2D.Body> was)) weigher2D.triedBefore = world.GetPrevious<Box2D.Body>(was).gravityScale;
 }
 
-void Stopper_Stop(mut Stopper stopper, mut World world, Entity who)
+void Stopper_Stop(Entity who) given (mut Stopper stopper, mut World world)
 {
     Entity<Box2D.Body> rb = UnityRigidbody2DOn(world, who);
     if (world.Has<Box2D.Body>(rb))

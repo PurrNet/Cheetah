@@ -1,0 +1,465 @@
+settings
+{
+    title = "Calls for another entity";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Armored { }
+
+component Body
+{
+    int hp = 20;
+    int shoved;
+    int burns;
+    int asked;
+    Entity<Body> next;
+}
+
+component Caster
+{
+    int mana = 20;
+    int chimed;
+    int chanted;
+    int fizzled;
+
+    int Cost
+    {
+        get
+        {
+            return mana > 15 ? 3 : 2;
+        }
+    }
+}
+
+command(int times) Caster_Cast(mut Caster caster, PlayerID sender)
+{
+    for (int i = 0; i < times; i++) Caster_Spend_any();
+    Caster_Chime_any_(Caster_Chime_any(caster.mana));
+    caster.mana -= Caster_Cost_any();
+    (Caster_Chant_any());
+    this.Send(Caster_Fizzle_Invoked { seconds = 0.2 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var second = Spawn(Armored, Body, Transform);
+    var first = Spawn(Body { next = second }, Transform);
+    var siren = Spawn(Siren);
+    Spawn(Watcher { first = first, second = second, siren = siren });
+    Spawn(Tally);
+    Spawn(Twice, Tally);
+    Spawn(Caster);
+    Spawn(Wizard, Caster);
+    Spawn(Unit { worth = 3 });
+    Spawn(Unit { worth = 4 });
+    Spawn(Summer, Transform);
+}
+
+[Tick]
+system Game_Each(query (Body body) bodies, mut World world)
+{
+    foreach (var row in bodies)
+    {
+        Body_Take_any(2) at row.entity;
+        Body_Shove(1) at row.entity;
+    }
+}
+
+component Siren
+{
+    int loud = 2;
+    // The methods the simulation's code subscribed to `Rang`, in the order it did
+    List<PurrHeard> Rang;
+    // The method or the lambda the simulation's code keeps in `then` (`which` 0 where it is null)
+    PurrHeard then;
+}
+
+component Summer
+{
+    int all;
+    int places;
+    int from = 1;
+}
+
+[Tick]
+system Summer_Sums(Transform transform, mut Summer summer)
+{
+    summer.all = Summer_Sum(2) + Summer_Sum(2.0) + Summer_Sum(true);
+}
+
+component Tally
+{
+    int total;
+}
+
+[Tick]
+system Tally_Counts(mut Tally tally, query (Body body) everyBody, without Twice)
+{
+    foreach (var body in everyBody) tally.total += body.body.shoved;
+}
+
+component Twice { }
+
+[Tick]
+system Twice_Counts(mut Tally tally, with Twice)
+{
+    Tally_Counts_base();
+    tally.total += 1000;
+    Tally_Counts_base();
+}
+
+component Unit
+{
+    int worth;
+}
+
+component Watcher
+{
+    Entity<Body> first;
+    Entity<Body> second;
+    Entity<Siren> siren;
+    int age;
+    int read;
+    int picked;
+    int kept;
+    int bled;
+    int waited;
+    int waitedBoth;
+    int faded;
+    int counted;
+}
+
+event(Spawned) Watcher_OnSpawned(Watcher watcher, mut World world)
+{
+    world.Edit<Siren>(watcher.siren, siren)
+    {
+        Siren_Rang_subscribe(siren.Rang, world, this, 1);
+        Siren_Rang_subscribe(siren.Rang, world, this, 2);
+        siren.then = PurrHeard { who = this, which = 1 };
+    }
+}
+
+[Tick]
+system Watcher_Watches(mut Watcher watcher, mut World world)
+{
+    watcher.age += 1;
+    if (watcher.age == 1)
+    {
+        watcher.read = (UnityKept((Body_Next() at watcher.first), out var body) && world.Has<Body>(body) ? world.Get<Body>(body).hp : -1);
+        var found = (UnityKept((Body_Next() at watcher.second), out var body2) && world.Has<Body>(body2) ? body2 : watcher.first);
+        if (found == watcher.first) watcher.picked += 1;
+        if (UnityKept((Body_Next() at watcher.second), out var body3) && world.Has<Body>(body3)) Body_Take_any(9) at body3;
+        if (UnityKept((Body_Next() at watcher.first), out var body4) && world.Has<Body>(body4)) Body_Take_any(8) at body4;
+        if ((Body_Keep(watcher.second) at watcher.first) == watcher.second) watcher.kept += 1;
+        watcher.bled = (Body_Bleed_any() at watcher.first) * 100 + (Body_Bleed_any() at watcher.second);
+        Entity hurt = watcher.second;
+        IHurt_Hurt_any(1, watcher.first) at hurt;
+    }
+    if (watcher.age == 4) Watcher_Waiting();
+    if (watcher.age == 10) Siren_Ring() at watcher.siren;
+}
+
+component Wizard
+{
+    int wit = 4;
+
+    int Cost
+    {
+        get
+        {
+            return wit;
+        }
+    }
+}
+
+void Caster_Spend() given (mut Caster caster)
+{
+    caster.mana -= caster.Cost;
+}
+
+void Wizard_Chime(int by) given (mut Wizard wizard, mut Caster caster)
+{
+    wizard.wit += 1;
+    caster.chimed += by * 100;
+}
+
+void Caster_Chime(int by) given (mut Caster caster)
+{
+    caster.chimed += by;
+}
+
+int Caster_Chime_any(int by)
+{
+    return by;
+}
+
+async void Wizard_Chant() given (Wizard wizard, mut Caster caster)
+{
+    caster.chanted += 100;
+    await Wait.Ticks(1);
+    caster.chanted += 1000;
+}
+
+async void Caster_Chant() given (mut Caster caster)
+{
+    caster.chanted += 1;
+    await Wait.Ticks(1);
+    caster.chanted += 10;
+}
+
+void Wizard_Fizzle() given (Wizard wizard, mut Caster caster)
+{
+    caster.fizzled += wizard.wit;
+}
+
+void Caster_Fizzle() given (mut Caster caster)
+{
+    caster.fizzled += 1;
+}
+
+void Armored_Take(int by) given (mut Body body)
+{
+    body.hp -= by / 2;
+}
+
+void Body_Take(int by) given (mut Body body)
+{
+    body.hp -= by;
+}
+
+void Body_Shove(float by) given (mut Transform transform, mut Body body)
+{
+    body.shoved += 1;
+    transform.localPosition += float3(by, 0, 0);
+}
+
+int Summer_Sum(int by) given (query (Unit unit) everyUnit)
+{
+    mut int found = 0;
+    foreach (var one in everyUnit) found += (Unit_Worth() at one.entity) * by;
+    return found;
+}
+
+int Summer_Sum(float by) given (Transform transform, mut Summer summer, query (Siren siren) everySiren, query (Unit unit) everyUnit)
+{
+    mut int found = summer.from;
+    summer.places += int(transform.position.x);
+    foreach (var siren in everySiren) summer.places += (Siren_Rings() at siren.entity);
+    foreach (var one in everyUnit) found += (Unit_Worth() at one.entity) * int(by);
+    return found;
+}
+
+int Summer_Sum(bool asks) given (query (Unit unit) everyUnit)
+{
+    mut int found = 0;
+    foreach (var one in everyUnit) found += asks ? (Unit_Worth() at one.entity) : 1;
+    return found;
+}
+
+Entity<Body> Body_Next() given (mut Body body)
+{
+    body.asked += 10;
+    return body.next;
+}
+
+T Body_Keep<T>(T kept) given (mut Body body)
+{
+    body.asked += 1;
+    return kept;
+}
+
+int Body_Bleed() given (Body body)
+{
+    Body_Burn();
+    return body.hp;
+}
+
+void Body_Hurt(int by, mut Body from) given (mut Body body)
+{
+    body.hp -= by;
+    from.asked += 100;
+}
+
+async void Watcher_Waiting() given (mut Watcher watcher, mut World world)
+{
+    await (Body_Burn_any() at watcher.first);
+    watcher.waited = watcher.age;
+    await (Body_Burn_any() at watcher.second);
+    watcher.waitedBoth = watcher.age;
+}
+
+void Siren_Ring() given (Siren siren, mut World world, Entity self)
+{
+    Send(PurrShown_Game { self = self, line = 2059310535 });
+    Siren_Rang_raise(siren.Rang);
+    Siren_then_call(siren.then);
+}
+
+int Unit_Worth() given (Unit unit)
+{
+    return unit.worth;
+}
+
+int Siren_Rings() given (Siren siren)
+{
+    return siren.loud;
+}
+
+async void Body_Burn() given (mut Body body)
+{
+    body.burns += 1;
+    await Wait.Seconds(0.2);
+    body.burns += 10;
+}
+
+async void Armored_Burn() given (Armored armored, mut Body body)
+{
+    body.burns += 100;
+    await Wait.Seconds(0.1);
+    body.burns += 1000;
+}
+
+// `Caster.Spend` called for an entity: the body that runs for its class
+void Caster_Spend_any() given (Entity<Caster> self) = Wizard: Wizard_Spend, Caster_Spend;
+
+// `Caster.Chime` called for an entity: the body that runs for its class
+void Caster_Chime_any_(int by) given (Entity<Caster> self) = Wizard: Wizard_Chime, Caster_Chime;
+
+// `Caster.Chant` called for an entity: the body that runs for its class
+Task Caster_Chant_any() given (Entity<Caster> self) = Wizard: Wizard_Chant, Caster_Chant;
+
+// `Caster.Fizzle` called for an entity: the body that runs for its class
+void Caster_Fizzle_any() given (Entity<Caster> self) = Wizard: Wizard_Fizzle, Caster_Fizzle;
+
+// `Body.Take` called for an entity: the body that runs for its class
+void Body_Take_any(int by) given (Entity<Body> self) = Armored: Armored_Take, Body_Take;
+
+// `Body.Bleed` called for an entity: the body that runs for its class
+int Body_Bleed_any() given (Entity<Body> self) = Armored: Armored_Bleed, Body_Bleed;
+
+// `IHurt.Hurt` called for an entity: the body that runs for its class
+void IHurt_Hurt_any(int by, Entity<Body> from) given (Entity self) = Body: IHurt_Hurt_any_Body;
+void IHurt_Hurt_any_Body(int by, Entity<Body> from) given (mut World world)
+{
+    world.Edit<Body>(from, body)
+    {
+        Body_Hurt(by, body);
+    }
+}
+
+// `Body.Burn` called for an entity: the body that runs for its class
+Task Body_Burn_any() given (Entity<Body> self) = Armored: Armored_Burn, Body_Burn;
+
+// `Caster.Cost` read of an entity: the property of its class
+int Caster_Cost_any() given (Entity<Caster> self, World world)
+{
+    if (world.Has<Wizard>(self)) return world.Get<Wizard>(Entity<Wizard>(self)).Cost;
+    return world.Get<Caster>(self).Cost;
+}
+
+// `Siren.Rang` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Siren_Rang_raise(List<PurrHeard> subscribed)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                Watcher_Fade() at Maybe(Entity<Watcher>(heard.who));
+                break;
+            case 2:
+                Watcher_Count() at Maybe(Entity<Watcher>(heard.who));
+                break;
+        }
+    }
+}
+
+void Watcher_Fade() given (mut Watcher watcher)
+{
+    Watcher_Fading();
+}
+
+void Watcher_Count() given (mut Watcher watcher, query (Body body) everyBody)
+{
+    foreach (var body in everyBody) watcher.counted += body.body.hp;
+}
+
+async void Watcher_Fading() given (mut Watcher watcher)
+{
+    await Wait.Ticks(1);
+    watcher.faded += 1;
+}
+
+// `Siren.then` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
+void Siren_then_call(PurrHeard heard)
+{
+    switch (heard.which)
+    {
+        case 1:
+            Watcher_Fade() at Maybe(Entity<Watcher>(heard.who));
+            break;
+    }
+}
+
+// `Rang += ...` in the simulation's code: the method at the end of `Siren.Rang`'s list, after the subscriptions of objects that are gone are taken off
+void Siren_Rang_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Watcher>(Entity<Watcher>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+void Wizard_Spend() given (mut Caster caster, Wizard wizard)
+{
+    caster.mana -= wizard.Cost;
+}
+
+// `Tally.Counts` as a function, for `base.Counts(...)` in an override
+void Tally_Counts_base() given (mut Tally tally, query (Body body) everyBody)
+{
+    foreach (var body in everyBody) tally.total += body.body.shoved;
+}
+
+int Armored_Bleed() given (Body body)
+{
+    Armored_Burn();
+    return body.hp;
+}
+
+event Caster_Fizzle_Invoked
+{
+    float seconds;
+}
+
+async event(Caster_Fizzle_Invoked invoked) Caster_Fizzle_Invoke(with Caster)
+{
+    await Wait.Seconds(invoked.seconds);
+    Caster_Fizzle_any();
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

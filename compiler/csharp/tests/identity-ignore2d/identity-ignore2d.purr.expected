@@ -65,8 +65,8 @@ component Sinker2D
 system Sinker2D_Sink(mut Sinker2D sinker2D, Box2D.Physics physics2D, World world, mut UnityEngine.Physics2DStatics physics2DStatics)
 {
     sinker2D.ticks += 1;
-    if (sinker2D.ticks == 10) Sinker2D_Pair(physics2D, world, this, physics2DStatics, true);
-    if (sinker2D.ticks == 13) Sinker2D_Pair(physics2D, world, this, physics2DStatics, false);
+    if (sinker2D.ticks == 10) Sinker2D_Pair(true);
+    if (sinker2D.ticks == 13) Sinker2D_Pair(false);
     if (sinker2D.ticks == 20)
     {
         var mine = UnityCollider2DOn(world, this);
@@ -95,7 +95,7 @@ system Vaulter2D_Jump(mut Vaulter2D vaulter2D, mut Box2D.Body rigidbody2D, Box2D
     if (vaulter2D.ticks == 5 && vaulter2D.grounded) rigidbody2D.velocity = float2(0, 2);
 }
 
-void Sinker2D_Pair(Box2D.Physics physics2D, World world, Entity self, mut UnityEngine.Physics2DStatics physics2DStatics, bool ignore)
+void Sinker2D_Pair(bool ignore) given (Box2D.Physics physics2D, World world, Entity self, mut UnityEngine.Physics2DStatics physics2DStatics)
 {
     var floor = UnityOverlapPoint2D(physics2D, float2(15, -0.5), -5);
     UnityIgnoreCollision2D(physics2DStatics, UnityCollider2DOn(world, self), floor, ignore);

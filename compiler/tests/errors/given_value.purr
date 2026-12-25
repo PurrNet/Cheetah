@@ -1,0 +1,7 @@
+// expect: 'F' can't be given a float3: a function is given components, singletons, the World and queries
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int F() given (float3 at) { return 1; }

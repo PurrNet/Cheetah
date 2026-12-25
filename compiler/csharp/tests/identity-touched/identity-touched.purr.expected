@@ -29,7 +29,7 @@ event(Box3D.Touched t) Ball_OnTouched(mut Ball ball, Box3D.Physics physics, Worl
     ball.landings += 1;
     ball.rise = physics.TouchVelocity(world, this, t.other).y;
     ball.drift = -physics.TouchVelocity(world, this, t.other).x;
-    Ball_Keep(ball, physics, world, this, t);
+    Ball_Keep(t);
 }
 
 component Coin
@@ -137,7 +137,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Ball, Box3D.Body { position = float3(5, 4, 0) }, Box3D.Sphere { radius = 0.25 });
 }
 
-void Ball_Keep(mut Ball ball, Box3D.Physics physics, World world, Entity self, Box3D.Touched t)
+void Ball_Keep(Box3D.Touched t) given (mut Ball ball, Box3D.Physics physics, World world, Entity self)
 {
     ball.points = UnityContacts(physics, world, self, t.part, t.other, t.otherPart).count;
 }

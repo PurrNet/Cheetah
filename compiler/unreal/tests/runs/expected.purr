@@ -69,7 +69,7 @@ system ABase_Beat(mut ABase self)
     self.Beats++;
 }
 
-void ABase_Skip(int By, mut ABase self)
+void ABase_Skip(int By) given (mut ABase self)
 {
     self.Beats += By;
 }
@@ -92,13 +92,13 @@ event(FBell B) AMark_Ring(mut AMark self)
     self.Heard = $"{self.Heard} bell {B.Rung}";
 }
 
-void AMark_Nudge(float3 By, mut AMark self, mut Transform purrPlace)
+void AMark_Nudge(float3 By) given (mut AMark self, mut Transform purrPlace)
 {
-    purrPlace.position = purrPlace.position + By;
+    purrPlace.position = purrPlace.localPosition + By;
     self.Poked++;
 }
 
-int AMark_Spend(int Cost, mut AMark self)
+int AMark_Spend(int Cost) given (mut AMark self)
 {
     self.Poked -= Cost;
     return self.Poked;
@@ -157,7 +157,7 @@ system ACounter_Choose(mut ACounter self, Time purrTime, World purrWorld, query 
 
 [Tick]
 [After(ABase_Beat)]
-system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Time purrTime, mut World purrWorld, query (AMark purrAMark) everyAMark)
+system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Time purrTime, World purrWorld, query (AMark purrAMark) everyAMark)
 {
     Entity purrMe = this;
     if (purrTime.tick == 2)
@@ -192,15 +192,9 @@ system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Ti
             }
         }
         Debug.Log($"a for's parts left out {Walked} {Rounds}");
-        mut int purrSaid1 = 0;
-        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid1 = AMark_Spend(3, purrOtherAMark); }
-        int Left = purrSaid1;
-        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { AMark_Spend(1, purrOtherAMark); }
-        mut int purrSaid2 = 0;
-        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid2 = AMark_Spend(1, purrOtherAMark); }
-        mut int purrSaid3 = 0;
-        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid3 = AMark_Spend(1, purrOtherAMark); }
-        int Both = purrSaid2 + purrSaid3;
+        int Left = (AMark_Spend(3) at self.Mark);
+        AMark_Spend(1) at self.Mark;
+        int Both = (AMark_Spend(1) at self.Mark) + (AMark_Spend(1) at self.Mark);
         Debug.Log($"spent {Left} {Both} {purrWorld.Get<AMark>(self.Mark).Poked}");
         ACounter_Say("yaw", Math.Rotate(UnrealRotator(float3(0, 90, 0)), float3(1, 0, 0)));
         ACounter_Say("pitch", Math.Rotate(UnrealRotator(float3(90, 0, 0)), float3(1, 0, 0)));
@@ -220,8 +214,8 @@ system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Ti
             Total += self.Numbers[I];
         }
         Debug.Log($"list {Total} last {self.Numbers[self.Numbers.count - 1]} sum {ACounter_Sum(1, 4)}");
-        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrWorld.Edit<Transform>(self.Mark, purrOtherPlace) { AMark_Nudge(float3(0, 0, 7), purrOtherAMark, purrOtherPlace); } }
-        purrWorld.Edit<ABase>(self.Mark, purrOtherABase) { ABase_Skip(100, purrOtherABase); }
+        AMark_Nudge(float3(0, 0, 7)) at self.Mark;
+        ABase_Skip(100) at self.Mark;
         self.Mark.Send(FPoke { By = 3, Why = "ow" });
         Send(FBell { Rung = 9 });
         purrPlace.position = float3(10, 0, 0);
@@ -242,9 +236,9 @@ system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Ti
             if (purrTime.tick == 6)
             {
                 mut int Found = 0;
-                foreach (var purrRow4 in everyAMark)
+                foreach (var purrRow1 in everyAMark)
                 {
-                    Found += purrRow4.purrAMark.Poked;
+                    Found += purrRow1.purrAMark.Poked;
                 }
                 Debug.Log($"gone {(!purrWorld.Has<AMark>(self.Mark) ? 1 : 0)} {(purrWorld.Has<AMark>(self.Mark) ? 1 : 0)} {Found}");
                 Debug.Log($"beats {self_ABase.Beats} of {purrTime.tick}");

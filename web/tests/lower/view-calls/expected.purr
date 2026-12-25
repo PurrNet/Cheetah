@@ -66,11 +66,11 @@ event(Struck struck) Knight_hurt(mut Knight purrSelf)
         Send(PurrShown_Knight_c2 { self = this, line = 2 });
         Send(PurrShown_Banner_c0 { self = default, line = 0, a0 = purrSelf.hp, a1 = "the knight" });
     }
-    Knight_reel(purrSelf, this);
+    Knight_reel();
 }
 
 /// A helper: its send names the entity the helper is handed.
-void Knight_reel(Knight purrSelf, Entity<Knight> purrEntity)
+void Knight_reel() given (Knight purrSelf, Entity<Knight> purrEntity)
 {
     if (purrSelf.hp < 3)
     {

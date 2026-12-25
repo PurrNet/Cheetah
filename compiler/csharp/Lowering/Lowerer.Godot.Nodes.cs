@@ -404,22 +404,6 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        void GodotPassHiddenArgs(Facts callee, List<string> list)
-        {
-            if (!IsGodotHost || callee == null) return;
-            if (callee.GodotBody3D != Access.None) list.Add("body");
-            if (callee.GodotBody2D != Access.None) list.Add("body");
-            if (callee.GodotChar3D != Access.None) list.Add("character");
-            if (callee.GodotChar2D != Access.None) list.Add("character");
-            if (callee.GodotVehicle != Access.None) list.Add("vehicle");
-            if (callee.GodotLayers != Access.None)
-            {
-                list.Add("layers");
-                if (callee.GodotLayers == Access.Write)
-                    list.Add("filter");
-            }
-        }
-
         // ---- Node3D / Node2D / Body member reads & writes ----
 
         string GodotBasisAxis(ExpressionSyntax basisExpr, string axis)

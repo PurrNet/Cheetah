@@ -109,7 +109,7 @@ system Tower_vent(mut Tower purrSelf)
 
 /// Turns, and aims at the nearest bumper in reach.
 [Tick, After(Tower_vent)]
-system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTime, TowerStatics purrTowerStatics, query (Bumper purrBumper) purrAllBumper, mut World purrWorld)
+system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTime, query (Bumper purrBumper) purrAllBumper, mut World purrWorld)
 {
     purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.delta));
     mut Entity<Bumper> nearest = default;
@@ -121,7 +121,7 @@ system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTim
         {
             continue;
         }
-        if (purrRow1.purrBumper.hp <= 0 || Bumper_worn(purrRow1.purrBumper) >= 1.0)
+        if (purrRow1.purrBumper.hp <= 0 || (Bumper_worn() at purrRow1.entity) >= 1.0)
         {
             continue;
         }
@@ -132,17 +132,14 @@ system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTim
     if (purrSelf.target != default)
     {
         purrSelf.target.Send(Struck { by = 1, from = purrTransform.localPosition });
-        purrWorld.Edit<Bumper>(purrSelf.target, purrEdit2), purrWorld.Edit<Transform>(purrSelf.target, purrEdit3)
+        Bumper_shove(purrTransform.localPosition, 0.25) at purrSelf.target;
+        purrWorld.Edit<Bumper>(purrSelf.target, purrEdit2)
         {
-            Bumper_shove(purrEdit2, purrEdit3, purrTransform.localPosition, 0.25);
+            purrEdit2.said.Add("shot by a tower " + (purrSelf.shots) + " times");
         }
-        purrWorld.Edit<Bumper>(purrSelf.target, purrEdit4)
-        {
-            purrEdit4.said.Add("shot by a tower " + (purrSelf.shots) + " times");
-        }
-        purrSelf.heat += Bumper_worn(purrWorld.Get<Bumper>(purrSelf.target));
+        purrSelf.heat += (Bumper_worn() at purrSelf.target);
         purrSelf.shots += 1;
-        purrSelf.heat = Tower_cooled(purrSelf, purrTime, purrTowerStatics, purrSelf.heat + 1.0);
+        purrSelf.heat = Tower_cooled(purrSelf.heat + 1.0);
     }
     if (purrSelf.target != default && purrWorld.Get<Bumper>(purrSelf.target).hp <= 0)
     {
@@ -151,17 +148,17 @@ system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTim
 }
 
 /// Heat, less what a tick cools.
-float Tower_cooled(Tower purrSelf, Time purrTime, TowerStatics purrTowerStatics, float heat)
+float Tower_cooled(float heat) given (Time purrTime)
 {
-    return Math.Max(0.0, heat - Tower_rate(purrSelf, purrTowerStatics) * purrTime.delta);
+    return Math.Max(0.0, heat - Tower_rate() * purrTime.delta);
 }
 
-float Tower_rate(Tower purrSelf, TowerStatics purrTowerStatics)
+float Tower_rate() given (Tower purrSelf, TowerStatics purrTowerStatics)
 {
     return float(purrSelf.hp) / 2 + purrTowerStatics.total;
 }
 
-void Tower_cool(mut Tower purrSelf, float by)
+void Tower_cool(float by) given (mut Tower purrSelf)
 {
     purrSelf.heat = Math.Max(0.0, purrSelf.heat - by);
 }
@@ -208,7 +205,7 @@ async event(Round round) Tower_begin(mut TowerStatics purrTowerStatics)
 }
 
 /// Anyone may cool every tower.
-command(float by) Tower_coolAll(mut TowerStatics purrTowerStatics, query (Tower purrTower) purrAllTower, mut World purrWorld, PlayerID sender)
+command(float by) Tower_coolAll(mut TowerStatics purrTowerStatics, query (Tower purrTower) purrAllTower, PlayerID sender)
 {
     if (sender == default)
     {
@@ -220,12 +217,9 @@ command(float by) Tower_coolAll(mut TowerStatics purrTowerStatics, query (Tower 
         {
             purrTowerStatics.total -= by;
         }
-        purrWorld.Edit<Tower>(purrRow1.entity, purrEdit2)
-        {
-            Tower_cool(purrEdit2, by);
-        }
-        purrTowerStatics.total += purrWorld.Get<Tower>(purrRow1.entity).heat;
-        purrTowerStatics.total += Tower_rate(purrWorld.Get<Tower>(purrRow1.entity), purrTowerStatics);
+        Tower_cool(by) at purrRow1.entity;
+        purrTowerStatics.total += purrRow1.purrTower.heat;
+        purrTowerStatics.total += (Tower_rate() at purrRow1.entity);
     }
 }
 
@@ -250,20 +244,20 @@ system Bumper_push(Aim aim, mut Bumper purrSelf, mut Transform purrTransform, Ti
 }
 
 /// Pushed away from a place.
-void Bumper_shove(mut Bumper purrSelf, mut Transform purrTransform, float3 from, float by)
+void Bumper_shove(float3 from, float by) given (mut Bumper purrSelf, mut Transform purrTransform)
 {
     purrTransform.localPosition = (purrTransform.localPosition + (Math.Normalize((purrTransform.localPosition - from)) * by));
     purrSelf.kicks += 1;
 }
 
 /// How hurt it is: 0 whole, 1 done.
-float Bumper_worn(Bumper purrSelf)
+float Bumper_worn() given (Bumper purrSelf)
 {
     return float((3 - purrSelf.hp)) / 3;
 }
 
 /// The sum of the ticks it was hit at.
-int Bumper_hitSum(Bumper purrSelf)
+int Bumper_hitSum() given (Bumper purrSelf)
 {
     mut int sum = 0;
     foreach (var tick in purrSelf.hitTicks)
@@ -281,7 +275,7 @@ int Bumper_hitSum(Bumper purrSelf)
     return sum;
 }
 
-async void Bumper_pulse(mut Bumper purrSelf)
+async void Bumper_pulse() given (mut Bumper purrSelf)
 {
     await Wait.Ticks(1);
     await Wait.Seconds(0.25);
@@ -316,7 +310,7 @@ command(float strength, float3 toward) Bumper_kick(mut Bumper purrSelf, mut Tran
 {
     purrTransform.localPosition = Math.MoveTowards((purrTransform.localPosition + (Math.Normalize(toward) * strength)), float3(0, 0, 0), 0.5);
     purrSelf.kicks += 1;
-    Bumper_pulse(purrSelf);
+    Bumper_pulse();
 }
 
 /// Ownership transferred or cleared at any time.
@@ -346,7 +340,7 @@ event(Struck hit) Bumper_struck(mut Bumper purrSelf, Time purrTime)
     }
     mut List<int> recent = purrSelf.hitTicks;
     recent.Sort(a, b) { return b - a < 0; }
-    purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (recent[0]) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum(purrSelf)))) + ")";
+    purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (recent[0]) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum()))) + ")";
     float wobble = Random.NextFloat();
     switch (purrSelf.hp)
     {

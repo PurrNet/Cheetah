@@ -31,7 +31,7 @@ system Lamp_Bodies(mut Lamp lamp, mut Box3D.Body rb, without Lamp_Disabled)
 {
     rb.angularVelocity = float3(0, 0, 0);
     rb.velocity = float3(0, 0, 0);
-    float3 angularVelocityNext = float3(Lamp_Turn(lamp), 0, 0);
+    float3 angularVelocityNext = float3(Lamp_Turn(), 0, 0);
     rb.angularVelocity = angularVelocityNext;
     rb.velocity = angularVelocityNext;
     bool isKinematicNext = lamp.turns > 3;
@@ -67,7 +67,7 @@ system Lamp_Others(mut Transform transform, mut Lamp lamp, mut World world, mut 
 [Tick]
 system Lamp_Halves(mut Lamp lamp, without Lamp_Disabled)
 {
-    int HalfNext = Lamp_Turn(lamp) * 2;
+    int HalfNext = Lamp_Turn() * 2;
     lamp.Half = HalfNext;
     lamp.turns = HalfNext;
 }
@@ -77,7 +77,7 @@ event(EarlySpawned) Lamp_Setup(with Main)
     Spawn(Lamp { scale = 1 }, Transform, Box3D.Body);
 }
 
-int Lamp_Turn(mut Lamp lamp)
+int Lamp_Turn() given (mut Lamp lamp)
 {
     lamp.turns++;
     return lamp.turns;

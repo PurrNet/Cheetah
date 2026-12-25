@@ -1,0 +1,7 @@
+// expect: only an ordinary function can be given what its caller has
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+struct S { int x; int Of() given (Unit u) { return 1; } }

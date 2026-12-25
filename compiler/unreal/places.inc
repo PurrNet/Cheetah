@@ -47,18 +47,9 @@ static char *turn_to(lowering *l, const char *e, const char *turn)
     return text("Math.Mul(Math.Inverse(UnrealRotationOf(%s.ParentToWorld(%s))), %s)", world(l, false), e ? e : me(l), turn);
 }
 
-// `called`, a method, is handed a copy of its Actor's Transform, which knows its place on what it's attached to and not
-// whose it is: from there on what it's attached to is asked of its entity, and in a match with nothing attached there's nothing to ask
-static void goes_by_entity(lowering *l, const method *called)
-{
-    if (called->by_entity) return;
-    ((method *)(uintptr_t)called)->by_entity = l->grew = true;
-}
-
 static const char *location_of(lowering *l, const char *e)
 {
-    if (!e && l->m && l->m->by_entity && !(l->m->needs.bits & N_PLACE_SET)) // (one that changes it has its own)
-        return l->attaches ? text("Math.Transform(%s.ParentToWorld(%s), %s.localPosition)", world(l, false), me(l), place(l, false)) : text("%s.localPosition", place(l, false));
+    if (!e && !l->runs_own && !l->attaches) return text("%s.localPosition", place(l, false)); // A function's: with nothing attached there's nothing to ask
     if (e && !loop_at(l, e)) return text("%s.LocalToWorld(%s).c3.xyz", world(l, false), e);
     return text("%s.position", e ? other(l, NULL, e) : place(l, false)); // The same bits
 }
@@ -120,7 +111,7 @@ static void put_jump(lowering *l, const loc at, const char *e, const char *to)
         there = text("UnrealOn(%s, %s.localPosition)", on, its);
         turn = text("Math.Normalize(Math.Mul(UnrealRotationOf(%s), %s.localRotation))", on, its);
     }
-    if (!e && l->m->needs.bits & N_BODY) { // Its own row's, which this method has
+    if (!e && has_body(l->m)) { // Its own row's, which this method has
         put(l, at, "%s.position = %s;", body(l, true), there);
         put(l, at, "%s.rotation = %s;", body(l, true), turn);
         return;

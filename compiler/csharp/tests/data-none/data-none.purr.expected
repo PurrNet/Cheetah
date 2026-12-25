@@ -24,8 +24,8 @@ component Asks
 system Asks_Tick(mut Asks asks)
 {
     asks.ticks++;
-    if (asks.tiles.count < 9) asks.tiles.Add(Tile { id = Asks_Roll(asks, 12), heat = Asks_Roll(asks, 6) });
-    int id = Asks_Roll(asks, 12);
+    if (asks.tiles.count < 9) asks.tiles.Add(Tile { id = Asks_Roll(12), heat = Asks_Roll(6) });
+    int id = Asks_Roll(12);
     mut int foundAt = -1;
     for (int tAt = 0; tAt < asks.tiles.count; tAt++)
     {
@@ -153,7 +153,7 @@ system Asks_Tick(mut Asks asks)
         break;
     }
     if (found5At < 0) asks.kept++;
-    int row = Asks_Roll(asks, 4);
+    int row = Asks_Roll(4);
     bool atIs = asks.byRow.Has(row);
     if (!atIs)
     {
@@ -165,7 +165,7 @@ system Asks_Tick(mut Asks asks)
         taken.Warm(1);
         asks.byRow[row] = taken;
     }
-    var key = Asks_Roll(asks, 5);
+    var key = Asks_Roll(5);
     bool found6Is = asks.byRow.Has(key);
     asks.rows = asks.rows * 3 % 10007 + ((found6Is ? asks.byRow[key].heat : 9));
     bool otherIs = asks.byRow.Has(3);
@@ -189,8 +189,8 @@ system Asks_Tick(mut Asks asks)
         asks.tiles[top[0]].heat += 2;
         asks.tiles[top[top.count - 1]].marks.Clear();
     }
-    Asks_Pass(asks);
-    if (asks.tiles.count > 7) asks.tiles.RemoveAt(Asks_Roll(asks, 7));
+    Asks_Pass();
+    if (asks.tiles.count > 7) asks.tiles.RemoveAt(Asks_Roll(7));
     asks.sum = 0;
     foreach (var t in asks.tiles) asks.sum = (asks.sum * 7 + t.id * 3 + t.heat + t.marks.count + (t.lit ? 1 : 0)) % 100003;
     foreach (var pair in asks.byRow) asks.sum = (asks.sum * 7 + pair.key + pair.value.heat) % 100003;
@@ -220,9 +220,9 @@ component Hands
 system Hands_Tick(mut Hands hands)
 {
     hands.ticks++;
-    hands.rack.Fill(Hands_Roll(hands, 10), Hands_Roll(hands, 8));
-    hands.own.Add(Tile { id = Hands_Roll(hands, 9), heat = Hands_Roll(hands, 8) });
-    int namedAt = hands.rack.Named_At(Hands_Roll(hands, 10));
+    hands.rack.Fill(Hands_Roll(10), Hands_Roll(8));
+    hands.own.Add(Tile { id = Hands_Roll(9), heat = Hands_Roll(8) });
+    int namedAt = hands.rack.Named_At(Hands_Roll(10));
     if (namedAt >= 0)
     {
         {
@@ -236,27 +236,27 @@ system Hands_Tick(mut Hands hands)
     hands.rack.tiles[found2At].heat -= 2;
     int coldAt = hands.rack.Coldest_At();
     if (coldAt >= 0) hands.rack.tiles[coldAt].heat++;
-    hands.rack.Choose(Hands_Roll(hands, hands.rack.Count));
+    hands.rack.Choose(Hands_Roll(hands.rack.Count));
     hands.rack.tiles[hands.rack.chosen].heat += 2;
     hands.rack.tiles[hands.rack.chosen].lit = !hands.rack.tiles[hands.rack.chosen].lit;
     int found3At = hands.rack.Named_At(4);
     hands.found += (found3At >= 0 ? hands.rack.tiles[found3At].heat : 1);
-    int firstAt = Hands_First_At(hands, 5);
+    int firstAt = Hands_First_At(5);
     if (firstAt >= 0) hands.own[firstAt].heat -= 4;
-    int found4At = Hands_Again_At(hands, 3);
+    int found4At = Hands_Again_At(3);
     if (found4At >= 0)
     {
         mut var found4 = hands.own[found4At];
         found4.Warm(-1);
         hands.own[found4At] = found4;
     }
-    int lowAt = Hands_At_At(hands, Hands_Roll(hands, 6));
+    int lowAt = Hands_At_At(Hands_Roll(6));
     if ((lowAt >= 0 && hands.own[lowAt].heat < 3))
     {
         hands.own[lowAt].heat += 3;
         hands.changed++;
     }
-    int found5At = Hands_Turned_At(hands);
+    int found5At = Hands_Turned_At();
     hands.own[found5At].heat++;
     int found6At = Hands_Of_At(hands, 2);
     if (found6At >= 0)
@@ -265,11 +265,11 @@ system Hands_Tick(mut Hands hands)
         found6.Warm(1);
         hands.own[found6At] = found6;
     }
-    int maybeAt = Hands_Maybe_At(hands, Hands_Roll(hands, 9));
+    int maybeAt = Hands_Maybe_At(Hands_Roll(9));
     if (maybeAt >= 0) hands.own[maybeAt].heat = (hands.own[maybeAt].heat + 2) % 9;
     hands.own[hands.own.count - 1].marks.Add(hands.ticks);
     hands.own[hands.own.count - 1].heat = (hands.own[hands.own.count - 1].heat + 1) % 9;
-    int found7At = Hands_First_At(hands, 100);
+    int found7At = Hands_First_At(100);
     if (found7At < 0) hands.changed += 2;
     if (hands.rack.Count > 6) hands.rack.Drop();
     if (hands.own.count > 6) ListRemoveRange(hands.own, 1, 3);
@@ -297,7 +297,7 @@ struct Tile
     }
 }
 
-int Asks_Roll(mut Asks asks, int below)
+int Asks_Roll(int below) given (mut Asks asks)
 {
     asks.state = (asks.state * 1103 + 12345) % 65536;
     return asks.state / 7 % below;
@@ -308,7 +308,7 @@ int Asks_Next(int id)
     return (id + 1) % 12;
 }
 
-void Asks_Pass(mut Asks asks)
+void Asks_Pass() given (mut Asks asks)
 {
     mut int eightAt = -1;
     for (int tAt = 0; tAt < asks.tiles.count; tAt++)
@@ -389,13 +389,13 @@ struct Rack
     }
 }
 
-int Hands_Roll(mut Hands hands, int below)
+int Hands_Roll(int below) given (mut Hands hands)
 {
     hands.state = (hands.state * 1103 + 12345) % 65536;
     return hands.state / 7 % below;
 }
 
-int Hands_First_At(Hands hands, int heat)
+int Hands_First_At(int heat) given (Hands hands)
 {
     for (int tileAt = 0; tileAt < hands.own.count; tileAt++)
     {
@@ -404,17 +404,17 @@ int Hands_First_At(Hands hands, int heat)
     return -1;
 }
 
-int Hands_Again_At(Hands hands, int heat)
+int Hands_Again_At(int heat) given (Hands hands)
 {
-    return Hands_First_At(hands, heat);
+    return Hands_First_At(heat);
 }
 
-int Hands_At_At(Hands hands, int i)
+int Hands_At_At(int i) given (Hands hands)
 {
     return (i < hands.own.count ? i : -1);
 }
 
-int Hands_Turned_At(mut Hands hands)
+int Hands_Turned_At() given (mut Hands hands)
 {
     hands.turns++;
     return hands.turns % hands.own.count;
@@ -425,7 +425,7 @@ int Hands_Of_At(Hands hands, int id)
     return hands.own.FindIndex(t2) { return t2.id == id; };
 }
 
-int Hands_Maybe_At(Hands hands, int id)
+int Hands_Maybe_At(int id) given (Hands hands)
 {
     return (id > 3 ? hands.own.FindIndex(t2) { return t2.id == id; } : -1);
 }

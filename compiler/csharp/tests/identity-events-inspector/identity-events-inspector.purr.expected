@@ -27,18 +27,18 @@ system Health_Update(mut Health health, mut World world)
 {
     health.ticks += 1;
     Send(PurrShown_Game_int { self = this, line = 1862253531, a0 = health.ticks });
-    Health_onHit_raise(health.onHit, world, health.ticks);
+    Health_onHit_raise(health.onHit, health.ticks);
     if (health.ticks == 2) PurrUnlistenAdded_Health_onHit(health.onHit, 3);
     if (health.ticks == 3)
     {
         Send(PurrShown_Game { self = this, line = 247929499 });
-        Health_onDeath_raise(health.onDeath, world);
+        Health_onDeath_raise(health.onDeath);
     }
     if (health.ticks == 4)
     {
         Send(PurrShown_Game { self = this, line = 142491548 });
         health.onDeath.Clear();
-        Health_onDeath_raise(health.onDeath, world);
+        Health_onDeath_raise(health.onDeath);
     }
 }
 
@@ -82,65 +82,44 @@ component Spare
 }
 
 // `Health.onHit` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
-void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, mut World world, int value0)
+void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, int value0)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Score(manager, value0);
-                }
+                Manager_Score(value0) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 2:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Hit(manager, world, heard.who, value0);
-                }
+                Manager_Hit(value0) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 3:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Flag(manager, heard.on3);
-                }
+                Manager_Flag(heard.on3) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 4:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Scale(manager, heard.by4);
-                }
+                Manager_Scale(heard.by4) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 5:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Score(manager, value0);
-                }
+                Manager_Score(value0) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 6:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Score(manager, heard.points6);
-                }
+                Manager_Score(heard.points6) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 7:
-                world.Edit<Spare>(Entity<Spare>(heard.who), spare)
-                {
-                    Spare_Note(spare);
-                }
+                Spare_Note() at Maybe(Entity<Spare>(heard.who));
                 break;
         }
     }
 }
 
-void Manager_Score(mut Manager manager, int points)
+void Manager_Score(int points) given (mut Manager manager)
 {
     manager.score += points;
     manager.order = manager.order * 10 + 2;
 }
 
-void Manager_Hit(mut Manager manager, mut World world, Entity self, int left)
+void Manager_Hit(int left) given (mut Manager manager, mut World world, Entity self)
 {
     manager.hits += 1;
     manager.order = manager.order * 10 + 4;
@@ -154,73 +133,61 @@ void Manager_Hit(mut Manager manager, mut World world, Entity self, int left)
     if (manager.hits == 2 && world.Has<Spare>(manager.spare)) manager.spare.Destroy();
 }
 
-void Manager_Flag(mut Manager manager, bool on)
+void Manager_Flag(bool on) given (mut Manager manager)
 {
     manager.flagged = on;
 }
 
-void Manager_Scale(mut Manager manager, float by)
+void Manager_Scale(float by) given (mut Manager manager)
 {
     manager.scale *= by;
 }
 
-void Spare_Note(mut Spare spare)
+void Spare_Note() given (mut Spare spare)
 {
     spare.noted += 1;
 }
 
 // `Health.onDeath` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
-void Health_onDeath_raise(List<PurrHeard_Health_onDeath> subscribed, mut World world)
+void Health_onDeath_raise(List<PurrHeard_Health_onDeath> subscribed)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Done(manager);
-                }
+                Manager_Done() at Maybe(Entity<Manager>(heard.who));
                 break;
             case 2:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_GameOver(manager);
-                }
+                Manager_GameOver() at Maybe(Entity<Manager>(heard.who));
                 break;
             case 3:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Shout(manager, heard.word3);
-                }
+                Manager_Shout(heard.word3) at Maybe(Entity<Manager>(heard.who));
                 break;
             case 4:
-                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
-                {
-                    Manager_Watch(manager, heard.health4);
-                }
+                Manager_Watch(heard.health4) at Maybe(Entity<Manager>(heard.who));
                 break;
         }
     }
 }
 
-void Manager_Done(mut Manager manager)
+void Manager_Done() given (mut Manager manager)
 {
     manager.order = manager.order * 10 + 5;
 }
 
-void Manager_GameOver(mut Manager manager)
+void Manager_GameOver() given (mut Manager manager)
 {
     manager.overs += 1;
     manager.order = manager.order * 10 + 1;
 }
 
-void Manager_Shout(mut Manager manager, string word)
+void Manager_Shout(string word) given (mut Manager manager)
 {
     manager.said += word;
 }
 
-void Manager_Watch(mut Manager manager, Entity<Health> health)
+void Manager_Watch(Entity<Health> health) given (mut Manager manager)
 {
     manager.seen = health;
     manager.order = manager.order * 10 + 3;

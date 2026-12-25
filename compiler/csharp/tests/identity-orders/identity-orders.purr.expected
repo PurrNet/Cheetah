@@ -24,7 +24,7 @@ component Board
 system Board_OnTick(mut Board board, mut World world)
 {
     board.ticks++;
-    if (board.ticks == 2) Board_Fill(board);
+    if (board.ticks == 2) Board_Fill();
     board.total = 0;
     for (int orderAt = 0; orderAt < board.orders.count; orderAt++)
     {
@@ -111,7 +111,7 @@ struct IOrder
 
     void Haul_Carry(mut Worker by, Worker helper)
     {
-        for (int i = 0; i < trips; i++) Worker_Tire(by, weight);
+        for (int i = 0; i < trips; i++) Worker_Tire(weight) with by;
     }
 
     int Haul_Cost()
@@ -122,7 +122,7 @@ struct IOrder
     void Rush_Carry(mut Worker by, mut Worker helper)
     {
         Haul_Carry(by, helper);
-        Worker_Tire(helper, bonus);
+        Worker_Tire(bonus) with helper;
     }
 
     mut void Rush_Age()
@@ -132,12 +132,12 @@ struct IOrder
 
     void Mend_Carry(mut Worker by, Worker helper)
     {
-        Worker_Heal(by, weight);
+        Worker_Heal(weight) with by;
     }
 
     void Wait_Carry(Worker by, mut Worker helper)
     {
-        if (ticks == 0) Worker_Heal(helper, 1);
+        if (ticks == 0) Worker_Heal(1) with helper;
     }
 
     int Wait_Cost()
@@ -174,7 +174,7 @@ struct IOrder
     }
 }
 
-void Board_Fill(mut Board board)
+void Board_Fill() given (mut Board board)
 {
     if (board.way == 1)
     {
@@ -204,12 +204,12 @@ IOrder Mend_New(int weight)
     return made;
 }
 
-void Worker_Tire(mut Worker worker, int by)
+void Worker_Tire(int by) given (mut Worker worker)
 {
     worker.stamina -= by;
 }
 
-void Worker_Heal(mut Worker worker, int by)
+void Worker_Heal(int by) given (mut Worker worker)
 {
     worker.healed += by;
 }

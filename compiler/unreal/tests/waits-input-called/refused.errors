@@ -1,0 +1,12 @@
+Wrong.h(20,3): error: 'AWrong::Pressed' uses the player's input or camera, which is one tick's, and 'AWrong::Reads' waits, so it goes on after that tick
+   20 | 		if (Pressed()) co_return;
+      | 		^
+      = note: read it in the code that runs each tick, and keep what you need in a field
+Wrong.h(26,3): error: 'AWrong::Pressed' uses its player's input, and here that is the player who owns this, not the one who owns what it's called on
+   26 | 		if (Other && Other->Pressed()) Hp -= 1;
+      | 		^
+      = note: call it from the other object's own code, or read what it needs here and pass it the value
+Wrong.h(32,3): error: 'AWrong::Fires' uses its player's input, and here that is the player who owns this, not the one who owns what it's called on
+   32 | 		if (Other && Other->Fires()) Hp -= 1;
+      | 		^
+      = note: call it from the other object's own code, or read what it needs here and pass it the value

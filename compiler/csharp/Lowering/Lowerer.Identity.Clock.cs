@@ -210,30 +210,6 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // A coroutine whose first statement is a wait purrc is sure of: `yield return null;`, a number, `default`,
-        // `new WaitForFixedUpdate()`, and `new WaitForSeconds(t)` or `WaitForSecondsRealtime` of any time (a tick at
-        // least). Its first step, which runs inside the call that starts it, goes through none of its queries,
-        // so the call passes none of them, and the method that starts it reads nothing of those entities for its sake:
-        // the task finds its rows itself once it has waited.
-        // Not a `WaitUntil` or `WaitWhile` (a loop that may not run once), nor `yield return Other();`.
-        bool WaitsFirst(IMethodSymbol method)
-        {
-            if (method == null || !IsStoppable(method) || !(method.DeclaringSyntaxReferences[0].GetSyntax() is MethodDeclarationSyntax syntax)
-                    || syntax.Body == null || syntax.Body.Statements.Count == 0
-                    || !(syntax.Body.Statements[0] is YieldStatementSyntax first) || !first.IsKind(SyntaxKind.YieldReturnStatement))
-                return false;
-            var value = Strip(first.Expression);
-            if (value.IsKind(SyntaxKind.NullLiteralExpression) || value.IsKind(SyntaxKind.DefaultLiteralExpression) || value.IsKind(SyntaxKind.NumericLiteralExpression))
-                return true;
-            var m = ModelOf(first);
-            value = KeptWait(value, m) ?? value;
-            if (value.SyntaxTree != first.SyntaxTree)
-                m = ModelOf(value);
-            if (!(value is BaseObjectCreationExpressionSyntax made) || !(m.GetTypeInfo(value).Type is INamedTypeSymbol type) || !IsUnity(type))
-                return false;
-            return type.Name == "WaitForFixedUpdate" || (type.Name == "WaitForSeconds" || type.Name == "WaitForSecondsRealtime") && made.ArgumentList?.Arguments.Count == 1;
-        }
-
         static bool IsWaitForSeconds(ITypeSymbol type) => type?.Name == "WaitForSeconds" && IsUnity(type as INamedTypeSymbol);
 
         // `static readonly WaitForSeconds beat = new WaitForSeconds(0.5f);`: the wait a field is made with, where nothing
@@ -352,12 +328,9 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `other.StartCoroutine(other.Flash())`: a coroutine of another object, which is that object's in Unity (it
-        // ends with that object, and that object's StopAllCoroutines stops it). It is the task started for another
-        // entity: the statement is an Edit of the
-        // other's entity (Identity.References, WriteOf: `ChangedOn`), and the coroutine's call in its block is handed
-        // the component the Edit changes, so the task is that entity's and its first step runs here, inside this
-        // call, as Unity's does. Null where it is refused (said): a coroutine started for one object with another's
-        // code, waited for here, or started inside a larger expression.
+        // ends with that object, and that object's StopAllCoroutines stops it): the call of it `at` that entity, whose
+        // task it is, and whose first step runs here, inside this call, as Unity's does. Null where it is refused
+        // (said): a coroutine started for one object with another's code.
         string AnothersStart(InvocationExpressionSyntax call, ExpressionSyntax receiver, InvocationExpressionSyntax inner, ExpressionSyntax innerReceiver, IMethodSymbol method, bool mine, bool runsMine, bool awaited)
         {
             string name = method.Name;
@@ -381,90 +354,23 @@ namespace PurrNet.Cheetah.CSharp
                     : $"`{receiver}.StartCoroutine({inner})` starts another object's coroutine. Start its own: `{receiver}.StartCoroutine({receiver}.{name}(...));`");
                 return null;
             }
-            if (awaited)
-            {
-                RefuseAt(call, "PCS0508", $"This coroutine can't run `{receiver}`'s `{name}` itself. Start it, then wait for it: `routine = {receiver}.StartCoroutine({inner}); yield return routine;`, with a `Coroutine routine;` field.");
-                return null;
-            }
-            if (EditingOf(held) == null)
-            {
-                RefuseAt(call, "PCS0508", $"Put `{receiver}.StartCoroutine({inner});` on its own line, or keep what it returns in a `Coroutine routine;` field: `routine = {receiver}.StartCoroutine({inner});`");
-                return null;
-            }
-            StartHint(call, method, Strip(receiver).ToString());
+            if (!awaited)
+                StartHint(call, method, Strip(receiver).ToString());
             return Expression(inner);
         }
 
-        // The object `other.StartCoroutine(other.Flash())` starts a coroutine of, and `other.CancelInvoke()` moves the
-        // counts of (Identity.Stops), a reference: the statement (or the assignment that keeps its `Coroutine`) is an
-        // Edit of that entity (Identity.References, WriteOf). Null for any other expression.
+        // The object `other.CancelInvoke()` moves the counts of (Identity.Stops), a reference: the statement is an Edit of
+        // that entity (Identity.References, WriteOf). Null for any other expression.
         Held ChangedOn(ExpressionSyntax e)
         {
             if (code == null || !(Strip(e) is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method)
-                || method.Name != "StartCoroutine" && method.Name != "CancelInvoke" || !IsUnity(method.ContainingType))
+                || method.Name != "CancelInvoke" || !IsUnity(method.ContainingType))
                 return null;
             var receiver = ReceiverOf(call);
             if (receiver == null || Strip(receiver) is ThisExpressionSyntax)
                 return null;
             var held = HeldOf(receiver, code);
             return held != null && held.Kind == Hold.Reference && !held.Previous ? held : null;
-        }
-
-        // The methods whose tasks are started for another entity (`TaskForAnother`)
-        readonly HashSet<IMethodSymbol> startedForAnother = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-
-        // What the study takes of a coroutine, or a method that starts one, called for another object
-        // (Identity.Facts, `Reach`): the call is in an Edit of that entity, whose component it is handed, so the
-        // method is handed its component to change (`mut`: an Edit whose block only reads is purrc's warning, and a
-        // task's start needs the component by its name); and so is each coroutine and starter it calls for its own
-        // entity, which passes the same component on down to the start. A class none of whose coroutines is started
-        // for another object is handed what it was.
-        bool TaskForAnother(Facts f, CallSite site, Facts callee, Held through)
-        {
-            if (callee.Self == null || callee.Entry || callee.Method.MethodKind != MethodKind.Ordinary)
-                return false;
-            bool another = through != null && through.Kind != Hold.Own && site.Node != null;
-            bool down = site.Receiver != null && site.Receiver == f.Self && startedForAnother.Contains(f.Method.OriginalDefinition);
-            if (!another && !down || !IsEnumerator(callee.Method.ReturnType) && !StartsTasks(callee.Method))
-                return false;
-            bool changed = startedForAnother.Add(callee.Method.OriginalDefinition);
-            // A coroutine takes its Transform and its other components from the entity too, so one that only reads them
-            // is handed them the same way: by an Edit of each, listed with its own component's. What starts it hands on
-            // the same (`Reach` raises a method's to what it calls)
-            if (IsEnumerator(callee.Method.ReturnType))
-            {
-                if (callee.Transform != Access.None)
-                    changed |= Raise(ref callee.Transform, Access.Write);
-                foreach (var part in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                    changed |= Raise(ref part.Use, Access.Write);
-            }
-            return Raise(ref callee.Self.Use, Access.Write) || changed;
-        }
-
-        // A coroutine, or a method that starts one, called for another object (Identity.Entities, `ThroughCall`):
-        // `target.TakeDamage(3)`, the coroutine of `target.StartCoroutine(target.Flash())`. Its task is the other
-        // object's, as Unity's is: the statement is an Edit of that entity (Identity.References, WriteOf), and the
-        // call in its block is handed the component the Edit changes, which starts the task for that entity
-        // ("A function starts a task with its component
-        // parameter"). The method and each coroutine it starts are handed their component `mut` for it (Facts,
-        // `TaskForAnother`). Null where the call is that; what is said, with what to write, where it can't be.
-        string TaskThroughRefused(SyntaxNode call, IMethodSymbol original, Held held, ExpressionSyntax receiver, string name, string owner)
-        {
-            bool routine = IsEnumerator(original.ReturnType);
-            if (!routine && (original.MethodKind != MethodKind.Ordinary || !StartsTasks(original)))
-                return null;
-            SyntaxNode at = call;
-            while (at.Parent is ParenthesizedExpressionSyntax)
-                at = at.Parent;
-            if (routine && at.Parent is YieldStatementSyntax)
-                return RefuseAt(call, "PCS0508", $"This coroutine can't run `{receiver}`'s `{name}` itself. Start it, then wait for it: `routine = {receiver}.StartCoroutine({receiver}.{name}(...)); yield return routine;`, with a `Coroutine routine;` field.");
-            if (held.Kind == Hold.Reference && held.Previous)
-                return RefuseAt(call, "PCS0508", $"`{name}` {(routine ? "is" : "starts")} a coroutine, and `{receiver}` is the object as the tick started, which can't start one. Call it on the current object.");
-            if (held.Kind != Hold.Reference)
-                return RefuseAt(call, "PCS0508", $"`{name}` {(routine ? "is" : "starts")} a coroutine, and `{receiver}` is only a component. Call it on a field, a local or a parameter that holds the object (`target.{name}(...)`), or in a `foreach` over `FindAll<{owner}>()`.");
-            if (EditingOf(held) == null)
-                return RefuseAt(call, "PCS0508", $"`{name}` {(routine ? "is" : "starts")} a coroutine on another entity. Call `{receiver}.{name}(...)` on its own line{(routine ? "" : ", then read the result")}.");
-            return null;
         }
 
         // purrc's reason for a per-entity method that starts tasks, by its first words (parallel.c,
@@ -484,10 +390,8 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A plain method that starts a coroutine, or calls one that does (`void Hurt() { hp -= 1; StartCoroutine(Flash()); }`).
-        // It is a plain function: purrc starts a task with a function's component parameter, and the task is the
-        // entity's that component is of,
-        // so `Hurt(reloader)` from a system starts its entity's and `Hurt(target)` in an Edit of another starts that
-        // one's. A method that returns a value may start one.
+        // It is a plain function, and the task is the entity's it runs for: `Unit_Hurt()` starts this one's, and
+        // `Unit_Hurt() at target` that one's. A method that returns a value may start one.
         readonly Dictionary<IMethodSymbol, bool> starters = new Dictionary<IMethodSymbol, bool>(SymbolEqualityComparer.Default);
 
         bool StartsTasks(IMethodSymbol method)
@@ -532,12 +436,6 @@ namespace PurrNet.Cheetah.CSharp
             }
             return null;
         }
-
-        // A task that is a function's is handed the match as a handler's is (purrc: an async function takes the World),
-        // so a coroutine and a method that starts one reach another entity as any method does: through
-        // the hidden `World` every method that reaches one is given (HiddenParameters), which its caller passes on. What
-        // such a coroutine reaches before its first `yield` is the reach of the method that starts it, and what it
-        // reaches after is its task's (purrc --schedule says which of each).
 
         // Whether a call of a coroutine is one Unity runs: started (`StartCoroutine(M())`), or waited for
         // (`yield return M();`). Called any other way, C# makes the coroutine's object and runs none of its code.
@@ -588,6 +486,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool Repeats;
             public string Event, Handler;
             public Location From;
+            public Dispatcher Called;
         }
 
         readonly List<LaterCall> laterCalls = new List<LaterCall>();
@@ -680,6 +579,9 @@ namespace PurrNet.Cheetah.CSharp
                 };
                 laterCalls.Add(later);
             }
+            // (One a class under overrides is the entity's class's: Identity.Inherit)
+            if (Dispatches(target, code.Identity))
+                later.Called = DispatcherOf(target, code.Identity);
             Reach(target);
             var arguments = call.ArgumentList.Arguments;
             string value(string parameter) => arguments.FirstOrDefault(a => ParameterOf(a, unity)?.Name == parameter) is ArgumentSyntax given ? Expression(given.Expression) : "0";
@@ -688,67 +590,26 @@ namespace PurrNet.Cheetah.CSharp
             return code.Own + ".Send(" + later.Event + " { seconds = " + value("time") + (repeats ? ", every = " + value("repeatRate") : "") + (asked == null ? "" : ", asked = " + asked) + " })";
         }
 
-        // The events and handlers of the methods called later, written once each after everything they call is known:
-        // the handler is handed what the method is, under the method's own names.
+        // The events and handlers of the methods called later, written once each after everything they call is known.
+        // The handler's entity is the one the method is called for.
         void LaterCalls()
         {
+            const string sent = "invoked";
             foreach (var later in laterCalls)
             {
-                var known = Known(later.Method);
-                if (known == null || identitiesRefused.Contains(later.Type))
+                if (Known(later.Method) == null || identitiesRefused.Contains(later.Type))
                     continue;
                 here = later.From;
                 Into(SpaceOf(later.Type), later.Type);
-                var bindings = HiddenParameters(known);
-                // The handler's entity is `this`: no binding of it (the statics and the queries come after it)
-                if (known.Entity)
-                    bindings.Remove("Entity " + known.EntityName);
-                // What is above the entity is no binding either: the handler asks its World, as every method the
-                // simulation runs does (Identity.Places), and hands the method the matrix
-                string above = null;
-                if (known.AboveHanded)
-                {
-                    int at = bindings.IndexOf("float4x4 " + known.AboveName);
-                    bindings.RemoveAt(at);
-                    if (known.World == Access.None)
-                        bindings.Insert(at, "World " + known.WorldName);
-                    above = known.WorldName + ".ParentToWorld(this)";
-                }
-                var passed = HiddenNames(known, "this", above);
-                string sent = "invoked";
-                for (int n = 2; known.Taken.Contains(sent); n++)
-                    sent = "invoked" + n;
                 // In a class that cancels (Identity.Stops), the handler compares the count it was sent with the
                 // component's once it has waited, and takes one from those waiting where the class asks IsInvoking
                 var stopping = StoppingOf(later.Type);
                 bool counted = stopping.Cancels && stopping.Fields.ContainsKey(later.Method.Name);
-                bool used = known.Self != null && known.Self.Use != Access.None;
-                string own = used ? known.Self.Name : null;
-                if (counted)
-                {
-                    string component = ComponentName(later.Type);
-                    bool changes = stopping.Invoking && !later.Repeats;
-                    if (used)
-                    {
-                        if (changes && known.Self.Use != Access.Write)
-                            bindings[bindings.IndexOf(component + " " + own)] = "mut " + component + " " + own;
-                    }
-                    else
-                    {
-                        // The name the method's own component has where it uses it, which here it doesn't
-                        own = known.Self?.Name;
-                        for (int n = 1; own == null || own == sent; n++)
-                        {
-                            string name = char.ToLowerInvariant(later.Type.Name[0]) + later.Type.Name.Substring(1) + (n == 1 ? "" : n.ToString());
-                            if (!known.Taken.Contains(name) && !IsLanguages(name) && name != sent)
-                                own = name;
-                        }
-                        bindings.Add((changes ? "mut " : "") + component + " " + own);
-                    }
-                }
-                // A method that reads nothing of its class still runs for the entities that have it
-                else if (!used)
-                    bindings.Add("with " + ComponentName(later.Type));
+                string own = char.ToLowerInvariant(later.Type.Name[0]) + later.Type.Name.Substring(1);
+                if (IsLanguages(own) || own == sent)
+                    own += "2";
+                string of = !counted ? "with " + ComponentName(later.Type)
+                    : (stopping.Invoking && !later.Repeats ? "mut " : "") + ComponentName(later.Type) + " " + own;
                 string ended = counted ? "if (" + sent + ".asked != " + own + "." + stopping.Cancelled(later.Method.Name) + ") return;" : null;
                 identityNames.Add(later.Event);
                 identityNames.Add(later.Handler);
@@ -764,7 +625,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(0, "}");
                 output.Append('\n');
                 here = later.Method.Locations.FirstOrDefault(l => l.IsInSource) ?? later.From; // It's the method called that this is
-                Line(0, "async event(" + later.Event + " " + sent + ") " + later.Handler + "(" + string.Join(", ", bindings) + ")");
+                Line(0, "async event(" + later.Event + " " + sent + ") " + later.Handler + "(" + of + ")");
                 here = later.From;
                 Line(0, "{");
                 Line(1, "await Wait.Seconds(" + sent + ".seconds);");
@@ -772,7 +633,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(1, ended);
                 if (counted && stopping.Invoking && !later.Repeats)
                     Line(1, own + "." + stopping.Waiting(later.Method.Name) + " -= 1;");
-                string called = Reference(later.Method) + "(" + string.Join(", ", passed) + ");";
+                string called = (later.Called != null ? Dispatched(later.Called) : Reference(later.Method)) + "();";
                 if (later.Repeats)
                 {
                     Line(1, "while (true)");
@@ -789,37 +650,6 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 Line(0, "}");
             }
-        }
-
-        // What a method is handed with no parameter written, by its own names: what the handler written for it passes.
-        static List<string> HiddenNames(Facts callee, string entity, string above)
-        {
-            var list = new List<string>();
-            if (callee.Transform != Access.None)
-                list.Add(callee.TransformName);
-            if (callee.Self != null && callee.Self.Use != Access.None)
-                list.Add(callee.Self.Name);
-            foreach (var component in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                list.Add(component.Name);
-            if (callee.Time && callee.TimeParameter == null)
-                list.Add(callee.TimeName);
-            if (PhysicsHanded(callee))
-                list.Add(callee.PhysicsName);
-            if (Physics2DHanded(callee))
-                list.Add(callee.Physics2DName);
-            if (callee.World != Access.None && callee.WorldParameter == null)
-                list.Add(callee.WorldName);
-            if (callee.Entity)
-                list.Add(entity);
-            if (callee.AboveHanded)
-                list.Add(above);
-            // The statics it uses and the queries its loops go through, which the handler is handed as it is
-            // (Identity.Statics: SharedParameters, in that order)
-            foreach (var owner in callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-                list.Add(callee.StaticsNames[owner]);
-            foreach (var query in callee.Queries)
-                list.Add(query.Name);
-            return list;
         }
 
         // The handlers written for a class's methods called later, as the identities file lists them: each under the

@@ -179,7 +179,7 @@ Plain loops over a query's rows, in systems that run once a tick: at once on the
          Brood, line 136: at once from 524 steps in a tick that's on the threads, 10472 in one that isn't (a step costs about 191)
          Litter, line 151: at once from 2381 steps in a tick that's on the threads, 47620 in one that isn't (a step costs about 42)
          HatchValue, line 160: at once from 1755 steps in a tick that's on the threads, 35088 in one that isn't (a step costs about 57)
-         Through, line 171: at once from 870 steps in a tick that's on the threads, 17392 in one that isn't (a step costs about 115)
+         Through, line 171: at once from 1191 steps in a tick that's on the threads, 23810 in one that isn't (a step costs about 84)
          HatchFar, line 183: at once from 391 steps in a tick that's on the threads, 7813 in one that isn't (a step costs about 256)
          OustFar, line 192: at once from 901 steps in a tick that's on the threads, 18019 in one that isn't (a step costs about 111)
          Choose, line 201: at once from 2128 steps in a tick that's on the threads, 42554 in one that isn't (a step costs about 47)

@@ -52,10 +52,7 @@ component Ghost
 system Ghost_OnTick(mut Ghost ghost, query (with Ghost) everyGhost, mut World world, HauntStatics hauntStatics)
 {
     ghost.seen = CountOfGhost(everyGhost);
-    world.Edit<Haunt>(Maybe(hauntStatics.Instance), Instance)
-    {
-        Haunt_Scare(Instance, ghost.seen);
-    }
+    Haunt_Scare(ghost.seen) at Maybe(hauntStatics.Instance);
 }
 
 component Haunt
@@ -89,10 +86,7 @@ system Pickup_Look(mut Pickup pickup, World world, GameManagerStatics gameManage
 [Tick]
 system Pickup_Give(Pickup pickup, mut World world, GameManagerStatics gameManagerStatics)
 {
-    world.Edit<GameManager>(gameManagerStatics.Instance, Instance)
-    {
-        GameManager_AddScore(Instance, pickup.worth);
-    }
+    GameManager_AddScore(pickup.worth) at gameManagerStatics.Instance;
 }
 
 scene Main { }
@@ -134,12 +128,12 @@ system Tower_Tally(mut Tower tower, query (with Creep) everyCreep)
     tower.total = CountOfCreep(everyCreep);
 }
 
-void Haunt_Scare(mut Haunt haunt, int by)
+void Haunt_Scare(int by) given (mut Haunt haunt)
 {
     haunt.scares += by;
 }
 
-void GameManager_AddScore(mut GameManager gameManager, int amount)
+void GameManager_AddScore(int amount) given (mut GameManager gameManager)
 {
     gameManager.score += amount;
 }

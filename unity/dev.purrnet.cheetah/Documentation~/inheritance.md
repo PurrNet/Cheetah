@@ -148,8 +148,8 @@ A field, a list and a parameter can be of an interface: it's a reference to the 
   kind (PCS0501): mark the base's `virtual` and write `override`, or give the member its own name.
 - **An abstract method called where no class the code runs for gives it a body** (PCS0501): give it a body under that
   class, or make it `virtual` with a body in the base.
-- **A `[Command]` overridden, or one that calls what a class under overrides** (PCS0501): a command is one for every
-  class. Send an event in it and hear it in a `virtual` `[On<T>]` method each class overrides.
+- **A `[Command]` overridden** (PCS0501): a command is one for every class. Call a `virtual` method in it, which each
+  class overrides.
 - **A generic simulated class** (PCS0500): write a class for each type, with what they share in a base class.
 - **`is` or `as` on the method's own object** (PCS0534): write a virtual method each class overrides.
 

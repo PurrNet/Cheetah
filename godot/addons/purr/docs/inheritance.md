@@ -102,5 +102,3 @@ it. A script under another may have a `_ready()` of its own for what only it reg
 ## Refused
 
 - **`super` of a function no script above has** (PGD0081).
-- **A function that a command of the base reaches, written again under it** (PGD0080): a command is one for every
-  script. Emit a signal in the command and handle it in a function each script writes again.

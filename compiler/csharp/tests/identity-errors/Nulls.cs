@@ -93,20 +93,6 @@ public class Nulls : SimulatedIdentity
     [Simulate]
     void Defaults() => seen = best.GetValueOrDefault(Roll()); // expect: PCS0200
 
-    // What names a reference is worked out once in C#, and would be twice: tested, then read
-    [Simulate]
-    void Searches() => seen = Nearest()?.hp ?? 0; // expect: PCS0132
-
-    [Simulate]
-    void Picks()
-    {
-        var found = Nearest() ?? other; // expect: PCS0132
-        if (found != null) seen += 1;
-    }
-
-    [Simulate]
-    void Tells() => Nearest()?.Tell(); // expect: PCS0132
-
     // `??=` as a value, and on what is never null
     [Simulate]
     void Fills()

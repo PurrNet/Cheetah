@@ -120,52 +120,52 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
 }
 
 [Tick]
-system AShoved_Said(AShoved self, Box3D.Body purrBody)
+system AShoved_Said(AShoved self)
 {
     if (self.Ticks != 40)
     {
         return;
     }
-    float3 Is = AShoved_Goes(purrBody);
-    float3 Turn = AShoved_Turns(purrBody);
+    float3 Is = AShoved_Goes();
+    float3 Turn = AShoved_Turns();
     Debug.Log($"{self.Which} goes at {double(Is.x):F0} {double(Is.y):F0} {double(Is.z):F0}, turning {double(Turn.x):F0} {double(Turn.y):F0} {double(Turn.z):F0}");
 }
 
-float3 AShoved_Goes(Box3D.Body purrBody)
+float3 AShoved_Goes() given (Box3D.Body purrBody)
 {
     return purrBody.velocity;
 }
 
-float3 AShoved_Turns(Box3D.Body purrBody)
+float3 AShoved_Turns() given (Box3D.Body purrBody)
 {
     return purrBody.angularVelocity * Math.Degrees(1.0);
 }
 
 [Tick]
-system ABlast_Blow(mut ABlast self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+system ABlast_Blow(mut ABlast self)
 {
     self.Ticks++;
-    ABlast_Blows(self.Near, self, purrPlace, purrTime, purrPhysics, purrWorld);
-    ABlast_Blows(self.Far, self, purrPlace, purrTime, purrPhysics, purrWorld);
-    ABlast_Blows(self.Past, self, purrPlace, purrTime, purrPhysics, purrWorld);
+    ABlast_Blows(self.Near);
+    ABlast_Blows(self.Far);
+    ABlast_Blows(self.Past);
 }
 
-void ABlast_Blows(Entity At, ABlast self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+void ABlast_Blows(Entity At) given (ABlast self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
 {
-    float3 From = purrPlace.position;
+    float3 From = purrPlace.localPosition;
     if (self.Ticks == 5)
     {
         purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 400, 2000, true, false); }
     }
     if (self.Ticks == 41)
     {
-        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is blown at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}");
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is blown at {double(Math.Length((AShoved_Goes() at At))):F0}");
         purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.velocity = float3(0); }
         purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 4000, 100, false, true); }
     }
     if (self.Ticks == 43)
     {
-        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}, whatever it weighs");
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} at {double(Math.Length((AShoved_Goes() at At))):F0}, whatever it weighs");
         purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.velocity = float3(0); }
     }
     if ((self.Ticks >= 44) && (self.Ticks < 74))
@@ -178,7 +178,7 @@ void ABlast_Blows(Entity At, ABlast self, Transform purrPlace, Time purrTime, Bo
     }
     if ((self.Ticks == 75) || (self.Ticks == 106))
     {
-        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is drawn out at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}");
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is drawn out at {double(Math.Length((AShoved_Goes() at At))):F0}");
     }
 }
 

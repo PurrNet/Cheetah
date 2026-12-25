@@ -14,25 +14,11 @@ public class Pile : SimulatedIdentity
         return left;
     }
 
-    public int? Peel()
-    {
-        left -= 1;
-        if (left % 2 == 0)
-            return null;
-        return left;
-    }
-
     public bool Reserve()
     {
         if (left <= 0)
             return false;
         left -= 1;
         return true;
-    }
-
-    public List<int> TakeAll()
-    {
-        left = 0;
-        return cards;
     }
 }

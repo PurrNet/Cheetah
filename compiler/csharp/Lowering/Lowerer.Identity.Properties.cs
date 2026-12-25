@@ -333,18 +333,25 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var held = HeldOf(receiver, code);
                 if (held != null && held.Kind != Hold.Own && held.Kind != Hold.Lookup)
-                    return ThroughCall(at, getter, known, held, receiver, on, () => Enumerable.Empty<string>());
+                    return ThroughCall(at, getter, known, held, receiver, _ => Enumerable.Empty<string>());
+                // One of this entity's the code looked up, by the name it has it under
+                if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
+                {
+                    Reach(getter);
+                    return Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
+                }
             }
             // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed)
-            string entity = null;
             if (receiver != null && !(Strip(receiver) is ThisExpressionSyntax) && BoundOf(receiver, code) is Bound handed && HandedComponent(code, handed))
             {
                 if (HandedRefused(at, getter, known, handed, receiver) is string refused)
                     return refused;
-                entity = handed.EntityName;
+                Reach(getter);
+                Gives(known, at);
+                return handed.EntityName == null ? Standing(at, Reference(getter) + "() with " + handed.Name) : CalledAt(Reference(getter) + "()", handed.EntityName, at, handed.Name);
             }
             Reach(getter);
-            return Reference(getter) + "(" + string.Join(", ", HiddenArguments(known, on, at, entity)) + ")";
+            return Called(Reference(getter), known, Enumerable.Empty<string>(), at);
         }
 
         // A method's name as its author wrote it: a `get`'s is its property's.

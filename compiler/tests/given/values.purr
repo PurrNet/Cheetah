@@ -1,0 +1,43 @@
+// The value of a call that changes a loop's row, wherever an expression has it: what the row has at hand is changed, as by
+// the same call on a line of its own (compiler/tests/given_same.cmake)
+settings { title = "values"; }
+scene Main { }
+component Unit { int hp = 10; int ticks; }
+component Elite { int rank = 1; }
+singleton Tally { int all; int low; }
+int Unit_hit(int amount) given (mut Unit purrSelf) { purrSelf.hp -= amount; return purrSelf.hp; }
+int Elite_hit(int amount) given (Elite purrElite) { return Unit_hit(amount * purrElite.rank); }
+int Unit_hit_any(int amount) given (Entity<Unit> purrTarget) = Elite: Elite_hit, Unit_hit;
+event(EarlySpawned) Start(with Main) { Spawn(Unit); Spawn(Unit, Elite); }
+
+[Tick] system Drains(query (with Unit) every, mut Tally tally)
+{
+    foreach (var row in every)
+    {
+        tally.all += Unit_hit(1) at row.entity;
+        int left = Unit_hit_any(1) at row.entity;
+        if ((Unit_hit(1) at row.entity) < 5) tally.low += left;
+    }
+}
+
+// A loop in a function that is given as much as its list holds at first, and comes to need what is above its entity: what
+// the rows have at hand is still theirs
+component A { int n; int all; }
+component B { int n; }
+component C { int n; }
+component D { int n; }
+component E { int n; }
+component Bag { int size = 3; }
+int Bag_size() given (Bag bag) { return bag.size; }
+int A_all() given (A a, B b, C c, D d, E e, Entity<A> purrSelf, World world, query (with Bag) bags)
+{
+    mut int all = a.n + b.n + c.n + d.n + e.n;
+    foreach (var row in bags)
+    {
+        var above = world.ParentToWorld(purrSelf);
+        if (above.c3.x == 0.0) all += Bag_size() at row.entity;
+    }
+    return all;
+}
+[Tick] system Counts(mut A a) { a.all = A_all(); }
+event(EarlySpawned) Bags(with Main) { Spawn(A, B, C, D, E, Transform); Spawn(Bag); }

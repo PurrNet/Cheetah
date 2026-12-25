@@ -46,7 +46,7 @@ system Hopper_Steer(mut Transform transform, mut Hopper hopper, Time time, Unity
     if (playerInput.action6.up) hopper.held = 0.0;
     if (playerInput.action7 && hopper.jumps > 0) hopper.jumps += 100;
     hopper.held += playerInput.action8;
-    transform.position += Hopper_Forward(playerInput) * time.delta;
+    transform.position += Hopper_Forward() * time.delta;
 }
 
 scene Main { }
@@ -57,7 +57,7 @@ event(PlayerJoined joined) Game_AddPlayer()
     Spawn(Driver, Owner { player = joined.player });
 }
 
-float3 Hopper_Forward(UnityInput playerInput)
+float3 Hopper_Forward() given (UnityInput playerInput)
 {
     float fast = playerInput.action9 ? 2.0 : 1.0;
     return UnityVector3Normalized(float3(playerInput.action5.x, 0.0, playerInput.action5.y)) * fast;

@@ -421,6 +421,11 @@ namespace PurrNet.Cheetah.CSharp
             var routine = found[0];
             int given = arguments.Count - 1;
             string keep = $"Start it by its call and keep the result in a field (`Coroutine routine;`): `routine = StartCoroutine({name}(...));`. Stop it with `StopCoroutine(routine);`.";
+            if (Inherits && Overridable(routine) && Overriders(routine, type).FirstOrDefault() is INamedTypeSymbol over)
+            {
+                why = $"`{name}` can't be started by name, because `{over.Name}` overrides it. {keep}";
+                return null;
+            }
             if (routine.Parameters.Length > 1)
             {
                 why = $"`{written}` can pass one value at most, and `{name}` takes {routine.Parameters.Length}. {keep}";
@@ -529,11 +534,14 @@ namespace PurrNet.Cheetah.CSharp
             if (routine == null)
             {
                 RefuseAt(call, "PCS0508", why);
+                foreach (var named in code.Identity.GetMembers(name).OfType<IMethodSymbol>().Where(IsStoppable))
+                    ReachEach(named, code.Identity);
                 return null;
             }
             var original = routine.OriginalDefinition;
             Reach(original);
-            var passed = HiddenArguments(Known(original), code.Self.Name, call);
+            Gives(Known(original), call);
+            var passed = new List<string>();
             if (call.ArgumentList.Arguments.Count == 2)
             {
                 var value = call.ArgumentList.Arguments[1].Expression;
@@ -563,42 +571,8 @@ namespace PurrNet.Cheetah.CSharp
             if (helpers.ContainsKey(name))
                 return name;
             var at = coroutine.DeclaringSyntaxReferences[0].GetSyntax();
-            string signature = Outside(() => Signature(coroutine, at));
-            string own = PurrName(coroutine) + "(";
-            int open = signature.IndexOf(own, StringComparison.Ordinal);
-            int close = signature.LastIndexOf(')');
-            string parameters = signature.Substring(open + own.Length, close - open - own.Length);
-            // Each parameter's name is its last word, before a value it may be given. A coroutine that waits first is
-            // handed none of its queries (Identity.Clock, `WaitsFirst`), and nor is this
-            bool leaves = WaitsFirst(coroutine);
-            var names = new List<string>();
-            var kept = new List<string>();
-            int depth = 0, from = 0;
-            for (int i = 0; i <= parameters.Length; i++)
-            {
-                char c = i < parameters.Length ? parameters[i] : ',';
-                if (c == '(' || c == '<' || c == '[')
-                    depth++;
-                else if (c == ')' || c == '>' || c == ']')
-                    depth--;
-                else if (c == ',' && depth == 0)
-                {
-                    string one = parameters.Substring(from, i - from);
-                    if (leaves && one.Trim().StartsWith("query ", StringComparison.Ordinal))
-                        one = "";
-                    else if (one.Trim().Length > 0)
-                        kept.Add(one.Trim());
-                    int equals = one.IndexOf('=');
-                    if (equals >= 0)
-                        one = one.Substring(0, equals);
-                    one = one.Trim();
-                    if (one.Length > 0)
-                        names.Add(one.Substring(one.LastIndexOf(' ') + 1));
-                    from = i + 1;
-                }
-            }
             helpers[name] = $"// `{coroutine.Name}` started by its name (`StartCoroutine(nameof({coroutine.Name}))`): the tasks `StopCoroutine(nameof({coroutine.Name}))` ends\n" +
-                signature.Substring(0, open) + name + "(" + string.Join(", ", kept) + ")" + signature.Substring(close + 1) + "\n{\n    await " + QualifiedMethod(coroutine) + "(" + string.Join(", ", names) + ");\n}\n";
+                "async void " + name + "(" + Outside(() => Parameters(coroutine.Parameters, at)) + ")\n{\n    await " + QualifiedMethod(coroutine) + "(" + string.Join(", ", coroutine.Parameters.Select(p => p.Name)) + ");\n}\n";
             return name;
         }
 

@@ -62,14 +62,14 @@ system ARacer_Run(mut ARacer self, Time purrTime, mut UnrealMatchResult purrResu
     {
         return;
     }
-    ARacer_Place(purrMe, purrTime, purrResult, purrWorld);
+    ARacer_Place();
     Scene.Finish();
 }
 
-void ARacer_Place(Entity purrMe, Time purrTime, mut UnrealMatchResult purrResult, World purrWorld)
+void ARacer_Place() given (Entity purrMe, Time purrTime, mut UnrealMatchResult purrResult, World purrWorld)
 {
     purrResult.result.Placements.Add(FPlacement { Player = UnrealOwnerOf(purrWorld, purrMe), Time = purrTime.now });
-    if (ARacer_Leading(purrResult) == default)
+    if (ARacer_Leading() == default)
     {
         purrResult.result.Winner = UnrealOwnerOf(purrWorld, purrMe);
     }
@@ -77,7 +77,7 @@ void ARacer_Place(Entity purrMe, Time purrTime, mut UnrealMatchResult purrResult
     purrResult.result.Placements[0].Time += 0.5;
 }
 
-PlayerID ARacer_Leading(UnrealMatchResult purrResult)
+PlayerID ARacer_Leading() given (UnrealMatchResult purrResult)
 {
     return purrResult.result.Winner;
 }

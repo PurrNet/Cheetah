@@ -248,7 +248,7 @@ namespace PurrNet.Cheetah.CSharp
             string touch = code.TouchName;
             // A local one that reads another object of the match (its components, its tag, its place) asks the World,
             // which a local handler isn't handed: purrc would refuse the handler, so it is said here, with what to write
-            if (localCode && code.World != Access.None && code.WorldParameter == null)
+            if (localCode && code.WorldParameter == null && RunsAny(f => f.World != Access.None && f.WorldParameter == null))
                 Report(syntax.Identifier, "PCS0533", $"`{method.Name}` is Local, so it can't read another object of the match. Remove `Local`, set a field and read it in a [View] method: "
                     + (IsTriggerMessage(method.Name)
                         ? $"`[{OnMarkFor(method.Name)}] void {MessageSignature(method.Name)} {{ byPlayer = other.CompareTag(\"Player\"); }}`"

@@ -1,0 +1,8 @@
+// expect: this needs the Unit of the entity it is of, and a method can't be given anything
+// expect: make 'Of' a function
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+struct S { int x; int Of() { return Power(); } }

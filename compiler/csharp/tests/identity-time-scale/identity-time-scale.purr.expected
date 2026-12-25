@@ -68,10 +68,10 @@ component Stepper
 }
 
 [Tick]
-system Stepper_Update(mut Stepper stepper, Time time)
+system Stepper_Update(mut Stepper stepper)
 {
     stepper.age += 1;
-    if (stepper.age == 1) Stepper_Steps(stepper, time);
+    if (stepper.age == 1) Stepper_Steps();
 }
 
 component Stopwatch
@@ -88,7 +88,7 @@ system Stopwatch_Update(mut Stopwatch stopwatch)
     stopwatch.age += 1;
     if (stopwatch.age == stopwatch.startAt)
     {
-        Stopwatch_Seconds(stopwatch);
+        Stopwatch_Seconds();
         this.Send(Stopwatch_Later_Invoked { seconds = 0.1 });
     }
 }
@@ -170,15 +170,15 @@ system Waiter_Update(mut Waiter waiter)
     waiter.age += 1;
     if (waiter.age == 1)
     {
-        Waiter_Seconds(waiter);
-        Waiter_Fixed(waiter);
-        Waiter_Real(waiter);
+        Waiter_Seconds();
+        Waiter_Fixed();
+        Waiter_Real();
         this.Send(Waiter_Later_Invoked { seconds = 0.1 });
         this.Send(Waiter_Repeat_Repeated { seconds = 0.1, every = 0.1 });
     }
 }
 
-async void Stepper_Steps(mut Stepper stepper, Time time)
+async void Stepper_Steps() given (mut Stepper stepper, Time time)
 {
     while (true)
     {
@@ -187,7 +187,7 @@ async void Stepper_Steps(mut Stepper stepper, Time time)
         stepper.stepped += time.delta;
         stepper.stepDelta = time.delta;
         stepper.stepNow = time.now;
-        Stepper_Pace(stepper, time);
+        Stepper_Pace();
         await Wait.Ticks(1);
         stepper.frames += 1;
         stepper.framed += time.delta;
@@ -196,18 +196,18 @@ async void Stepper_Steps(mut Stepper stepper, Time time)
     }
 }
 
-async void Stopwatch_Seconds(mut Stopwatch stopwatch)
+async void Stopwatch_Seconds() given (mut Stopwatch stopwatch)
 {
     await Wait.Seconds(0.1);
     stopwatch.secondsAfter = stopwatch.age - stopwatch.startAt;
 }
 
-void Stopwatch_Later(mut Stopwatch stopwatch)
+void Stopwatch_Later() given (mut Stopwatch stopwatch)
 {
     stopwatch.invokedAfter = stopwatch.age - stopwatch.startAt;
 }
 
-async void Waiter_Seconds(mut Waiter waiter)
+async void Waiter_Seconds() given (mut Waiter waiter)
 {
     await Wait.Seconds(0.1);
     waiter.secondsAt = waiter.age;
@@ -215,7 +215,7 @@ async void Waiter_Seconds(mut Waiter waiter)
     waiter.fieldAt = waiter.age;
 }
 
-async void Waiter_Fixed(mut Waiter waiter)
+async void Waiter_Fixed() given (mut Waiter waiter)
 {
     await Wait.Ticks(1);
     waiter.nullAt = waiter.age;
@@ -223,24 +223,24 @@ async void Waiter_Fixed(mut Waiter waiter)
     waiter.fixedAt = waiter.age;
 }
 
-async void Waiter_Real(mut Waiter waiter)
+async void Waiter_Real() given (mut Waiter waiter)
 {
     await Wait.UnscaledSeconds(0.1);
     waiter.realAt = waiter.age;
 }
 
-void Waiter_Later(mut Waiter waiter)
+void Waiter_Later() given (mut Waiter waiter)
 {
     waiter.invokedAt = waiter.age;
 }
 
-void Waiter_Repeat(mut Waiter waiter)
+void Waiter_Repeat() given (mut Waiter waiter)
 {
     waiter.repeats += 1;
     waiter.lastRepeatAt = waiter.age;
 }
 
-void Stepper_Pace(mut Stepper stepper, Time time)
+void Stepper_Pace() given (mut Stepper stepper, Time time)
 {
     stepper.paced += time.delta;
 }
@@ -250,10 +250,10 @@ event Stopwatch_Later_Invoked
     float seconds;
 }
 
-async event(Stopwatch_Later_Invoked invoked) Stopwatch_Later_Invoke(mut Stopwatch stopwatch)
+async event(Stopwatch_Later_Invoked invoked) Stopwatch_Later_Invoke(with Stopwatch)
 {
     await Wait.Seconds(invoked.seconds);
-    Stopwatch_Later(stopwatch);
+    Stopwatch_Later();
 }
 
 event Waiter_Later_Invoked
@@ -261,10 +261,10 @@ event Waiter_Later_Invoked
     float seconds;
 }
 
-async event(Waiter_Later_Invoked invoked) Waiter_Later_Invoke(mut Waiter waiter)
+async event(Waiter_Later_Invoked invoked) Waiter_Later_Invoke(with Waiter)
 {
     await Wait.Seconds(invoked.seconds);
-    Waiter_Later(waiter);
+    Waiter_Later();
 }
 
 event Waiter_Repeat_Repeated
@@ -273,12 +273,12 @@ event Waiter_Repeat_Repeated
     float every;
 }
 
-async event(Waiter_Repeat_Repeated invoked) Waiter_Repeat_Repeat(mut Waiter waiter)
+async event(Waiter_Repeat_Repeated invoked) Waiter_Repeat_Repeat(with Waiter)
 {
     await Wait.Seconds(invoked.seconds);
     while (true)
     {
-        Waiter_Repeat(waiter);
+        Waiter_Repeat();
         await Wait.Seconds(invoked.every);
     }
 }

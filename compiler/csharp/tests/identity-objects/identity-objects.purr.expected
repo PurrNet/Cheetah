@@ -59,7 +59,7 @@ system Gun_Keeps(mut Gun gun, World world)
 {
     var above = world.Parent(this);
     if (above != default) gun.at = world.LocalToWorld(above).c3.xyz;
-    Entity nearest = Gun_Nearest(gun, world, gun.muzzle, gun.spawnPoint);
+    Entity nearest = Gun_Nearest(gun.muzzle, gun.spawnPoint);
     gun.muzzle = nearest;
     gun.spawnPoint = gun.owner;
     gun.waypoints.Add(this);
@@ -88,7 +88,7 @@ system Health_Mend(mut Health health)
     health.hp += 1;
 }
 
-Entity Gun_Nearest(Gun gun, World world, Entity a, Entity b)
+Entity Gun_Nearest(Entity a, Entity b) given (Gun gun, World world)
 {
     return Math.LengthSq((world.LocalToWorld(a).c3.xyz - gun.at)) < Math.LengthSq((world.LocalToWorld(b).c3.xyz - gun.at)) ? a : b;
 }

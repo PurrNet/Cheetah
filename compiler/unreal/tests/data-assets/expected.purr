@@ -133,43 +133,43 @@ event(EarlySpawned) ABolt_Loosed(ABolt self, Transform purrPlace)
 }
 
 [Tick]
-system ABuyer_Think(mut ABuyer self, Transform purrPlace, Time purrTime)
+system ABuyer_Think(ABuyer self, Time purrTime)
 {
     if (purrTime.tick != 2)
     {
         return;
     }
-    ABuyer_Work(self);
-    ABuyer_Fire(self, purrPlace);
+    ABuyer_Work();
+    ABuyer_Fire();
     foreach (var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
 }
 
-void ABuyer_Say(string What, mut ABuyer self)
+void ABuyer_Say(string What) given (mut ABuyer self)
 {
     self.Said.Add(What);
 }
 
-void ABuyer_Work(mut ABuyer self)
+void ABuyer_Work()
 {
-    ABuyer_Reads(self);
-    ABuyer_Guns(self);
-    ABuyer_Shops(self);
+    ABuyer_Reads();
+    ABuyer_Guns();
+    ABuyer_Shops();
 }
 
-void ABuyer_Reads(mut ABuyer self)
+void ABuyer_Reads() given (ABuyer self)
 {
     if (self.Item == default)
     {
-        ABuyer_Say($"{((self.Gun != default ? self.Gun.purrName : "None"))} has no item", self);
+        ABuyer_Say($"{((self.Gun != default ? self.Gun.purrName : "None"))} has no item");
         return;
     }
-    ABuyer_Say($"{self.Item.purrName}: {self.Item.Title} costs {self.Item.Price} and weighs {double(self.Item.Weight):F1}", self);
-    ABuyer_Say($"{((self.Item.purrClass == 3 ? UArmoryBow_Kind(self.Item) : self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Kind(self.Item) : self.Item.purrClass == 4 ? UArmoryPotion_Kind(self.Item) : ""))}, two for {((self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Cost(self.Item, 2) : UArmoryItem_Cost(self.Item, 2)))}, upgrades {UArmoryItem_Upgrades(self.Item)}, affordable {(UArmoryItem_Affordable(self.Item, self.Gold) ? 1 : 0)}", self);
+    ABuyer_Say($"{self.Item.purrName}: {self.Item.Title} costs {self.Item.Price} and weighs {double(self.Item.Weight):F1}");
+    ABuyer_Say($"{((self.Item.purrClass == 3 ? UArmoryBow_Kind(self.Item) : self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Kind(self.Item) : self.Item.purrClass == 4 ? UArmoryPotion_Kind(self.Item) : ""))}, two for {((self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Cost(self.Item, 2) : UArmoryItem_Cost(self.Item, 2)))}, upgrades {UArmoryItem_Upgrades(self.Item)}, affordable {(UArmoryItem_Affordable(self.Item, self.Gold) ? 1 : 0)}");
     UArmoryItem Next = self.Item.Upgrade != default ? self.Item.Upgrade : self.Item;
-    ABuyer_Say($"next {Next.purrName}, the same {((Next == self.Item) ? 1 : 0)}, a badge {(self.Badge != default ? 1 : 0)}, alike {((self.Badge == self.Other) ? 1 : 0)}", self);
+    ABuyer_Say($"next {Next.purrName}, the same {((Next == self.Item) ? 1 : 0)}, a badge {(self.Badge != default ? 1 : 0)}, alike {((self.Badge == self.Other) ? 1 : 0)}");
     mut int Sum = 0;
     if (self.Item.purrClass >= 2 && self.Item.purrClass <= 3)
     {
@@ -187,35 +187,35 @@ void ABuyer_Reads(mut ABuyer self)
     {
         UArmoryItem_Tally(Next, Sum, 10);
     }
-    ABuyer_Say($"tallied {Sum}, parts {self.Item.Parts.count}", self);
+    ABuyer_Say($"tallied {Sum}, parts {self.Item.Parts.count}");
     foreach (var Part in self.Item.Parts)
     {
-        ABuyer_Say($"a part {Part.Title} of {Part.Count}", self);
+        ABuyer_Say($"a part {Part.Title} of {Part.Count}");
     }
 }
 
-void ABuyer_Guns(mut ABuyer self)
+void ABuyer_Guns() given (ABuyer self)
 {
     UArmoryItem AsGun = (self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? self.Item : default);
-    ABuyer_Say($"a gun {((AsGun != default) ? 1 : 0)}, a bow {((self.Item.purrClass == 3) ? 1 : 0)}, a potion {((self.Item.purrClass == 4) ? 1 : 0)}", self);
+    ABuyer_Say($"a gun {((AsGun != default) ? 1 : 0)}, a bow {((self.Item.purrClass == 3) ? 1 : 0)}, a potion {((self.Item.purrClass == 4) ? 1 : 0)}");
     {
         UArmoryItem Potion = (self.Item.purrClass == 4 ? self.Item : default);
         if (Potion != default)
         {
-            ABuyer_Say($"sips {Potion.UArmoryPotion_Uses}", self);
+            ABuyer_Say($"sips {Potion.UArmoryPotion_Uses}");
         }
     }
     if (AsGun == default)
     {
         return;
     }
-    ABuyer_Say($"shots {AsGun.UArmoryGun_Uses}, two hands {((AsGun.UArmoryGun_Grip == EGrip.TwoHands) ? 1 : 0)}, damage {double(UArmoryGun_Damage(AsGun, 20)):F1}, first {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, muzzle {double(AsGun.UArmoryGun_Muzzle.x):F0}", self);
+    ABuyer_Say($"shots {AsGun.UArmoryGun_Uses}, two hands {((AsGun.UArmoryGun_Grip == EGrip.TwoHands) ? 1 : 0)}, damage {double(UArmoryGun_Damage(AsGun, 20)):F1}, first {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, muzzle {double(AsGun.UArmoryGun_Muzzle.x):F0}");
     mut List<FCharge> Mine = AsGun.UArmoryGun_Charges;
     Mine[0].Damage = 1;
-    ABuyer_Say($"a copy {double(Mine[0].Damage):F1}, the asset's {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, past the end {double(((9) >= 0 && (9) < AsGun.UArmoryGun_Charges.count) ? AsGun.UArmoryGun_Charges[9].Damage : -1.0):F1}", self);
+    ABuyer_Say($"a copy {double(Mine[0].Damage):F1}, the asset's {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, past the end {double(((9) >= 0 && (9) < AsGun.UArmoryGun_Charges.count) ? AsGun.UArmoryGun_Charges[9].Damage : -1.0):F1}");
 }
 
-void ABuyer_Shops(mut ABuyer self)
+void ABuyer_Shops() given (mut ABuyer self)
 {
     mut int Total = 0;
     foreach (var One in self.Shop)
@@ -234,26 +234,26 @@ void ABuyer_Shops(mut ABuyer self)
     {
         return purrA1.Price < purrB1.Price;
     }
-    ABuyer_Say($"a shop of {self.Shop.count}, all for {Total}, the dearest was {Most}, now {self.Shop[0].Title} first", self);
-    ABuyer_Buy(self.Shop[0], 2, self);
-    ABuyer_Buy(self.Shop[self.Shop.count - 1], 1, self);
+    ABuyer_Say($"a shop of {self.Shop.count}, all for {Total}, the dearest was {Most}, now {self.Shop[0].Title} first");
+    ABuyer_Buy(self.Shop[0], 2);
+    ABuyer_Buy(self.Shop[self.Shop.count - 1], 1);
 }
 
-void ABuyer_Fire(mut ABuyer self, Transform purrPlace)
+void ABuyer_Fire() given (mut ABuyer self, Transform purrPlace)
 {
     self.Gun = self.Gun != default ? self.Gun : (self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? self.Item : default);
     if ((self.Gun != default) && (self.Gun.UArmoryGun_Bolt != default))
     {
-        Spawn(self.Gun.UArmoryGun_Bolt, ABolt { From = self.Gun, Hurts = UArmoryGun_Damage(self.Gun, 5) }, Transform { localPosition = purrPlace.position + self.Gun.UArmoryGun_Muzzle });
+        Spawn(self.Gun.UArmoryGun_Bolt, ABolt { From = self.Gun, Hurts = UArmoryGun_Damage(self.Gun, 5) }, Transform { localPosition = purrPlace.localPosition + self.Gun.UArmoryGun_Muzzle });
     }
 }
 
-void ABuyer_Buy(UArmoryItem What, int Count, mut ABuyer self)
+void ABuyer_Buy(UArmoryItem What, int Count) given (mut ABuyer self)
 {
     int Cost = What != default ? (What.purrClass >= 2 && What.purrClass <= 3 ? UArmoryGun_Cost(What, Count) : UArmoryItem_Cost(What, Count)) : 0;
     if (What == default || (Cost > self.Gold))
     {
-        ABuyer_Say("no sale", self);
+        ABuyer_Say("no sale");
         return;
     }
     self.Gold -= Cost;
@@ -261,11 +261,11 @@ void ABuyer_Buy(UArmoryItem What, int Count, mut ABuyer self)
     UArmoryItem purrAt2 = What;
     self.Bag[purrAt2] += purrRight1;
     self.Gun = (What.purrClass >= 2 && What.purrClass <= 3 ? What : default);
-    ABuyer_Say($"bought {self.Bag[What]} of {What.Title}, {self.Gold} left, a gun {((self.Gun != default) ? 1 : 0)}", self);
+    ABuyer_Say($"bought {self.Bag[What]} of {What.Title}, {self.Gold} left, a gun {((self.Gun != default) ? 1 : 0)}");
 }
 
-command(UArmoryItem What, int Count) ABuyer_Order(PlayerID Sender, mut ABuyer self)
+command(UArmoryItem What, int Count) ABuyer_Order(PlayerID Sender, with ABuyer)
 {
-    ABuyer_Buy(What, Count, self);
+    ABuyer_Buy(What, Count);
 }
 

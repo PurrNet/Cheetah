@@ -197,7 +197,7 @@ system Tower_Read(mut Tower tower, World world)
 system Tower_ReadChain(mut Tower tower, World world)
 {
     var target = world.Get<Enemy>(tower.target);
-    tower.seen = world.Get<Enemy>(target.next).health + Enemy_Left(target, 2);
+    tower.seen = world.Get<Enemy>(target.next).health + (Enemy_Left(2) at tower.target with target);
 }
 
 [Tick]
@@ -229,7 +229,7 @@ system Tower_Tests(mut Tower tower, World world)
     if (!world.Has<Enemy>(tower.target)) tower.seen = 0;
     if (world.Has<Enemy>(tower.target)) tower.seen += 1;
     if (!world.HasPrevious<Enemy>(tower.target)) tower.seen = 0;
-    if (world.TryGet<Enemy>(tower.target, out var target) && Enemy_IsDead(target)) tower.target = default;
+    if (world.TryGet<Enemy>(tower.target, out var target) && (Enemy_IsDead() at tower.target with target)) tower.target = default;
 }
 
 [Tick]
@@ -394,25 +394,19 @@ system Tower_Turn(Transform transform, Tower tower, mut World world)
 [Tick]
 system Tower_WriteCall(Tower tower, mut World world)
 {
-    world.Edit<Enemy>(tower.target, target)
-    {
-        Enemy_Hit(target, tower.power);
-    }
+    Enemy_Hit(tower.power) at tower.target;
 }
 
 [Tick]
 system Tower_WriteMaybe(Tower tower, mut World world)
 {
-    world.Edit<Enemy>(Maybe(tower.target), target)
-    {
-        Enemy_Hit(target, tower.power);
-    }
+    Enemy_Hit(tower.power) at Maybe(tower.target);
 }
 
 [Tick]
 system Tower_WriteHelper(mut Tower tower, mut World world)
 {
-    if (!Game_Alive(world, tower.target)) return;
+    if (!Game_Alive(tower.target)) return;
     tower.seen = Game_Worth(world.Get<Enemy>(tower.target));
     world.Edit<Enemy>(tower.target, target)
     {
@@ -424,7 +418,7 @@ system Tower_WriteHelper(mut Tower tower, mut World world)
 system Tower_WriteThrough(Tower tower, mut World world)
 {
     if (tower.cooldown > 0) return;
-    Tower_Wound(tower, world, int((tower.power * Math.Sqrt(tower.reach))));
+    Tower_Wound(int((tower.power * Math.Sqrt(tower.reach))));
 }
 
 [Tick]
@@ -470,7 +464,7 @@ system Tower_OthersMove(Tower tower, mut World world)
 [Tick]
 system Tower_Entities(Tower tower, World world)
 {
-    if (world.TryGet<Enemy>(tower.target, out var target) && Enemy_IsDead(target))
+    if (world.TryGet<Enemy>(tower.target, out var target) && (Enemy_IsDead() at tower.target with target))
     {
         tower.target.Send(Shot { victim = tower.other, damage = tower.power });
         tower.target.Remove(Armor);
@@ -523,22 +517,22 @@ event Shot
     int damage;
 }
 
-int Enemy_Left(Enemy enemy, int after)
+int Enemy_Left(int after) given (Enemy enemy)
 {
     return enemy.health - after;
 }
 
-bool Enemy_IsDead(Enemy enemy)
+bool Enemy_IsDead() given (Enemy enemy)
 {
     return enemy.health <= 0;
 }
 
-void Enemy_Hit(mut Enemy enemy, int damage)
+void Enemy_Hit(int damage) given (mut Enemy enemy)
 {
     enemy.health -= damage > enemy.armor ? damage - enemy.armor : 0;
 }
 
-bool Game_Alive(World world, Entity<Enemy> enemy)
+bool Game_Alive(Entity<Enemy> enemy) given (World world)
 {
     return world.TryGet<Enemy>(enemy, out var enemy2) && enemy2.health > 0;
 }
@@ -553,7 +547,7 @@ void Game_Weaken(mut Enemy enemy, int by)
     enemy.armor -= by;
 }
 
-void Tower_Wound(Tower tower, mut World world, int damage)
+void Tower_Wound(int damage) given (Tower tower, mut World world)
 {
     world.Edit<Enemy>(Maybe(tower.target), target)
     {

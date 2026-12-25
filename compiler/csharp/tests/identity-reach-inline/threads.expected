@@ -1,1 +1,2 @@
+Drawer_Draws (per entity): on one thread: it edits Pile through its World, on any entity, and Pile holds text, lists or grids
 Hand_Play (per entity): on one thread: it edits Deck through its World, on any entity, and it changes text, lists or grids

@@ -18,7 +18,7 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Calls ----
 
         // An identity handed to a method that reads and writes its fields: the component, as the code holds it.
-        string ComponentArgument(ExpressionSyntax e, IParameterSymbol parameter)
+        string ComponentArgument(ExpressionSyntax e, IParameterSymbol parameter, Dispatcher through = null)
         {
             var held = HeldOf(e, code);
             if (held == null)
@@ -34,7 +34,8 @@ namespace PurrNet.Cheetah.CSharp
                 editNames++;
                 return edit.Name;
             }
-            bool writes = Known(parameter.ContainingSymbol as IMethodSymbol) is Facts callee && callee.Aliases.TryGetValue(parameter, out var handed) && handed.Use == Access.Write;
+            bool writes = through != null ? through.Cases.Any(c => BodyBound(c, parameter)?.Use == Access.Write)
+                : Known(parameter.ContainingSymbol as IMethodSymbol) is Facts callee && callee.Aliases.TryGetValue(parameter, out var handed) && handed.Use == Access.Write;
             if (writes)
                 return RefuseAt(e, "PCS0528", held.Previous
                     ? $"`{parameter.ContainingSymbol.Name}` changes its `{parameter.Type.Name}`, and `{e}` is the entity as the tick started, which can't change. Pass the current entity."
@@ -116,100 +117,92 @@ namespace PurrNet.Cheetah.CSharp
                 : world + (previous ? ".GetPrevious<" : ".Get<") + name + ">(" + entity + ")";
         }
 
-        // A method of an identity called for another entity (`target.Hit(2)`, a row's): it is handed that entity's
-        // component, and the entity where it uses it.
+        // A method of an identity called for another entity (`target.Hit(2)`, a row's): a call `at` that entity, whose
+        // components are purrc's to read or change through the World (Identity.Given).
         string ThroughCall(InvocationExpressionSyntax call, IMethodSymbol method, IMethodSymbol original, Facts callee, Held held, ExpressionSyntax receiver) =>
-            ThroughCall(call, original, callee, held, receiver, null, () => CallArguments(call, method));
+            ThroughCall(call, original, callee, held, receiver, d => CallArguments(call, method, d));
 
-        // ...and a property's `get` that is a function, read for another entity: `given` is that entity's component,
-        // as the read has it already.
-        string ThroughCall(SyntaxNode call, IMethodSymbol original, Facts callee, Held held, ExpressionSyntax receiver, string given, Func<IEnumerable<string>> arguments)
+        // ...and a property's `get` that is a function, read for another entity.
+        string ThroughCall(SyntaxNode call, IMethodSymbol original, Facts callee, Held held, ExpressionSyntax receiver, Func<Dispatcher, IEnumerable<string>> arguments)
         {
             string owner = original.ContainingType.Name;
             bool got = original.MethodKind == MethodKind.PropertyGet;
+            // A row's `[Previous]` component: its entity as the tick started
+            if (held.Kind == Hold.Row && !held.Previous && model.GetSymbolInfo(held.Entity).Symbol is IFieldSymbol row && Has(row, "Previous"))
+                held = new Held { Kind = Hold.Row, Type = held.Type, Entity = held.Entity, Previous = true };
             string name = got ? original.AssociatedSymbol.Name : original.Name;
-            // A task started for another entity is started in an Edit of it (Identity.Clock); through a call that picks
-            // the entity's class, not yet (Identity.Inherit)
-            if (PickedTaskRefused(call, original, held, receiver, name) is string picked)
-                return picked;
             // One whose body turns on the entity's class, or is another class's (Identity.Inherit): checked before
             // `callee == null` so calls to `abstract` methods through a base reference dispatch cleanly!
             if (DispatchCall(call, original, held, receiver, arguments) is string dispatched)
                 return dispatched;
             if (callee == null)
                 return RefuseAt(call, "PCS0513", $"`{name}` has no code the simulation can run. Give it a body.");
-            if (TaskThroughRefused(call, original, held, receiver, name, owner) is string started)
-                return started;
-            // What it reaches of its entity beside its own fields is that entity's: read through the World, or changed in
-            // the Edit the call is in (Beyond, below)
             var beyond = BeyondOf(callee);
-            // One that changes the entity inside a larger expression (`hand.Add(deck.Draw())`): made in an Edit on the
-            // line before, into a local the line reads (Identity.Before)
-            if (!got && call is InvocationExpressionSyntax invoked && ChangesBefore(invoked, held, callee.Self != null && callee.Self.Use == Access.Write, beyond))
-                return Before(invoked, original, callee, receiver, name, beyond) ?? "default";
-            if (beyond.Count > 0 && BeyondRefused(call, callee, beyond, held, receiver, name, owner, got) is string refusedBeyond)
-                return refusedBeyond;
             // The devices this code is handed are its own entity's owner's (Identity.Input)
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{owner}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` uses the owning player's view time, which is only available here for this object, not `{receiver}`. Call it in a [Simulate] method of `{owner}`, or pass `ViewTime`.");
-            bool writes = callee.Self != null && callee.Self.Use == Access.Write;
-            // Its class's component, where the body uses it: one that reads none (`ball.Rising()` reading only its body)
-            // reads nothing of it here
-            bool uses = callee.Self != null && callee.Self.Use != Access.None;
-            string component = null;
-            if (held.Kind == Hold.Reference)
+            bool changes = callee.Self != null && callee.Self.Use == Access.Write;
+            // The entity as the tick started: nothing of it changes, and only its own values are kept, no place in the world
+            if (held.Previous)
             {
-                var edit = EditingOf(held);
-                if (edit == null && writes)
-                    return RefuseAt(call, "PCS0528", held.Previous
-                        ? $"`{name}` changes its `{owner}`, and `{receiver}` is the entity as the tick started, which can't change. Call it on the current entity."
-                        : $"`{name}` changes another entity's `{owner}`, so call it on its own line, `{receiver}.{name}(...);`, then read the result.");
-                if (uses)
-                    component = given ?? ReferenceComponent(held, call);
-            }
-            else
-            {
-                // (...but this machine's code changes its rows' [Local] fields where they are: LocalRows)
-                bool changedRow = held.Kind == Hold.Found && held.Variable != null && code.Found.TryGetValue(held.Variable, out var rows) && rows.Changed;
-                if (writes && !changedRow)
-                    return RefuseAt(call, "PCS0522", $"`{name}` changes its `{owner}`, and a query's rows are read-only. Loop with `foreach (var found in FindAll<{owner}>())`, or use `world.Edit({receiver.ToString().Split('.')[0]}.entity, (ref {owner} changed) => {{ ... }})`.");
-                if (uses)
-                    component = given ?? ComponentText(held, receiver);
+                string now = $"`{NamedBy(receiver)}.{name}(...)`";
+                if (changes || beyond.FirstOrDefault(b => b.Use == Access.Write) is OwnPart)
+                    return RefuseAt(call, "PCS0528", $"`{name}` changes {(changes ? $"its `{owner}`" : BeyondSaid(beyond.First(b => b.Use == Access.Write)))}, and `{receiver}` is the entity as the tick started, which can't change. Use {now}.");
+                if (callee.Placed)
+                    return RefuseAt(call, "PCS0515", $"`{name}` reads its place in the world, and `{receiver}` only has its local place as the tick started. Use {now}, or read `transform.localPosition` in `{name}`.");
+                if (IsEnumerator(original.ReturnType) || StartsTasks(original))
+                    return RefuseAt(call, "PCS0508", $"`{name}` {(IsEnumerator(original.ReturnType) ? "is a coroutine" : "starts a coroutine")}, and `{receiver}` is the entity as the tick started, which nothing runs for. Use {now}.");
             }
             Reach(original);
-            var passed = new List<string>();
-            // ...in the order a function is handed them (HiddenParameters): its Transform, Godot body/char/layers, its own component, the others
-            var handed = beyond.Count == 0 ? null : BeyondHanded(call, beyond, held, receiver, name, IsEnumerator(original.ReturnType) || StartsTasks(original));
-            if (callee.Transform != Access.None)
-                passed.Add(handed[""]);
-            if (IsGodotHost)
-                GodotEachBinding(callee, (raw, _, __) => passed.Add(handed[raw]));
-            if (callee.ChunksStreaming != Access.None)
-                passed.Add("chunksStreaming");
-            if (uses)
-                passed.Add(component);
-            foreach (var other in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                passed.Add(handed[ComponentName(other.Type)]);
-            if (callee.Time && callee.TimeParameter == null)
-                passed.Add(code.TimeName);
-            if (PhysicsHanded(callee))
-                passed.Add(code.PhysicsName);
-            if (Physics2DHanded(callee))
-                passed.Add(code.Physics2DName);
-            if (callee.World != Access.None && callee.WorldParameter == null)
-                passed.Add(code.WorldName);
-            if (callee.Entity)
-                passed.Add(EntityOf(held, call));
-            // What is above that entity, for a place in the world (Places): asked of the World for it
-            if (callee.AboveHanded)
-                passed.Add(TheWorld(call) + ".ParentToWorld(" + EntityOf(held, call) + ")");
             LentAtOnce(callee, call);
-            passed.AddRange(SharedArguments(callee));
-            passed.AddRange(arguments());
-            return Reference(original) + "(" + string.Join(", ", passed) + ")";
+            // `world.Edit(target, (ref Enemy enemy) => enemy.Hit(2))`: what the block has, and nothing else of its entity
+            if (held.Kind == Hold.Edited)
+            {
+                if (beyond.Count > 0 || callee.Entity)
+                    return RefuseAt(call, "PCS0522", $"`{name}` uses {(beyond.Count > 0 ? BeyondSaid(beyond[0]) : "its entity")}, which this Edit can't reach from `{receiver}`. Call `{name}` on a reference to the entity.");
+                return Standing(call, Reference(original) + "(" + string.Join(", ", arguments(null)) + ") with " + held.Variable.Name);
+            }
+            if (JustMade(held, call))
+                return "default";
+            // Another entity's Transform changed keeps the method on one thread (Costs says it where the Edit is the
+            // Transform's own; a coroutine's start is said there: PCS0915)
+            var edit = EntityEditing(held);
+            if (beyond.Any(b => b.RawComponent == null && b.Type == null && b.Use == Access.Write) && (edit == null || !edit.Of.Transform) && !IsEnumerator(original.ReturnType) && !StartsTasks(original)
+                && code != null && Threaded)
+                ReportThread(call, "PCS0903", MovedWords(name, receiver));
+            ReadsBeyond(call, beyond, held, receiver, name);
+            // A read of its class's component that others around it make too is made once for all of them (Identity.Shared)
+            // (a task runs for the entity itself, never for a copy of its component)
+            string with = edit == null && !changes && !OfTasks(original) && callee.Self != null && callee.Self.Use == Access.Read && held.Kind == Hold.Reference ? ReferenceComponent(held, call) : null;
+            return CallAt(Reference(original) + "(" + string.Join(", ", arguments(null)) + ")", held, call, edit, with);
         }
+
+        // A coroutine, or a method that starts one: what it takes is its entity's own
+        bool OfTasks(IMethodSymbol method) => IsEnumerator(method.ReturnType) || StartsTasks((method.ReducedFrom ?? method).OriginalDefinition);
+
+        // `F(...) at` the entity a reference or a row names: in an Edit of that entity, the entity that Edit is of, whose
+        // component purrc has there
+        string CallAt(string text, Held held, SyntaxNode call, Editing edit, string with = null)
+        {
+            // One that changes the entity where it is written, in no Edit of the lowering's: what it costs is said as an
+            // Edit's is
+            if (edit == null && call is InvocationExpressionSyntax made && model.GetSymbolInfo(made).Symbol is IMethodSymbol method && (OfTasks(method) || CallWrites(made, method).Any(w => !w.Handed && w.Held.Transform == held.Transform && (w.Held.Entity == held.Entity || SameKey(w.Held, held)))))
+            {
+                if (ParallelEditRefused(call, TypeText(held)))
+                    return "default";
+                Costs(held, new[] { call }, inline: true);
+            }
+            string entity = edit?.Entity ?? LoopedEntity(held) ?? EntityOf(held, call);
+            return CalledAt(text, held.Previous ? "Previous(" + entity + ")" : entity, call, with ?? (edit != null && !edit.Reads && !edit.Of.Transform && Same(edit.Of.Type, held.Type) ? edit.Name : null));
+        }
+
+        // The entity of a query's row in the loop over it, whose row in Purr has it whether or not the C# row asks for it: a
+        // call is for it, and hands the developer nothing. Null for any other
+        string LoopedEntity(Held held) =>
+            held.Kind == Hold.Row && held.Entity is MemberAccessExpressionSyntax row && model.GetSymbolInfo(row.Expression).Symbol is ILocalSymbol local
+                && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax ? Expression(row.Expression) + ".entity" : null;
 
         // ---- A component a function is handed, and its entity ----
 
@@ -298,7 +291,7 @@ namespace PurrNet.Cheetah.CSharp
             string name = NameSaid(original), function = NameSaid(code.Method), type = handed.Type.Name;
             string what = callee.Transform != Access.None ? "`transform`"
                 : callee.Components.FirstOrDefault(b => b.Parameter == null && b.Use != Access.None) is Bound other ? $"`{other.Type.Name}`"
-                : callee.AboveHanded ? "place in the world"
+                : callee.Placed ? "place in the world"
                 : null;
             if (what != null)
                 return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
@@ -318,9 +311,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (BaseIdentity(handed.Type) == null && !HasSubclasses(handed.Type) && Same(original.ContainingType, handed.Type))
                 return null;
-            // (Each body it may run is the simulation's all the same: nothing they do is plain C#)
-            foreach (var each in Subtree(handed.Type))
-                Reach(Resolve(each, original));
+            ReachEach(original, handed.Type);
             string function = NameSaid(code.Method);
             return RefuseAt(call, "PCS0522", $"`{NameSaid(original)}` depends on the object's class, and `{function}` only gets the `{handed.Type.Name}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
         }
@@ -358,8 +349,6 @@ namespace PurrNet.Cheetah.CSharp
             return list;
         }
 
-        string BeyondText(OwnPart b) => b.RawComponent ?? (b.Type == null ? "Transform" : ComponentName(b.Type));
-
         // The facts': a call for another entity (a reference, a row) reaches what its body reaches beyond its class's
         // fields, of that entity, through the World. Its class's entities need what the body needs (NeedsOf).
         readonly HashSet<IMethodSymbol> calledForAnother = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
@@ -369,14 +358,6 @@ namespace PurrNet.Cheetah.CSharp
             if (through == null || through.Kind == Hold.Own || through.Kind == Hold.Lookup)
                 return false;
             bool changed = calledForAnother.Add(callee.Method);
-            // A body that reads its place in the world and changes nothing of its Transform is handed a copy, which
-            // Purr's `position` can't place: it asks the World for its entity's (PlacedThroughWorld)
-            if (PlacedThroughWorld(callee))
-            {
-                changed |= !callee.Entity;
-                callee.Entity = true;
-                changed |= Raise(ref callee.World, Access.Read);
-            }
             foreach (var b in BeyondOf(callee))
             {
                 if (b.RawComponent != null)
@@ -384,35 +365,9 @@ namespace PurrNet.Cheetah.CSharp
                 else
                     changed |= Reached(f, new Held { Kind = Hold.Reference, Type = b.Type, Transform = b.Type == null, Entity = through.Entity, Variable = through.Variable, Previous = through.Previous }, b.Use);
             }
-            if (callee.AboveHanded)
-                changed |= Raise(ref f.World, Access.Read);
             changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
             return changed;
         }
-
-        // A method of its own a method called for another entity calls (`Die()` in `enemy.TakeDamage(10)`) runs for that
-        // entity too, handed what its caller was: a copy of the entity's Transform where the caller only reads it, so it
-        // reads its place in the world as the caller would (PlacedThroughWorld). One that changes it hands on its Edit's.
-        bool ReachedThrough(Facts f, Facts callee)
-        {
-            if (callee.Entry || callee.Transform == Access.None || f.Transform != Access.Read || !calledForAnother.Contains(f.Method))
-                return false;
-            bool changed = calledForAnother.Add(callee.Method);
-            if (PlacedThroughWorld(callee))
-            {
-                changed |= !callee.Entity;
-                callee.Entity = true;
-                changed |= Raise(ref callee.World, Access.Read);
-            }
-            return changed;
-        }
-
-        // A method called for another entity that reads its own place in the world and changes nothing of its Transform
-        // (`Vector3.Distance(transform.position, ...)` in `enemy.Alert()`): what the call hands it is a copy of that
-        // entity's Transform, as the World has it, and Purr's `position` is the place of a Transform held with its
-        // entity. It reads `world.LocalToWorld(entity).c3.xyz` instead, the same bits, for every caller.
-        bool PlacedThroughWorld(Facts f) =>
-            f != null && f.Positioned && f.Transform == Access.Read && !f.Entry && calledForAnother.Contains(f.Method);
 
         // The first thing a method changes beyond its class's fields, called on `on`: what its call's Edit is of, where
         // the method changes nothing of its own class (`enemy.Knockback()` moving the enemy's transform).
@@ -428,61 +383,11 @@ namespace PurrNet.Cheetah.CSharp
             if (first == null)
                 return null;
             if (first.RawComponent != null)
-                return new Held { Kind = Hold.Reference, Type = on.Type, Beside = true, Entity = on.Entity, Variable = on.Variable };
+                return new Held { Kind = Hold.Reference, Type = on.Type, Beside = first.RawComponent, Entity = on.Entity, Variable = on.Variable };
             return new Held { Kind = Hold.Reference, Type = first.Type, Transform = first.Type == null, Entity = on.Entity, Variable = on.Variable };
         }
 
-        // What can't be handed, with what to write: a change of the entity as the tick started, a place in the world as
-        // it started (only each entity's own values are kept), a change through a row of a query, which is read.
-        string BeyondRefused(SyntaxNode call, Facts callee, List<OwnPart> beyond, Held held, ExpressionSyntax receiver, string name, string owner, bool got)
-        {
-            var written = beyond.FirstOrDefault(b => b.Use == Access.Write);
-            string what(OwnPart b) => b.RawComponent != null ? $"its `{b.RawComponent}`" : b.Type == null ? "its `transform`" : $"its `{b.Type.Name}`";
-            if (held.Previous && written != null)
-                return RefuseAt(call, "PCS0528", $"`{name}` changes {what(written)}, and `{receiver}` is the entity as the tick started, which can't change. Use `{NamedBy(receiver)}.{name}(...)`.");
-            if (held.Previous && (callee.AboveHanded || PlacedThroughWorld(callee)))
-                return RefuseAt(call, "PCS0515", $"`{name}` reads its place in the world, and `{receiver}` only has its local place as the tick started. Use `{NamedBy(receiver)}.{name}(...)`, or read `transform.localPosition` in `{name}`.");
-            if (written != null && held.Kind == Hold.Row)
-                return RefuseAt(call, "PCS0522", $"`{name}` changes {what(written)}, and a query's rows are read-only. Loop with `foreach (var found in FindAll<{owner}>())`.");
-            if (written != null && held.Kind == Hold.Edited)
-                return RefuseAt(call, "PCS0522", $"`{name}` changes {what(written)}, which this Edit can't reach from `{receiver}`. Call `{name}` on a reference to the entity.");
-            if (written != null && (got || !(EntityEditing(held) is Editing)))
-                return RefuseAt(call, "PCS0528", $"`{name}` changes {what(written)} on another entity, so call it on its own line, `{receiver}.{name}(...);`, then read the result.");
-            return null;
-        }
-
-        // What the call hands for each thing beyond its class's fields: by "" the Transform, and each other component
-        // by its Purr name. A read is a copy as the World has it, worked out before an Edit the call is in (so the Edit
-        // can still be put off); a change is a name of the Edit the call is in, added to it where it is of another
-        // component of the same entity.
-        Dictionary<string, string> BeyondHanded(SyntaxNode call, List<OwnPart> beyond, Held held, ExpressionSyntax receiver, string name, bool starts)
-        {
-            var handed = new Dictionary<string, string>(StringComparer.Ordinal);
-            string entity = null;
-            foreach (var b in beyond)
-            {
-                string key = b.RawComponent ?? (b.Type == null ? "" : ComponentName(b.Type));
-                string type = BeyondText(b);
-                if (b.Use == Access.Write)
-                {
-                    var edit = EntityEditing(held);
-                    // Another entity's Transform changed keeps the method on one thread (Costs says it where the Edit
-                    // is the Transform's own). A coroutine's start keeps it there already, said at the start (PCS0915),
-                    // and its task takes the Transform the same whether it moves it or only reads it (`TaskForAnother`)
-                    if (b.RawComponent == null && b.Type == null && !edit.Of.Transform && !starts && code != null && Threaded)
-                        ReportThread(call, "PCS0903", MovedWords(name, receiver));
-                    handed[key] = EditedBeside(edit, b, held);
-                    continue;
-                }
-                entity ??= EntityOf(held, call);
-                string read = TheWorld(call) + (held.Previous ? ".GetPrevious<" : ".Get<") + type + ">(" + entity + ")";
-                string last = LastName(held.Variable == null ? held.Entity : NamedBy(receiver)) ?? "other";
-                string suffix = b.RawComponent != null ? b.RawComponent.Replace(".", "") : b.Type == null ? "Transform" : Capitalize(b.Type.Name);
-                handed[key] = receiver == null ? read : Hoisted(read, receiver, last + suffix);
-            }
-            ReadsBeyond(call, beyond, held, receiver, name);
-            return handed;
-        }
+        static string BeyondSaid(OwnPart b) => b.RawComponent != null ? $"its `{b.RawComponent}`" : b.Type == null ? "its `transform`" : $"its `{b.Type.Name}`";
 
         // The Edit being written of the entity a reference names, of whichever of its components: the one a call that
         // changes more of that entity than one component is in.
@@ -505,50 +410,6 @@ namespace PurrNet.Cheetah.CSharp
         // KeyOf without the component: what says two references name one entity.
         string EntityPath(Held held) =>
             held.Variable != null ? held.Variable.Name + "@" + (held.Variable.Locations.FirstOrDefault()?.SourceSpan.Start ?? 0) : Path(held.Entity);
-
-        // The name a component of the entity an Edit is of has in its block: the Edit's own, where it is of that
-        // component, else an Edit listed with it (`, world.Edit<Transform>(t, healthTransform)`), made once a block.
-        string EditedBeside(Editing edit, OwnPart b, Held held)
-        {
-            if (b.RawComponent == null && (b.Type == null ? edit.Of.Transform : !edit.Of.Transform && Same(edit.Of.Type, b.Type)))
-            {
-                editNames++;
-                return edit.Name;
-            }
-            string type = BeyondText(b);
-            var listed = edit.Beside.FirstOrDefault(x => x.Key == type);
-            if (listed.Key != null)
-                return listed.Value;
-            string named;
-            if (b.RawComponent != null)
-                named = Fresh((edit.Name ?? "other") + b.RawComponent.Replace(".", ""));
-            else
-            {
-                var of = new Held { Kind = Hold.Reference, Type = b.Type, Transform = b.Type == null, Entity = edit.Of.Entity, Variable = edit.Of.Variable };
-                named = EditName(of);
-                // Named for the entity's own component where the Edit's name is the reference's (`target`, `targetTransform`)
-                if (b.Type == null && named == "otherTransform" && edit.Name != null)
-                    named = Fresh(edit.Name + "Transform");
-            }
-            code.Taken.Add(named);
-            edit.Beside.Add(new KeyValuePair<string, string>(type, named));
-            return named;
-        }
-
-        // A dispatcher's case's Transform (Identity.Inherit, WriteDispatcher): an Edit listed with the case's own, or a
-        // copy as the World has it, of `entity`, the entity said to be of the case's class (purrc keeps the Transform
-        // of the prefabs code can reach, and through a plain entity that is all of them).
-        static string TransformHanded(Access use, string entity, List<string> edits, HashSet<string> taken)
-        {
-            string name = "transform";
-            for (int n = 2; taken.Contains(name); n++)
-                name = "transform" + n;
-            taken.Add(name);
-            if (use != Access.Write)
-                return "world.Get<Transform>(" + entity + ")";
-            edits.Add("world.Edit<Transform>(" + entity + ", " + name + ")");
-            return name;
-        }
 
         string MovedWords(string name, ExpressionSyntax receiver, bool named = true, string by = null) =>
             $"`{by ?? name}` moves `{receiver}`'s `transform`, which keeps `{code.Said}` on one thread. If that's too slow, send the entity an event{(named ? $" (`{receiver}.{EntityWord}.Send(new ...)`)" : "")} and call `{name}` in its own [On<T>] method.";
@@ -620,12 +481,14 @@ namespace PurrNet.Cheetah.CSharp
             for (var at = maybe; ; at = (ConditionalAccessExpressionSyntax)at.WhenNotNull)
             {
                 var on = at.Expression;
+                // (what names the last may change something: it is worked out in the test, and the call is given what came of it)
+                var kept = at == last && !Calm(on) ? Named(on) : null;
                 string asked = at == last ? IdentityCall(call, method) : null;
                 if (at == last && asked == null)
                     return null;
                 // Named once, where the test is all that names it
-                var there = at == last && maybe == last && HeldOf(on, code) is Held once && once.Kind == Hold.Reference && !asked.Contains(EntityText(on))
-                    ? Tested(IsThere(on, true), null) : Named(on);
+                var there = kept ?? (at == last && maybe == last && HeldOf(on, code) is Held once && once.Kind == Hold.Reference && !asked.Contains(EntityText(on))
+                    ? Tested(IsThere(on, true), null) : Named(on));
                 if (there == null)
                     return null;
                 if (there.Read != null)

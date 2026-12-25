@@ -1,0 +1,234 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "calls-on-others"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ACrate
+{
+    int Hp = 20;
+    int Steps = 0;
+}
+
+component AChest
+{
+    int Gold = 1;
+}
+
+component ABarrel
+{
+}
+
+component AMover
+{
+    Entity Crate;
+    Task Rotting;
+    int X = 0;
+}
+
+int ACrate_Wear(int By) given (mut ACrate self)
+{
+    self.Hp -= By;
+    return self.Hp;
+}
+
+int ACrate_Size(int By)
+{
+    return By;
+}
+
+int ACrate_Wear_any(int By)
+{
+    return By;
+}
+
+int ACrate_Sort(int purrUnused1, bool purrUnused2)
+{
+    return 1;
+}
+
+async void ACrate_Rot(int By) given (mut ACrate self, Time purrTime)
+{
+    await Wait.Ticks(1);
+    self.Hp -= By;
+    Debug.Log($"rots to {self.Hp} at {purrTime.tick}");
+}
+
+async void ACrate_Settle() given (mut ACrate self, Time purrTime)
+{
+    await Wait.Ticks(1);
+    ACrate_Wear(1);
+    Debug.Log($"settles at {self.Hp}, {purrTime.tick}");
+}
+
+async void ACrate_Settle_AChest() given (mut ACrate self, Time purrTime)
+{
+    await Wait.Ticks(1);
+    AChest_Wear(1);
+    Debug.Log($"settles at {self.Hp}, {purrTime.tick}");
+}
+
+void ACrate_Mend_Each_AChest(int By) given (mut ACrate self)
+{
+    self.Hp += AChest_Size(By);
+}
+
+void ACrate_Mend_Each(int By) given (mut ACrate self)
+{
+    self.Hp += ACrate_Size(By);
+}
+
+command(int By) ACrate_Mend(with ACrate, with ownership)
+{
+    ACrate_Mend_Each_any(By);
+}
+
+[Tick]
+system ACrate_Stand(with ACrate, without ABarrel)
+{
+    ACrate_Settled();
+}
+
+[Tick]
+system ABarrel_Stand(with ABarrel)
+{
+    ABarrel_Settled();
+}
+
+void ACrate_Settled() given (mut ACrate self)
+{
+    self.Steps++;
+}
+
+int AChest_Wear(int By) given (mut AChest self)
+{
+    self.Gold++;
+    return ACrate_Wear(By * 2);
+}
+
+int AChest_Size(int By) given (AChest self)
+{
+    return By * 2 + self.Gold;
+}
+
+int AChest_Sort(int Of, bool bBig)
+{
+    return bBig ? Of : -Of;
+}
+
+async void AChest_Rot(int By) given (mut AChest self)
+{
+    await ACrate_Rot(By);
+    self.Gold++;
+    Debug.Log($"...and has {self.Gold} gold");
+}
+
+void ABarrel_Settled() given (mut ACrate self_ACrate, Box3D.Body purrBody)
+{
+    ACrate_Settled();
+    if (purrBody.velocity.z < 0)
+    {
+        self_ACrate.Steps += 100;
+    }
+}
+
+[Tick]
+system AMover_Go(mut AMover self, Time purrTime, World purrWorld)
+{
+    if (purrTime.tick == 2)
+    {
+        self.X = (ACrate_Wear_any_(1) at self.Crate);
+        ACrate_Wear_any_(2) at self.Crate;
+        int purrRight1 = (ACrate_Wear_any_(1) at self.Crate) + (ACrate_Size_any(1) at self.Crate) * 1000;
+        self.X += purrRight1;
+        ACrate_Wear_any_((ACrate_Wear_any(3) at AMover_Pick())) at AMover_Pick();
+        Debug.Log($"x {self.X}, hp {purrWorld.Get<ACrate>(self.Crate).Hp}, {(ACrate_Sort_any(5, true) at AMover_Pick())}");
+        AMover_Run();
+    }
+    if (purrTime.tick == 12)
+    {
+        Debug.Log($"stood {purrWorld.Get<ACrate>(self.Crate).Steps}");
+    }
+}
+
+async void AMover_Run() given (mut AMover self, Time purrTime)
+{
+    await (ACrate_Rot_any(2) at self.Crate);
+    Debug.Log($"rotted by {purrTime.tick}");
+    self.Rotting = (ACrate_Rot_any(1) at self.Crate);
+    await (ACrate_Settle_any() at self.Crate);
+    await self.Rotting;
+    await (ACrate_Settle_any() at AMover_Pick());
+    Debug.Log($"done at {purrTime.tick}");
+}
+
+Entity AMover_Pick() given (AMover self)
+{
+    return self.Crate;
+}
+
+void ACrate_Mend_Each_any(int By) given (Entity<ACrate> purrTarget) = AChest: ACrate_Mend_Each_AChest, ACrate_Mend_Each;
+
+int ACrate_Wear_any_(int By) given (Entity<ACrate> purrTarget) = AChest: AChest_Wear, ACrate_Wear;
+
+int ACrate_Size_any(int By) given (Entity<ACrate> purrTarget) = AChest: AChest_Size, ACrate_Size;
+
+int ACrate_Sort_any(int purrUnused1, bool purrUnused2) given (Entity<ACrate> purrTarget) = AChest: AChest_Sort, ACrate_Sort;
+
+Task ACrate_Rot_any(int By) given (Entity<ACrate> purrTarget) = AChest: AChest_Rot, ACrate_Rot;
+
+Task ACrate_Settle_any() given (Entity<ACrate> purrTarget) = AChest: ACrate_Settle_AChest, ACrate_Settle;
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+

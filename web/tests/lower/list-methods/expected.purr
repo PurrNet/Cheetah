@@ -26,7 +26,7 @@ component Squad
     Slot best;
 }
 
-void Unit_heal(mut Unit purrSelf)
+void Unit_heal() given (mut Unit purrSelf)
 {
     purrSelf.hp += 1;
 }
@@ -36,17 +36,17 @@ event(EarlySpawned) Squad_start(with Main)
     Spawn(Squad, Transform);
 }
 
-bool Squad_living(World purrWorld, Entity<Unit> unit)
+bool Squad_living(Entity<Unit> unit) given (World purrWorld)
 {
     return purrWorld.Get<Unit>(unit).hp > 0;
 }
 
 [Tick]
-system Squad_tick(mut Squad purrSelf, mut World purrWorld)
+system Squad_tick(mut Squad purrSelf, World purrWorld)
 {
     int limit = 3;
     purrSelf.any = purrSelf.scores.Any(s) { return s > limit; } && purrSelf.scores.All(s) { return s >= 0; };
-    if (!purrSelf.units.Any(u) { return Squad_living(purrWorld, u); })
+    if (!purrSelf.units.Any(u) { return Squad_living(u); })
     {
         purrSelf.total = 0;
     }
@@ -73,10 +73,7 @@ system Squad_tick(mut Squad purrSelf, mut World purrWorld)
     var hurt = purrSelf.units.First(u) { return purrWorld.Get<Unit>(u).hp < 5; };
     if (hurt != null)
     {
-        purrWorld.Edit<Unit>(hurt!, purrEdit4)
-        {
-            Unit_heal(purrEdit4);
-        }
+        Unit_heal() at hurt!;
     }
     int high = (purrSelf.scores.First(s) { return s > 100; } ?? 0);
     var slot = purrSelf.slots.First(s) { return s.id == high; };
@@ -94,10 +91,7 @@ system Squad_tick(mut Squad purrSelf, mut World purrWorld)
     purrSelf.total += odd.count;
     foreach (var unit in purrSelf.units.Where(u) { return purrWorld.Get<Unit>(u).hp > 0; })
     {
-        purrWorld.Edit<Unit>(unit, purrEdit5)
-        {
-            Unit_heal(purrEdit5);
-        }
+        Unit_heal() at unit;
     }
     purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
 }

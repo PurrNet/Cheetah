@@ -300,9 +300,6 @@ PCS0508 `StartCoroutine(other.Fine())` starts `other`'s coroutine on this object
 PCS0508 `other.StartCoroutine(Fine())` starts this object's coroutine on `other`. Use `StartCoroutine(Fine());`, or start one of `other`'s own.
 PCS0508 `shield.StartCoroutine(other.Fine())` starts another object's coroutine. Start its own: `shield.StartCoroutine(shield.Fine(...));`
 PCS0508 `other.Previous()` is the object as the tick started, which can't start a coroutine. Use `other.StartCoroutine(...)`.
-PCS0508 Put `other.StartCoroutine(other.Fine());` on its own line, or keep what it returns in a `Coroutine routine;` field: `routine = other.StartCoroutine(other.Fine());`
-PCS0508 `Bleed` starts a coroutine on another entity. Call `other.Bleed(...)` on its own line, then read the result.
-PCS0508 This coroutine can't run `other`'s `Fine` itself. Start it, then wait for it: `routine = other.StartCoroutine(other.Fine()); yield return routine;`, with a `Coroutine routine;` field.
 PCS0132 Store `Roll()` in a local before this line, then use the local.
 PCS0132 `target?.hp + 1` may have no value. Add a default (`(target?.hp + 1) ?? 0`), or store it on the line before: `var kept = target?.hp + 1;`.
 PCS0132 This `?.` may give no value. Add a default (`target?.health ?? 0`), store it (`int? health = target?.health;`), or check `if (target != null)` first.
@@ -429,7 +426,6 @@ PCS0542 This sets the simulated field `built` from `held.Weight`, which isn't si
 # The line that reaches the field itself is the shown lines' refusal, with the same reason
 PCS0547 `one` is a `Parcel`, a plain C# class >> Keep its data in fields of `Depot` >> `int GetSize()`
 PCS0547 `waiting` is a `Queue<Parcel>`, and `Parcel` is a plain C# class >> `Freight.Size` is a virtual property >> `int GetSize()`
-PCS0522 `Shove` changes its `transform`, and a query's rows are read-only. Loop with `foreach (var found in FindAll<Body>())`.
 PCS0528 `Shove` changes its `transform`, and `target.Previous()` is the entity as the tick started, which can't change. Use `target.Shove(...)`.
 PCS0515 `Up` reads its place in the world, and `target.Previous()` only has its local place as the tick started. Use `target.Up(...)`, or read `transform.localPosition` in `Up`.
 PCS0506 `Up` needs the match entity, and `ShowHeight` runs only on this machine >> Compute the displayed value here >> store the result in a simulated field

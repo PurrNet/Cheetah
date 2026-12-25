@@ -1,0 +1,77 @@
+// Tasks started for another entity by a call `at` it: each is that entity's, with every
+// component it takes, whether it changes it or only reads it, started by the call itself or by a function it calls; and
+// Task.CancelAll and Task.Count name one that's given what it needs
+
+settings { title = "given tasks"; }
+scene Main { }
+component Fighter { int hp; int falls; float seen; int ticks; }
+component Armor { int left; }
+singleton Said { List<int> all; }
+component Trap { Entity<Fighter> fighter; }
+
+void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
+int Ticks() given (Time time) { return int(time.tick); }
+
+async void Respawn() given (mut Transform transform, mut Fighter fighter)
+{
+    fighter.falls += 1;
+    transform.localPosition.y = -1;
+    await Wait.Ticks(2);
+    fighter.hp = 100;
+    transform.localPosition.y = 5;
+}
+void Hurt(int by) given (mut Fighter fighter)
+{
+    fighter.hp -= by;
+    if (fighter.hp <= 0) Respawn();
+}
+// It changes neither the place nor the armor it reads, and a task takes both
+async void Looking() given (Transform transform, mut Fighter fighter, Armor armor)
+{
+    await Wait.Ticks(1);
+    fighter.seen = transform.localPosition.y * 10 + armor.left;
+}
+void Look() given (Fighter fighter) { if (fighter.hp > 0) Looking(); }
+async int Counting() given (mut Fighter fighter)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        fighter.ticks += 1;
+    }
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    var fighter = Spawn(Fighter { hp = 100 }, Armor { left = 3 }, Transform { localPosition = float3(0, 2, 0) });
+    Spawn(Trap { fighter = fighter });
+}
+
+[Tick] system Springs(Trap trap, mut World world)
+{
+    int tick = Ticks();
+    if (tick == 1) Look() at trap.fighter;
+    if (tick == 3) Hurt(120) at trap.fighter;
+    if (tick == 7) (Respawn() at trap.fighter);
+    if (tick == 10) (Looking() at trap.fighter);
+    if (tick == 12)
+    {
+        (Counting() at trap.fighter);
+        Say(Task.Count(trap.fighter, Counting));
+    }
+    if (tick == 15) Task.CancelAll(trap.fighter, Counting);
+}
+
+[Tick, After(Springs)] system Tells(Fighter fighter, Transform transform)
+{
+    int tick = Ticks();
+    if (tick == 3 || tick == 4 || tick == 6 || tick == 8 || tick == 12 || tick == 18)
+    {
+        Say(tick);
+        Say(fighter.hp);
+        Say(int(transform.localPosition.y));
+        Say(fighter.falls);
+        Say(int(fighter.seen));
+        Say(fighter.ticks);
+    }
+}

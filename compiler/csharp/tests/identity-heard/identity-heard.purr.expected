@@ -137,7 +137,7 @@ event(PlayerLeft left) Lobby_Leave(mut Transform transform, mut Lobby lobby)
 {
     transform.localPosition += float3(0, 1, 0) * 2;
     lobby.place = transform.position;
-    if (lobby.last == left.player) Lobby_Clear(lobby);
+    if (lobby.last == left.player) Lobby_Clear();
 }
 
 [Each]
@@ -153,7 +153,7 @@ component LoudGreeter { }
 [Each]
 event(PlayerJoined joined) LoudGreeter_Greet(mut Greeter greeter, with LoudGreeter)
 {
-    Greeter_Greet_base(greeter, joined);
+    Greeter_Greet_base(joined);
     greeter.greeted += 9;
 }
 
@@ -191,14 +191,14 @@ event(PlayerLeft left) Seat_Left(with Seat)
     this.Send(Freed { player = left.player });
 }
 
-void Lobby_Clear(mut Lobby lobby)
+void Lobby_Clear() given (mut Lobby lobby)
 {
     lobby.players = 0;
     lobby.seat = default;
 }
 
 // `Greeter.Greet` as a function, for `base.Greet(...)` in an override
-void Greeter_Greet_base(mut Greeter greeter, PlayerJoined joined)
+void Greeter_Greet_base(PlayerJoined joined) given (mut Greeter greeter)
 {
     greeter.greeted += 1;
 }

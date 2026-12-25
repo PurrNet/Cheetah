@@ -138,7 +138,7 @@ system Spawner_Many(Transform transform, Spawner spawner)
     for (int i = 0; i < spawner.wave.count; i++) Spawn(spawner.wave.what);
     var pick = spawner.made % 2 == 0 ? spawner.enemyPrefab : spawner.bossPrefab;
     Spawner_Make(pick, 3);
-    Spawner_Make(Spawner_Strongest(spawner), 1);
+    Spawner_Make(Spawner_Strongest(), 1);
 }
 
 [Tick]
@@ -215,7 +215,7 @@ void Spawner_Make(Prefab<Enemy> what, int health)
     Spawn(what, Enemy { health = health });
 }
 
-Prefab<Enemy> Spawner_Strongest(Spawner spawner)
+Prefab<Enemy> Spawner_Strongest() given (Spawner spawner)
 {
     return spawner.bossPrefab != default ? spawner.bossPrefab : spawner.enemyPrefab;
 }

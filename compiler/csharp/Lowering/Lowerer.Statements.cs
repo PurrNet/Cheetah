@@ -118,8 +118,7 @@ namespace PurrNet.Cheetah.CSharp
                         TestedHead(i, held, head);
                     for (var e = i.Else; e != null;)
                     {
-                        // (...one whose test changes another entity is an `if` of its own in the `else`: Identity.Before)
-                        if (e.Statement is IfStatementSyntax elseIf && !ChangesInLine(elseIf.Condition))
+                        if (e.Statement is IfStatementSyntax elseIf)
                         {
                             DataElse(elseIf);
                             Embedded("else if (" + Condition(elseIf.Condition) + ")", elseIf.Statement, depth);
@@ -131,9 +130,6 @@ namespace PurrNet.Cheetah.CSharp
                             e = null;
                         }
                     }
-                    break;
-                // A test that changes another entity through a reference, asked at the top of each turn (Identity.Before)
-                case WhileStatementSyntax w when WhileChanging(w, depth):
                     break;
                 case WhileStatementSyntax w:
                     Embedded("while (" + Condition(w.Condition) + ")", w.Statement, depth);

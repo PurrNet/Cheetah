@@ -66,10 +66,7 @@ event(Box2D.Touched touched) Hitbox_OnTriggerEnter2D(mut Hitbox hitbox, mut Worl
     Entity other = touched.otherPart;
     hitbox.entered += 1;
     var health = Entity<Health>(other);
-    world.Edit<Health>(Maybe(health), otherHealth)
-    {
-        Health_TakeDamage(otherHealth, 10);
-    }
+    Health_TakeDamage(10) at Maybe(health);
 }
 
 event(Box2D.Parted parted) Hitbox_OnTriggerExit2D(mut Hitbox hitbox)
@@ -109,7 +106,7 @@ event(Box2D.Touched touched) Walker_OnCollisionEnter2D(mut Walker walker)
     walker.landings += 1;
 }
 
-void Health_TakeDamage(mut Health health, int by)
+void Health_TakeDamage(int by) given (mut Health health)
 {
     health.hp -= by;
 }

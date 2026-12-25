@@ -53,7 +53,7 @@ component Hopper
 [Tick]
 system Hopper_Update(mut Hopper hopper, mut Walker walker)
 {
-    Walker_Update_base(walker);
+    Walker_Update_base();
     hopper.hops += 1;
 }
 
@@ -108,7 +108,7 @@ singleton Stamps
 }
 
 // `Walker.Update` as a function, for `base.Update(...)` in an override
-void Walker_Update_base(mut Walker walker)
+void Walker_Update_base() given (mut Walker walker)
 {
     walker.steps += 1;
 }

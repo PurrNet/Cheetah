@@ -20,7 +20,6 @@ public class Keeper : SimulatedIdentity
     public Action onRing;
     public Func<int, int> scale;
     public Action looped;
-    public Action fading;
     public int count;
 
     [On<Events.Spawned>]
@@ -41,8 +40,6 @@ public class Keeper : SimulatedIdentity
         step = 2;
         // Code that calls itself on every path
         looped = Again; // expect: PCS0582
-        // A method that starts a coroutine
-        fading = StartFade; // expect: PCS0581
     }
 
     [Simulate] public void OnTick()
@@ -57,7 +54,6 @@ public class Keeper : SimulatedIdentity
         onRing?.Invoke(); // expect: PCS0936
         Later(onRing); // expect: PCS0583
         looped();
-        fading();
     }
 
     [View]
@@ -69,6 +65,4 @@ public class Keeper : SimulatedIdentity
     void Count() { count += 1; }
     void Later(Action then) { then(); }
     void Again() { looped(); }
-    void StartFade() { StartCoroutine(Fade()); }
-    IEnumerator Fade() { yield return null; }
 }

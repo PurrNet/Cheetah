@@ -213,8 +213,6 @@ export class Twice extends Simulated {
 
     @simulate go() {
         if (this.other !== null) this.other.hurt(1); // expect: PTS0007
-        if (this.other !== null) this.x = this.other.wear(1); // expect: PTS0002
-        Crate.spawn({}).wear(2); // expect: PTS0002
         this.x = this.missing; // expect: PTS0010 PTS0002
     }
 }

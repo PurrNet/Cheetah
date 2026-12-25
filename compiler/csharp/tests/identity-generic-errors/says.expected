@@ -1,3 +1,3 @@
-# A method with type parameters, at its call and at the change its body makes: what to write for the type it is called with
-PCS0528 `Hand` changes another entity, so it can't have type parameters. Write it for the type used here, `Token HandToken(Token kept)`, and call that.
-PCS0506 `Count` changes simulation state, and `Hand` runs only on this machine because it has type parameters. Write `Hand` once for each type.
+# A method with type parameters: a `where` the simulation has no word for, and one only this machine runs
+PCS0035 `T` can't be constrained to PurrNet.Cheetah.SimulatedIdentity. Only `where T : IComparable<T>` is supported in simulated code.
+PCS0506 `Count` changes simulation state, and `Never` runs only on this machine. Call it from a [Command] method, and call that here.

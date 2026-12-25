@@ -56,7 +56,7 @@ system Depot_OnTick(mut Depot depot, mut World world)
             next.spare.Resize(length);
         }
     }
-    depot.total += Depot_Pick(depot).count;
+    depot.total += Depot_Pick().count;
     world.Edit<Depot>(Maybe(depot.next), next)
     {
         if (next.costs.count == 3)
@@ -207,7 +207,7 @@ struct Bin
 
 const List<int> Depot_Table = [3, 5, 8];
 
-List<int> Depot_Pick(Depot depot)
+List<int> Depot_Pick() given (Depot depot)
 {
     return depot.costs;
 }

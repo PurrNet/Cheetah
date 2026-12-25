@@ -220,7 +220,7 @@ system Reader_Stepped(mut Reader reader, World world)
 system Reader_Called(mut Reader reader, World world)
 {
     float first = world.Get<Enemy>(reader.target).health;
-    Reader_Bump(reader);
+    Reader_Bump();
     reader.called = first + world.Get<Enemy>(reader.target).health;
 }
 
@@ -229,7 +229,7 @@ system Reader_Asked(mut Reader reader, World world)
 {
     var target = world.Get<Enemy>(reader.target);
     float first = target.health;
-    float most = Reader_Most(reader, first);
+    float most = Reader_Most(first);
     reader.asked = most + target.armor;
 }
 
@@ -237,9 +237,9 @@ system Reader_Asked(mut Reader reader, World world)
 system Reader_Picked(mut Reader reader, World world)
 {
     if (reader.marked.count == 0) return;
-    float first = world.Get<Enemy>(Reader_Current(reader)).health;
+    float first = world.Get<Enemy>(Reader_Current()).health;
     reader.pick = (reader.pick + 1) % reader.marked.count;
-    reader.picked = first + world.Get<Enemy>(Reader_Current(reader)).health;
+    reader.picked = first + world.Get<Enemy>(Reader_Current()).health;
 }
 
 [Tick]
@@ -375,17 +375,17 @@ struct Span
     }
 }
 
-void Reader_Bump(mut Reader reader)
+void Reader_Bump() given (mut Reader reader)
 {
     reader.bumps += 1;
 }
 
-float Reader_Most(Reader reader, float value)
+float Reader_Most(float value) given (Reader reader)
 {
     return Math.Max(value, reader.least);
 }
 
-Entity<Enemy> Reader_Current(Reader reader)
+Entity<Enemy> Reader_Current() given (Reader reader)
 {
     return reader.marked[reader.pick];
 }

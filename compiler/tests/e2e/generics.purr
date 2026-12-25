@@ -77,8 +77,26 @@ T? FirstOr<T>(List<T> items)
     return items[0];
 }
 
+// A type parameter that is an entity's reference: an Entity<Card>'s instantiation isn't an Entity<Pile>'s
+component Card { int worth; }
+component Pile { int left; }
+
+bool Kept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+struct Named<T>
+{
+    T value;
+}
+
 singleton Results
 {
+    bool keptPile;
+    bool keptCard;
+    bool namedBoth;
     int bigInt;
     float bigFloat;
     float converted;
@@ -113,4 +131,12 @@ event(EarlySpawned) Run(with Main, mut Results r)
     r.emptyIsNull = FirstOr(none) == null;
     List<int> some = [9, 8];
     r.first = FirstOr(some) ?? -1;
+
+    var piles = Entity<Pile>(Spawn(Pile { left = 5 }));
+    var cards = Entity<Card>(Spawn(Card { worth = 7 }));
+    if (Kept(piles, out var keptPile)) r.keptPile = keptPile == piles;
+    if (Kept(cards, out var keptCard)) r.keptCard = keptCard == cards;
+    var one = Named<Entity<Pile>> { value = piles };
+    var other = Named<Entity<Card>> { value = cards };
+    r.namedBoth = one.value == piles && other.value == cards;
 }

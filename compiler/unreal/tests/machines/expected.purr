@@ -20,14 +20,13 @@ component AWarden
 }
 
 [Tick]
-system AWarden_Think(mut AWarden self, mut Transform purrPlace, Time purrTime, World purrWorld)
+system AWarden_Think(with AWarden)
 {
-    Entity purrMe = this;
-    AWarden_Machine_Run(self, purrMe, purrPlace, purrTime, purrWorld);
-    AWarden_Temper_Run(self, purrTime);
+    AWarden_Machine_Run();
+    AWarden_Temper_Run();
 }
 
-void AWarden_Patrol(mut AWarden self, Time purrTime)
+void AWarden_Patrol() given (mut AWarden self, Time purrTime)
 {
     self.Steps++;
     Debug.Log($"{purrTime.tick} patrol {self.Steps}");
@@ -37,30 +36,30 @@ void AWarden_Patrol(mut AWarden self, Time purrTime)
     }
 }
 
-void AWarden_Shout(mut AWarden self, Time purrTime)
+void AWarden_Shout() given (mut AWarden self, Time purrTime)
 {
     self.Speed = 600;
     self.Mood = EWardenMood.Angry;
     Debug.Log($"{purrTime.tick} shout");
 }
 
-void AWarden_Chase(mut AWarden self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+void AWarden_Chase() given (mut AWarden self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
 {
     purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
-    Debug.Log($"{purrTime.tick} chase, {self.purrMachine_Machine.TicksIn(purrTime.tick)} in it, at {double(purrPlace.position.x):F0}");
+    Debug.Log($"{purrTime.tick} chase, {self.purrMachine_Machine.TicksIn(purrTime.tick)} in it, at {double(purrPlace.localPosition.x):F0}");
     if (self.purrMachine_Machine.TicksIn(purrTime.tick) >= 2)
     {
         self.Mode = EWardenMode.Attack;
     }
 }
 
-void AWarden_Calm(mut AWarden self, Time purrTime)
+void AWarden_Calm() given (mut AWarden self, Time purrTime)
 {
     self.Speed = 0;
     Debug.Log($"{purrTime.tick} calm");
 }
 
-void AWarden_Swing(mut AWarden self, Time purrTime)
+void AWarden_Swing() given (mut AWarden self, Time purrTime)
 {
     self.Swings++;
     Debug.Log($"{purrTime.tick} swing {self.Swings}, {self.purrMachine_Machine.TicksIn(purrTime.tick)} in it");
@@ -74,26 +73,26 @@ void AWarden_Swing(mut AWarden self, Time purrTime)
     }
 }
 
-void AWarden_Fume(Time purrTime)
+void AWarden_Fume() given (Time purrTime)
 {
     Debug.Log($"{purrTime.tick} fume");
 }
 
-void AWarden_Machine_Run(mut AWarden self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+void AWarden_Machine_Run() given (mut AWarden self, Time purrTime)
 {
     machine (self.purrMachine_Machine, self.Mode, purrTime.tick)
     {
-        case EWardenMode.Patrol: simulate AWarden_Patrol(self, purrTime);
-        case EWardenMode.Chase: enter AWarden_Shout(self, purrTime); simulate AWarden_Chase(self, purrMe, purrPlace, purrTime, purrWorld); exit AWarden_Calm(self, purrTime);
-        case EWardenMode.Attack: simulate AWarden_Swing(self, purrTime);
+        case EWardenMode.Patrol: simulate AWarden_Patrol();
+        case EWardenMode.Chase: enter AWarden_Shout(); simulate AWarden_Chase(); exit AWarden_Calm();
+        case EWardenMode.Attack: simulate AWarden_Swing();
     }
 }
 
-void AWarden_Temper_Run(mut AWarden self, Time purrTime)
+void AWarden_Temper_Run() given (mut AWarden self, Time purrTime)
 {
     machine (self.purrMachine_Temper, self.Mood, purrTime.tick)
     {
-        case EWardenMood.Angry: enter AWarden_Fume(purrTime);
+        case EWardenMood.Angry: enter AWarden_Fume();
     }
 }
 

@@ -39,45 +39,42 @@ system Hotbar_Update(mut Hotbar hotbar, mut World world)
         var sentValue = hotbar.healAmount;
         world.Edit<Health>(this, sentHealth)
         {
-            Health_Heal(sentHealth, sentValue);
+            Health_Heal(sentValue) with sentHealth;
         }
         world.Edit<Shield>(this, sentShield)
         {
-            Shield_Heal(sentShield, sentValue);
+            Shield_Heal(sentValue) with sentShield;
         }
     }
     if (hotbar.ticks % 2 == 0)
     {
         if (world.Has<Health>(hotbar.other))
         {
-            world.Edit<Health>(hotbar.other, other)
-            {
-                Health_OnHit(other);
-            }
+            Health_OnHit() at hotbar.other;
         }
-        if (world.Has<Shield>(hotbar.other)) Shield_OnHit_any(Entity<Shield>(hotbar.other), world);
+        if (world.Has<Shield>(hotbar.other)) Shield_OnHit_any() at hotbar.other;
     }
     {
-        var sentValue = Hotbar_NextHeal(hotbar);
+        var sentValue = Hotbar_NextHeal();
         world.Edit<Health>(this, sentHealth)
         {
-            Health_Heal(sentHealth, sentValue);
+            Health_Heal(sentValue) with sentHealth;
         }
         world.Edit<Shield>(this, sentShield)
         {
-            Shield_Heal(sentShield, sentValue);
+            Shield_Heal(sentValue) with sentShield;
         }
     }
     {
-        _ = Hotbar_NextHeal(hotbar);
+        _ = Hotbar_NextHeal();
     }
     if (hotbar.ticks == 1)
     {
         world.Edit<Health>(this, sentHealth)
         {
-            Health_Mark(sentHealth);
+            Health_Mark() with sentHealth;
         }
-        if (world.Has<Shield>(this)) Shield_Mark(world, this);
+        if (world.Has<Shield>(this)) Shield_Mark();
     }
     Send(PurrShown_Game_int { self = this, line = 597513994, a0 = hotbar.given });
 }
@@ -85,7 +82,7 @@ system Hotbar_Update(mut Hotbar hotbar, mut World world)
 [Tick]
 system Hotbar_Tap(mut Hotbar hotbar)
 {
-    Hotbar_Bump(hotbar);
+    Hotbar_Bump();
 }
 
 component Shield
@@ -93,42 +90,42 @@ component Shield
     int points;
 }
 
-void Health_Heal(mut Health health, int amount)
+void Health_Heal(int amount) given (mut Health health)
 {
     health.hp += amount;
 }
 
-void Shield_Heal(mut Shield shield, int amount)
+void Shield_Heal(int amount) given (mut Shield shield)
 {
     shield.points += amount / 2;
 }
 
-void Health_OnHit(mut Health health)
+void Health_OnHit() given (mut Health health)
 {
     health.hits++;
 }
 
-void Armor_OnHit(mut Shield shield)
+void Armor_OnHit() given (mut Shield shield)
 {
     shield.points -= 2;
 }
 
-void Shield_OnHit(mut Shield shield)
+void Shield_OnHit() given (mut Shield shield)
 {
     shield.points -= 1;
 }
 
-int Hotbar_NextHeal(mut Hotbar hotbar)
+int Hotbar_NextHeal() given (mut Hotbar hotbar)
 {
     return ++hotbar.given;
 }
 
-void Health_Mark(mut Health health)
+void Health_Mark() given (mut Health health)
 {
     health.order = health.order * 10 + 1;
 }
 
-void Shield_Mark(mut World world, Entity self)
+void Shield_Mark() given (mut World world, Entity self)
 {
     world.Edit<Health>(self, health)
     {
@@ -136,27 +133,13 @@ void Shield_Mark(mut World world, Entity self)
     }
 }
 
-void Hotbar_Bump(mut Hotbar hotbar)
+void Hotbar_Bump() given (mut Hotbar hotbar)
 {
     hotbar.bumps++;
 }
 
-// `Shield.OnHit` called through a reference: the body that runs for the entity's class
-void Shield_OnHit_any(Entity<Shield> self, mut World world)
-{
-    if (world.Has<Armor>(self))
-    {
-        world.Edit<Shield>(self, shield)
-        {
-            Armor_OnHit(shield);
-        }
-        return;
-    }
-    world.Edit<Shield>(self, shield)
-    {
-        Shield_OnHit(shield);
-    }
-}
+// `Shield.OnHit` called for an entity: the body that runs for its class
+void Shield_OnHit_any() given (Entity<Shield> self) = Armor: Armor_OnHit, Shield_OnHit;
 
 [Shown]
 event PurrShown_Game_int

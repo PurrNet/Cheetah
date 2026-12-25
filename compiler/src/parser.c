@@ -855,10 +855,41 @@ static bool takes_list_block(const str name)
 
 static stmt *parse_block(parser *p);
 
+// `at` after a call, before the entity the call is for: a word of its own there, where no name could be
+static bool at_entity_word(const parser *p, const expr *e)
+{
+    if ((e->kind != E_CALL && e->kind != E_METHOD) || !at(p, T_IDENT) || !word_is(peek(p), "at")) return false;
+    const tok_kind next = peek_at(p, 1)->kind;
+    return next == T_IDENT || next == T_THIS || next == T_LPAREN;
+}
+
+// ...and the name the code has a component of that entity under already, `Bag_take(2) at owner with bag`: of its own entity
+// where the call names none, `Bag_take(2) with bag`
+static bool at_held_word(parser *p, const expr *e)
+{
+    return (e->kind == E_CALL || e->kind == E_METHOD) && at(p, T_WITH);
+}
+
 static expr *parse_postfix(parser *p)
 {
     expr *e = parse_primary(p);
-    while (at(p, T_DOT) || at(p, T_LBRACKET) || at(p, T_NOT) || at(p, T_PLUS_PLUS) || at(p, T_MINUS_MINUS)) {
+    while (at(p, T_DOT) || at(p, T_LBRACKET) || at(p, T_NOT) || at(p, T_PLUS_PLUS) || at(p, T_MINUS_MINUS) || at_entity_word(p, e)
+           || at_held_word(p, e)) {
+        if (at(p, T_IDENT) || at(p, T_WITH)) { // Unit_hit(2) at purrSelf.target
+            if (!e->given) e->given = NEW(given_call);
+            given_call *given = e->given;
+            if (at(p, T_IDENT)) {
+                given->at = advance(p)->at;
+                given->entity = parse_postfix(p);
+            }
+            if (!given->held && accept(p, T_WITH)) {
+                const token *name = expect(p, T_IDENT, "the name of the component the code has of that entity");
+                given->held = new_expr(E_NAME, name->at);
+                given->held->name = name->text;
+            }
+            p->prog->uses_givens = true;
+            break;
+        }
         if (at(p, T_PLUS_PLUS) || at(p, T_MINUS_MINUS)) { // i++: i's value, which then goes up by 1
             e = new_step(advance(p), e, true);
             continue;
@@ -900,6 +931,7 @@ static expr *parse_postfix(parser *p)
                 m->type_arg_at = arg->name_at;
                 m->type_arg_qual_at = arg->at;
                 m->type_arg_ref = arg;
+                if (word_is(name, "Edit") || word_is(name, "Set")) p->prog->changes_world = true;
             }
             parse_args(p, m);
             if (at(p, T_LBRACE) && takes_list_block(m->name)) m->block = parse_block(p); // items.Any(one) { return one > 0; }
@@ -1998,8 +2030,8 @@ static void parse_field(parser *p, decl *d)
 
 static void parse_query_params(parser *p, decl *d);
 
-// (Type name, ...): a method's, function's or operator's parameters.
-static void parse_routine_params(parser *p, decl *m)
+// (Type name, ...): a method's, function's or operator's parameters, or a function's `given` ones.
+static void parse_routine_param_list(parser *p, decl *m)
 {
     expect(p, T_LPAREN, "'('");
     if (!at(p, T_RPAREN)) {
@@ -2093,6 +2125,28 @@ static void parse_routine_params(parser *p, decl *m)
         } while (accept(p, T_COMMA));
     }
     expect(p, T_RPAREN, "')' after parameters");
+}
+
+static void parse_routine_params(parser *p, decl *m)
+{
+    parse_routine_param_list(p, m);
+    // `given (Weapon purrSelf, Time time)`: what its own text names of its caller (given.inc). Only a keyword here.
+    if (at(p, T_IDENT) && word_is(peek(p), "given") && peek_at(p, 1)->kind == T_LPAREN) {
+        m->given_at = advance(p)->at;
+        decl clause = {0};
+        parse_routine_param_list(p, &clause);
+        for (int i = 0; i < clause.params.count; i++) {
+            param *g = &clause.params.items[i];
+            g->given = true;
+            if (!g->default_value && !g->is_out) continue;
+            diag_error(g->name_at, "what a function is given can't %s", g->is_out ? "be 'out'" : "have a default");
+            longjmp(p->fail, 1);
+        }
+        m->givens.items = clause.params.items;
+        m->givens.count = clause.params.count;
+        m->givens.cap = clause.params.cap;
+        p->prog->uses_givens = true;
+    }
     // `fails ParseError`: the error it can end with. Only a keyword here.
     if (at(p, T_IDENT) && word_is(peek(p), "fails")) {
         m->fails_at = advance(p)->at;
@@ -2314,6 +2368,33 @@ static parser *save_generic_parser(parser *p, const parser *start)
     return saved;
 }
 
+// `= Aura: Aura_power, Blade: Blade_power, Weapon_power;`: a function that is which function runs, by the first of
+// these components its entity has, the last one for the rest (given.inc)
+static void parse_dispatch(parser *p, decl *m)
+{
+    const token *start = advance(p);
+    do {
+        dispatch_case one = {0};
+        qname name = parse_qname(p, "a component or a function");
+        if (accept(p, T_COLON)) {
+            one.component = name.text;
+            one.component_at = name.at;
+            name = parse_qname(p, "the function that runs for it");
+        } else if (at(p, T_COMMA)) {
+            diag_error(peek(p)->at, "only the last function runs for the entities none of the others do");
+            diag_note("say which component the ones before it are for: 'Aura: " STR_FMT "'", STR_ARG(name.text));
+            longjmp(p->fail, 1);
+        }
+        one.function = new_expr(E_NAME, name.at);
+        one.function->name = name.text;
+        vec_push(m->dispatch, one);
+    } while (accept(p, T_COMMA));
+    m->body = new_stmt(S_BLOCK, start->at);
+    m->body->end = expect(p, T_SEMI, "';' after the functions")->at;
+    m->end = m->body->end;
+    p->prog->uses_givens = true;
+}
+
 // [mut] ReturnType Name(Type name, ...) { ... }: a method of `owner`, or with
 // no owner, a function. The checker says where methods are allowed.
 static decl *parse_method(parser *p, decl *owner)
@@ -2349,6 +2430,10 @@ static decl *parse_method(parser *p, decl *owner)
     parse_routine_params(p, m);
     parse_where(p, m);
     m->body_at = m->at;
+    if (!owner && at(p, T_ASSIGN)) {
+        parse_dispatch(p, m);
+        return m;
+    }
     m->body = parse_block(p);
     m->end = m->body->end;
     if ((owner && owner->kind == DECL_COMPONENT) || p->overriding) {

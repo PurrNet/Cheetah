@@ -1,0 +1,8 @@
+// expect: 'Any' picks a function by its entity's components, so it has to be given the entity
+// expect: write 'given (Entity target)' after its parameters
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int Any() given (Unit u) = Aura: Power, Power;

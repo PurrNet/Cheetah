@@ -21,29 +21,29 @@ component Everyday
 }
 
 [Tick]
-system Everyday__step(mut Everyday everyday)
+system Everyday__step(Everyday everyday)
 {
     if (!(everyday.said.count == 0))
     {
         return;
     }
-    Everyday_loops(everyday);
-    Everyday_branches(everyday);
-    Everyday_calls(everyday);
-    Everyday_values(everyday);
+    Everyday_loops();
+    Everyday_branches();
+    Everyday_calls();
+    Everyday_values();
 }
 
-bool Everyday_get_living__value(Everyday everyday)
+bool Everyday_get_living__value() given (Everyday everyday)
 {
     return everyday.hp > 0;
 }
 
-int Everyday_get_half__value(Everyday everyday)
+int Everyday_get_half__value()
 {
-    return Everyday_half_hp(everyday);
+    return Everyday_half_hp();
 }
 
-void Everyday_loops(mut Everyday everyday)
+void Everyday_loops() given (mut Everyday everyday)
 {
     for (mut int i = 0; i < 3; i++)
     {
@@ -53,7 +53,7 @@ void Everyday_loops(mut Everyday everyday)
     {
         everyday.said.Add(i);
     }
-    for (mut int i = 2; Everyday_get_half__value(everyday) > 0 ? i < 9 : Everyday_get_half__value(everyday) < 0 && i > 9; i += Everyday_get_half__value(everyday))
+    for (mut int i = 2; Everyday_get_half__value() > 0 ? i < 9 : Everyday_get_half__value() < 0 && i > 9; i += Everyday_get_half__value())
     {
         everyday.said.Add(i);
     }
@@ -116,7 +116,7 @@ void Everyday_loops(mut Everyday everyday)
     everyday.said.Add(turns);
 }
 
-void Everyday_branches(mut Everyday everyday)
+void Everyday_branches() given (mut Everyday everyday)
 {
     for (mut int n = 0; n < 5; n++)
     {
@@ -217,7 +217,7 @@ void Everyday_branches(mut Everyday everyday)
     everyday.said.Add((!(everyday.tags.Contains(3)) ? 1 : 0));
 }
 
-void Everyday_calls(mut Everyday everyday)
+void Everyday_calls() given (mut Everyday everyday)
 {
     everyday.said.Add(Everyday_sum(1, 2, Everyday_Mode.CHASE));
     everyday.said.Add(Everyday_sum(4, 2, Everyday_Mode.CHASE));
@@ -234,11 +234,11 @@ void Everyday_calls(mut Everyday everyday)
     everyday.said.Add(everyday.names[8]);
     everyday.said.Add(Everyday_changed_copy(everyday.tags));
     everyday.said.Add(everyday.tags.count);
-    everyday.said.Add((Everyday_get_living__value(everyday) ? 1 : 0) + Everyday_get_half__value(everyday));
-    everyday.said.Add((Everyday_get_living__value(everyday) ? 1 : 0));
+    everyday.said.Add((Everyday_get_living__value() ? 1 : 0) + Everyday_get_half__value());
+    everyday.said.Add((Everyday_get_living__value() ? 1 : 0));
 }
 
-void Everyday_values(mut Everyday everyday)
+void Everyday_values() given (mut Everyday everyday)
 {
     int TOP = 6;
     int STEP = TOP * 2;
@@ -271,7 +271,7 @@ int Everyday_twice(int n)
     return n * 2;
 }
 
-int Everyday_half_hp(Everyday everyday)
+int Everyday_half_hp() given (Everyday everyday)
 {
     return everyday.hp / 2 + 1;
 }

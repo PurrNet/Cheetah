@@ -96,6 +96,6 @@ order. `Pickup.spawn({...})` of an abstract class is refused; spawn a class unde
 - **`this instanceof Coin`** in a method a class under overrides (PTS0002): override the method instead.
 - **`spawn` of an abstract class** (PTS0002); **`instanceof` of a class the reference can never be** (PTS0002).
 - **An override marked as another kind** (PTS0004): leave its mark out.
-- **A `@command` overridden, or one that calls what a class under overrides** (PTS0004): send an event in it and hear
-  it in an `@on(...)` method each class overrides.
+- **A `@command` overridden** (PTS0004): a command is one for every class. Call a method in it that each class
+  overrides.
 - **A field a class above declares, declared again** (PTS0008); **an event or an input class under another** (PTS0008).

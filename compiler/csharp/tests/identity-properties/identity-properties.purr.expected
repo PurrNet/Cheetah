@@ -98,7 +98,7 @@ system Health_OnTick(mut Health health)
         health.hp = 8;
         health.hp = health.Doubled;
     }
-    if (Health_Weak(health)) health.mood = Mood.Angry;
+    if (Health_Weak()) health.mood = Mood.Angry;
 }
 
 component Hunter
@@ -173,7 +173,7 @@ int Maths_Twice(int n)
     return n * 2;
 }
 
-bool Health_Weak(Health health)
+bool Health_Weak() given (Health health)
 {
     return health.Normalized < 0.25 && health.Alive;
 }

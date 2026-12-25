@@ -1,0 +1,6 @@
+// expect: 'Mark' has type parameters and can fail, so it can't be called for another entity
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+enum Why { Empty }
+int Mark<T>(T v) given (mut Unit self) fails Why { if (self.hp < 1) fail .Empty; self.hp -= 1; return self.hp; }
+system Tick(Unit u, mut World world) { int left = Mark(2) at u.next ?? 0; }

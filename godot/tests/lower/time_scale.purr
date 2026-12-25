@@ -36,10 +36,10 @@ system ScaledClock__sample(mut ScaledClock scaledClock, Time time, Time.Scale ti
     scaledClock.raw_dt = time.dt;
     scaledClock.raw_t = time.t;
     scaledClock.ticks = time.tick;
-    scaledClock.paced += ScaledClock_pace(2.0, time);
+    scaledClock.paced += ScaledClock_pace(2.0);
     if (time.tick == 1)
     {
-        ScaledClock_blink(scaledClock);
+        ScaledClock_blink();
     }
 }
 
@@ -47,7 +47,7 @@ event(Box3D.Touched t) ScaledClock__bumped(mut ScaledClock scaledClock, Time tim
 {
     scaledClock.bump_step = time.delta;
     scaledClock.bump_now = time.now;
-    scaledClock.bump_paced += ScaledClock_pace(2.0, time);
+    scaledClock.bump_paced += ScaledClock_pace(2.0);
 }
 
 command(float value) ScaledClock_slow(PlayerID sender, with ScaledClock, mut Time.Scale timeScale)
@@ -60,12 +60,12 @@ command() ScaledClock_halve(PlayerID sender, with ScaledClock, mut Time.Scale ti
     Time.SetScale(timeScale, timeScale.value * (0.5), "Match.time_scale");
 }
 
-float ScaledClock_pace(float speed, Time time)
+float ScaledClock_pace(float speed) given (Time time)
 {
     return speed * time.delta;
 }
 
-async void ScaledClock_blink(mut ScaledClock scaledClock)
+async void ScaledClock_blink() given (mut ScaledClock scaledClock)
 {
     while (true)
     {

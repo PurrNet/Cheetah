@@ -8,11 +8,6 @@
 PCS0506 `Update` runs only on this machine, so it can't change `steps`. Mark the method `[Simulate]`. For player input, use a [Command]. If `steps` is only for display, mark it [Local].
 PCS0506 `Update` runs only on this machine, so it can't change `strides`. Mark `Walker.Update`, which this one overrides, `[Simulate]`. For player input, use a [Command]. If `strides` is only for display, mark it [Local].
 
-# A method that starts a coroutine, overridden under its class, called for another entity (Flasher.cs, Glinter.cs,
-# Spotter.cs): the pick of the class isn't built for a task, said so, where the start in an Edit of the statement's
-# would say to call it on its own line, which it is.
-PCS0508 `Hurt` starts a coroutine (in `Flasher.Hurt`), which can't be started for `target`, because its class picks which `Hurt` runs. Send it an event (`target.entity.Send(new ...)`), and call `Hurt` from an [On<T>] method of `Flasher`.
-
 # A class with type parameters (Singleton.cs), one derived from it (GameManager.cs), and its static read
 # (Referee.cs): the class written out for each type, and the static declared in the class made with it.
 PCS0500 `Singleton` is generic, which a simulated class can't be. Write a class for each type, and put what they share in a base class: `class SingletonBase : SimulatedIdentity { ... }`.
@@ -20,10 +15,12 @@ PCS0500 `GameManager` derives from `Singleton<GameManager>`, and a simulated cla
 PCS0530 `Instance` is a static of the generic class `Singleton<GameManager>`, so it isn't part of the simulation. Declare `public static GameManager Instance` in `GameManager` instead.
 # Stops across a class and the class under it (Lamp.cs, Torch.cs): the coroutines are each in their own class's part of
 # the object. A stop by a name that ends tasks in a class with classes under it, a start or a stop by a name of the
-# class above's coroutine, and a stop of all that reaches another class's: each isn't built, said so, with what to write.
+# class above's coroutine, and a stop of all that reaches another class's, a start by a name of
+# one a class under overrides: each isn't built, said so, with what to write.
 PCS0508 `StopCoroutine(nameof(Flicker))` isn't supported yet when `Lamp` has subclasses (`Torch`) >> `if (flickerStops != stops) yield break;`
 PCS0508 `StopAllCoroutines()` can't stop `Spark`, a coroutine of `Torch`, which is a subclass of `Lamp` >> In a method of `Torch`
 PCS0508 `StopAllCoroutines()` can't stop `Glow`, a coroutine of `Lamp`, which is a base class of `Torch` >> In a method of `Lamp`
+PCS0508 `Fade` can't be started by name, because `Torch` overrides it. >> `routine = StartCoroutine(Fade(...));`
 PCS0508 `Glow` is a coroutine of the base class `Lamp`, which can't be started by name from here >> `protected void StartGlow() => StartCoroutine(nameof(Glow));`
 PCS0508 `Glow` is a coroutine of the base class `Lamp`, which can't be stopped by name from here >> `protected void StopGlow() => StopCoroutine(nameof(Glow));`
 PCS0903 `Harvester.Push` moves `target`'s `transform`, which keeps `Tick` on one thread. If that's too slow, send the entity an event (`target.entity.Send(new ...)`) and call `Push` in its own [On<T>] method.
@@ -34,6 +31,7 @@ PCS0517 `Load` has a `set`, and it reads `health`, a field of the base class `Un
 
 # A function handed a component of a class with classes under it calls its method (Sergeant.cs): which body runs is the
 # object's
+PCS0522 `Push` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `unit`. Call `Push` on a reference to the entity.
 PCS0522 `Hurt` depends on the object's class, and `Train` only gets the `Unit` component. Add `if (unit == null) return;` to `Train` to get the whole object.
 
 # Hiding a member of a class above without writing `new`, and a private Unity message of the same name (Harvester.cs)

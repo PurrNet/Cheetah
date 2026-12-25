@@ -115,7 +115,7 @@ system Hero_Others(Hero hero, mut World world)
     {
         Animator.SetValue(own, Animator.ParameterOfHash(own.controller, -823668238), 100);
     }
-    Hero_Handed(world, hero.model);
+    Hero_Handed(hero.model);
     var above = NearestWithAnimatorAnimated(world, this);
     if (world.Has<Animator.Animated>(above))
     {
@@ -190,7 +190,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Hero { model = Entity<Animator.Animated>(model) }, Transform);
 }
 
-void Hero_Handed(mut World world, Entity<Animator.Animated> a)
+void Hero_Handed(Entity<Animator.Animated> a) given (mut World world)
 {
     if (world.Has<Animator.Animated>(a))
     {

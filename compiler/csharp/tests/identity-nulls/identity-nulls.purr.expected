@@ -106,7 +106,7 @@ system Seeker_Reads(mut Seeker seeker, World world)
     seeker.more = (world.TryGet<Health>(seeker.spare, out var spare3) && world.TryGet<Health>(seeker.target, out var target7) && spare3.hp > target7.hp);
     seeker.x = (world.Has<Health>(seeker.target) ? world.Get<Transform>(seeker.target).localPosition.x : -1.0);
     seeker.next = (world.TryGet<Health>(seeker.target, out var target8) && world.Has<Health>(target8.next) ? world.Get<Health>(world.Get<Health>(seeker.target).next).hp : -4);
-    seeker.peek = (world.TryGet<Health>(seeker.target, out var target9) ? Health_Peek(target9, 2) : -5);
+    seeker.peek = (world.TryGet<Health>(seeker.target, out var target9) ? (Health_Peek(2) at seeker.target with target9) : -5);
 }
 
 [Tick]
@@ -129,7 +129,7 @@ system Seeker_Works(mut Seeker seeker, World world)
     if (world.TryGet<Health>(seeker.target, out var target6)) hp3 = target6.hp;
     if (hp3 is int hp) seeker.found = hp;
     else seeker.found = -11;
-    seeker.chained = (world.TryGet<Health>(seeker.target, out var target7) && world.Has<Health>(target7.next) ? Health_Peek(world.Get<Health>(world.Get<Health>(seeker.target).next), 1) : -12);
+    seeker.chained = (world.TryGet<Health>(seeker.target, out var target7) && world.Has<Health>(target7.next) ? (Health_Peek(1) at world.Get<Health>(seeker.target).next) : -12);
     if (world.TryGet<Health>(seeker.target, out var target8) && world.Has<Health>(target8.next)) seeker.keptDeep = world.Get<Health>(target8.next).hp;
     else seeker.keptDeep = null;
 }
@@ -137,10 +137,7 @@ system Seeker_Works(mut Seeker seeker, World world)
 [Tick]
 system Seeker_Pokes(Seeker seeker, mut World world)
 {
-    world.Edit<Health>(Maybe(world.Get<Health>(seeker.target).next), health)
-    {
-        Health_Poke(health, 1);
-    }
+    Health_Poke(1) at Maybe(world.Get<Health>(seeker.target).next);
 }
 
 [Tick]
@@ -148,7 +145,7 @@ system Seeker_Breeds(Seeker seeker, World world)
 {
     if (seeker.age == 1 || seeker.age == 8)
     {
-        if (world.TryGet<Health>(seeker.target, out var target) && world.Has<Health>(target.next)) Health_Breed();
+        if (world.TryGet<Health>(seeker.target, out var target) && world.Has<Health>(target.next)) Health_Breed() at world.Get<Health>(seeker.target).next;
     }
 }
 
@@ -178,8 +175,8 @@ system Seeker_Keeps(mut Seeker seeker, World world)
     if (world.TryGet<Health>(seeker.target, out var target3)) h = target3.hp;
     if (h is int v) seeker.fromLocal = v;
     else seeker.fromLocal = -2;
-    seeker.asked = Seeker_Ask(seeker, world) ?? -3;
-    seeker.told = Seeker_Tell(seeker, world) ?? -3;
+    seeker.asked = Seeker_Ask() ?? -3;
+    seeker.told = Seeker_Tell() ?? -3;
     var following = (world.TryGet<Health>(seeker.target, out var target4) ? target4.next : default);
     seeker.nextThere = world.Has<Health>(following);
     mut float3? p = null;
@@ -192,12 +189,9 @@ system Seeker_Strike(Seeker seeker, mut World world)
 {
     if (seeker.age == 2)
     {
-        world.Edit<Health>(Maybe(seeker.target), target)
-        {
-            Health_Hurt(target, 1);
-        }
+        Health_Hurt(1) at Maybe(seeker.target);
     }
-    if (seeker.age == 9) Seeker_Hit(seeker, world);
+    if (seeker.age == 9) Seeker_Hit();
 }
 
 [Tick]
@@ -277,7 +271,7 @@ system Seeker_Fill(mut Seeker seeker, World world)
     {
         if (!world.Has<Health>(seeker.spare)) seeker.spare = seeker.target;
     }
-    if (seeker.age == 6) Seeker_Refill(seeker, world);
+    if (seeker.age == 6) Seeker_Refill();
 }
 
 scene Main { }
@@ -306,7 +300,7 @@ struct Pair
     }
 }
 
-int Health_Peek(Health health, int more)
+int Health_Peek(int more) given (Health health)
 {
     return health.hp + more;
 }
@@ -316,7 +310,7 @@ int Seeker_Half(int? of)
     return (of ?? -8) / 2;
 }
 
-void Health_Poke(mut Health health, int by)
+void Health_Poke(int by) given (mut Health health)
 {
     health.poked += by;
 }
@@ -326,33 +320,30 @@ void Health_Breed()
     Spawn(Token);
 }
 
-int? Seeker_Ask(Seeker seeker, World world)
+int? Seeker_Ask() given (Seeker seeker, World world)
 {
     if (world.TryGet<Health>(seeker.target, out var target)) return target.hp;
     return null;
 }
 
-int? Seeker_Tell(Seeker seeker, World world)
+int? Seeker_Tell() given (Seeker seeker, World world)
 {
     if (seeker.age > 100) return null;
     if (world.TryGet<Health>(seeker.target, out var target)) return target.hp;
     return null;
 }
 
-void Health_Hurt(mut Health health, int by)
+void Health_Hurt(int by) given (mut Health health)
 {
     health.hp -= by;
 }
 
-void Seeker_Hit(Seeker seeker, mut World world)
+void Seeker_Hit() given (Seeker seeker, mut World world)
 {
-    world.Edit<Health>(Maybe(seeker.spare), spare)
-    {
-        Health_Hurt(spare, 2);
-    }
+    Health_Hurt(2) at Maybe(seeker.spare);
 }
 
-void Seeker_Refill(mut Seeker seeker, World world)
+void Seeker_Refill() given (mut Seeker seeker, World world)
 {
     if (!world.Has<Health>(seeker.target)) seeker.target = seeker.spare;
 }

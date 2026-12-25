@@ -54,21 +54,21 @@ system AMarksman_Fire(mut AMarksman self, Box3D.Physics purrPhysics, UnrealInput
         mut Box3D.Query Past = default;
         mut FHitResult Hit = FHitResult { };
         mut FHitResult Here = FHitResult { };
-        bool bSeen = purrPhysics.Rewind(purrInput.viewTime, out Past) && AMarksman_Shoot(Past, From, Hit, purrMe, purrWorld);
+        bool bSeen = purrPhysics.Rewind(purrInput.viewTime, out Past) && AMarksman_Shoot(Past, From, Hit);
         bool bThere = UnrealTrace(purrPhysics, purrWorld, From, From + float3(2000, 0, 0), purrMe, Box3D.QueryFilter { category = 8 }, true, out Here);
         Debug.Log($"{Behind} behind: seen {(bSeen ? 1 : 0)} at {double(Hit.ImpactPoint.x):F0}, there {(bThere ? 1 : 0)} at {double(Here.ImpactPoint.x):F0}");
     }
-    AMarksman_Sweep(Now, purrMe, purrPhysics, purrInput, purrWorld);
+    AMarksman_Sweep(Now);
     purrWorld.Edit<Box3D.Body>(self.Target, purrOther) { purrOther.rewind = !purrOther.rewind; }
     Debug.Log($"keeps {(purrWorld.Get<Box3D.Body>(self.Target).rewind ? 1 : 0)} hits {purrWorld.Get<ARunner>(self.Target).Hits}");
 }
 
-bool AMarksman_Shoot(Box3D.Query Past, float3 From, mut FHitResult Hit, Entity purrMe, World purrWorld)
+bool AMarksman_Shoot(Box3D.Query Past, float3 From, mut FHitResult Hit) given (Entity purrMe, World purrWorld)
 {
     return UnrealTrace(Past, purrWorld, From, From + float3(2000, 0, 0), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit) && ((purrWorld.Has<ARunner>(Hit.HitActor) ? Hit.HitActor : default) != default);
 }
 
-void AMarksman_Sweep(float3 From, Entity purrMe, Box3D.Physics purrPhysics, UnrealInput purrInput, mut World purrWorld)
+void AMarksman_Sweep(float3 From) given (Entity purrMe, Box3D.Physics purrPhysics, UnrealInput purrInput, mut World purrWorld)
 {
     mut Box3D.Query Past = default;
     if (!purrPhysics.Rewind(purrInput.viewTime, out Past))

@@ -38,7 +38,7 @@ system Pools_Tick(mut Pools pools)
     for (int i = 0; i < size; i++) pools.owned.Add(i % 25);
     for (int i = size - 1; i >= 0; i--) pools.other.Add(i % 25);
     for (int i = 0; i < size; i++) pools.values.Add(i * 3 % 25);
-    mut int turn = Pools_Roll(pools, 5);
+    mut int turn = Pools_Roll(5);
     if (turn == 1) pools.other.Add(90);
     if (turn == 2) pools.other.Remove(3);
     if (turn == 3)
@@ -46,14 +46,14 @@ system Pools_Tick(mut Pools pools)
         pools.other.Remove(1);
         pools.other.Add(91);
     }
-    turn = Pools_Roll(pools, 4);
+    turn = Pools_Roll(4);
     if (turn == 1) pools.values.Add(92);
     if (turn == 2) pools.values.RemoveAt(0);
     if (turn == 3) pools.owned.Add(93);
     pools.withSet = (pools.withSet * 37 + Pools_Bits(SetEquals(pools.owned, pools.other), SetIsSubsetOf(pools.owned, pools.other), SetIsSupersetOf(pools.owned, pools.other), SetIsProperSubsetOf(pools.owned, pools.other), SetIsProperSupersetOf(pools.owned, pools.other))) % 100003;
     pools.withList = (pools.withList * 37 + Pools_Bits(SetEquals(pools.owned, pools.values), SetIsSubsetOf(pools.owned, pools.values), SetIsSupersetOf(pools.owned, pools.values), SetIsProperSubsetOf(pools.owned, pools.values), SetIsProperSupersetOf(pools.owned, pools.values))) % 100003;
     pools.withList = (pools.withList * 3 + (SetEquals(pools.owned, Pools_Made(size)) ? 1 : 0) + (SetIsProperSubsetOf(pools.other, Pools_Made(30)) ? 2 : 0)) % 100003;
-    for (int i = 0; i < 3; i++) pools.values.Remove(Pools_Roll(pools, 25));
+    for (int i = 0; i < 3; i++) pools.values.Remove(Pools_Roll(25));
     mut Set<int> shared = [];
     if (pools.values.count > 16) shared = SetMet(pools.other, pools.values);
     mut List<int> gone = [];
@@ -72,7 +72,7 @@ system Pools_Tick(mut Pools pools)
     foreach (var key3 in gone2) pools.owned.Remove(key3);
     foreach (var key in pools.other) pools.shared = (pools.shared * 7 + key) % 100003;
     foreach (var key in pools.owned) pools.shared = (pools.shared * 7 + key) % 100003;
-    int at = Pools_Roll(pools, size + 4) - 2;
+    int at = Pools_Roll(size + 4) - 2;
     pools.places = (pools.places * 5 + (at >= 0 && at < pools.values.count ? pools.values[at] : default) + (2 < pools.values.count ? pools.values[2] : default) + (at >= 0 && at < pools.fixedValues.count ? pools.fixedValues[at] : default)) % 100003;
     mut int sum = 0;
     for (int i2 = at > 0 ? at : 0; i2 < pools.values.count; i2++)
@@ -140,7 +140,7 @@ system Pools_Tick(mut Pools pools)
     pools.past += pools.values.count;
 }
 
-int Pools_Roll(mut Pools pools, int below)
+int Pools_Roll(int below) given (mut Pools pools)
 {
     pools.state = (pools.state * 1103 + 12345) % 65536;
     return pools.state / 7 % below;

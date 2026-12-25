@@ -42,8 +42,8 @@ component Zone
 
 event(EarlySpawned) Zone_OnEarlySpawned(mut Zone zone)
 {
-    Zone_Waits(zone);
-    Zone_Counts(zone);
+    Zone_Waits();
+    Zone_Counts();
 }
 
 [Tick]
@@ -76,13 +76,13 @@ command() Zone_Resume(PlayerID sender, mut Time.Scale timeScale, with Zone)
     Time.SetScale(timeScale, 1, "Match.timeScale");
 }
 
-async void Zone_Waits(mut Zone zone)
+async void Zone_Waits() given (mut Zone zone)
 {
     await Wait.Seconds(0.1);
     zone.waited = zone.steps;
 }
 
-async void Zone_Counts(mut Zone zone)
+async void Zone_Counts() given (mut Zone zone)
 {
     for (int i = 0; i < 5; i++) await Wait.Ticks(1);
     zone.counted = zone.steps;

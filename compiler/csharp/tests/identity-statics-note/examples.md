@@ -101,9 +101,9 @@ public class Pickup : SimulatedIdentity
         seen = GameManager.Instance.score;        // world.Get<GameManager>(gameManagerStatics.Instance).score
     }
 
-    // system (Pickup pickup, mut World world, GameManagerStatics gameManagerStatics): on one thread, an Edit of the one the static names
+    // system (Pickup pickup, mut World world, GameManagerStatics gameManagerStatics): on one thread, the call at the one the static names
     [Simulate]
-    void Give() => GameManager.Instance.AddScore(worth);   // world.Edit<GameManager>(gameManagerStatics.Instance, Instance) { GameManager_AddScore(Instance, pickup.worth); } // expect: PCS0938
+    void Give() => GameManager.Instance.AddScore(worth);   // GameManager_AddScore(pickup.worth) at gameManagerStatics.Instance; // expect: PCS0938
 }
 ```
 
@@ -121,12 +121,12 @@ public class Ghost : SimulatedIdentity
     [On<Events.Destroyed>]
     void OnDestroyed() => All.Remove(this);
 
-    // system (mut Ghost ghost, query (with Ghost) everyGhost, mut World world, HauntStatics hauntStatics): on one thread, an Edit of the one the static names
+    // system (mut Ghost ghost, query (with Ghost) everyGhost, mut World world, HauntStatics hauntStatics): on one thread, the call at the one the static names
     [Simulate]
     public void OnTick()
     {
         seen = Alive;                             // ghost.seen = CountOfGhost(everyGhost);
-        Haunt.Instance?.Scare(seen);              // world.Edit<Haunt>(hauntStatics.Instance, Instance) { Haunt_Scare(Instance, ghost.seen); }
+        Haunt.Instance?.Scare(seen);              // Haunt_Scare(ghost.seen) at Maybe(hauntStatics.Instance);
     }
 }
 

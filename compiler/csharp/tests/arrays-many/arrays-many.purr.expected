@@ -41,11 +41,11 @@ system Boards_Fall(mut Boards boards, BoardsStatics boardsStatics)
     if (boards.ticks % 4 == 0)
     {
         var turned = Boards_Turned(boards.piece);
-        if (Boards_Fits(boards, turned, boards.px, boards.py)) boards.piece = turned;
+        if (Boards_Fits(turned, boards.px, boards.py)) boards.piece = turned;
     }
     for (int drop = 0; drop < 3; drop++)
     {
-        if (Boards_Fits(boards, boards.piece, boards.px, boards.py + 1))
+        if (Boards_Fits(boards.piece, boards.px, boards.py + 1))
         {
             boards.py++;
             continue;
@@ -299,7 +299,7 @@ Array2<int> Boards_Turned(Array2<int> shape)
     return turned;
 }
 
-bool Boards_Fits(Boards boards, Array2<int> shape, int atX, int atY)
+bool Boards_Fits(Array2<int> shape, int atX, int atY) given (Boards boards)
 {
     for (int x = 0; x < shape.length0; x++)
     {

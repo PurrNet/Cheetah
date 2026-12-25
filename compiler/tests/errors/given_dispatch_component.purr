@@ -1,0 +1,7 @@
+// expect: unknown component 'Aurra'
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int Any() given (Entity<Unit> u) = Aurra: Power, Power;

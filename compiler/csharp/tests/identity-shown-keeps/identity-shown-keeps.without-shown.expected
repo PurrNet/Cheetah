@@ -6,7 +6,7 @@ component Flare
 
 event(Lit) Flare_OnLit(mut Flare flare)
 {
-    Flare_Flash(flare, 2);
+    Flare_Flash(2);
     this.Send(Flare_Cool_Invoked { seconds = 0.7 });
 }
 
@@ -76,7 +76,7 @@ event(Struck struck) Marker_OnStruck(mut Marker marker)
 
 event Lit { }
 
-async void Flare_Flash(mut Flare flare, int times)
+async void Flare_Flash(int times) given (mut Flare flare)
 {
     for (int i = 0; i < times; i++)
     {
@@ -86,7 +86,7 @@ async void Flare_Flash(mut Flare flare, int times)
     }
 }
 
-void Flare_Cool(mut Flare flare, Entity self)
+void Flare_Cool() given (mut Flare flare, Entity self)
 {
     flare.heat -= 0.25;
     if (flare.heat > 3) self.Destroy();
@@ -97,8 +97,8 @@ event Flare_Cool_Invoked
     float seconds;
 }
 
-async event(Flare_Cool_Invoked invoked) Flare_Cool_Invoke(mut Flare flare)
+async event(Flare_Cool_Invoked invoked) Flare_Cool_Invoke(with Flare)
 {
     await Wait.Seconds(invoked.seconds);
-    Flare_Cool(flare, this);
+    Flare_Cool();
 }

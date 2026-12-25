@@ -283,10 +283,8 @@ namespace PurrNet.Cheetah.CSharp
             string row = call.Expression is MemberAccessExpressionSyntax through
                 ? (through.Expression is ThisExpressionSyntax ? "self" : Expression(through.Expression))
                 : "self";
-            // ...then what it is handed with no parameter written (the tick's clock, the World), as its declaration
-            // has them after the row (Code, RowParameter)
             var passed = new List<string> { row };
-            passed.AddRange(HiddenArguments(Known(method.OriginalDefinition), null, call));
+            Gives(Known(method.OriginalDefinition), call);
             Reach(method);
             string arguments = Arguments(call);
             if (arguments.Length > 0)

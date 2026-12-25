@@ -49,7 +49,7 @@ system Turret_OnTick(mut Transform transform, mut Turret turret, UnityInput play
     if (playerInput.screen3) turret.above++;
     turret.across = playerInput.screen0;
     turret.seen = playerInput.screen4;
-    Turret_Lift(turret, playerInput);
+    Turret_Lift();
 }
 
 component Visor
@@ -81,7 +81,7 @@ system Watcher_Update(mut Watcher watcher, UnityInput playerInput, with Owner)
     if (playerInput.screen3) watcher.above++;
 }
 
-void Turret_Lift(mut Turret turret, UnityInput playerInput)
+void Turret_Lift() given (mut Turret turret, UnityInput playerInput)
 {
     turret.high = playerInput.screen5;
 }

@@ -291,12 +291,32 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        // The functions called so far that are given something, by the names they are called by (Identity.Given, `Called`)
+        readonly HashSet<string> calledGiven = new HashSet<string>(StringComparer.Ordinal);
+
+        bool CallsGiven(string text)
+        {
+            for (int open = text.IndexOf('('); open >= 0; open = text.IndexOf('(', open + 1))
+            {
+                int start = open;
+                while (start > 0 && NameStart(text[start - 1]))
+                    start--;
+                if (start < open && calledGiven.Contains(text.Substring(start, open - start)))
+                    return true;
+            }
+            return false;
+        }
+
         // Whether what a statement assigns can change what `read` reads
         bool ChangedBy(Step step, Noted read)
         {
             if (step.ChangesAll)
                 return true;
             if (step.Names.Any(name => Takes(read.Text, name)))
+                return true;
+            // A call in it says nothing of what its function reads (`Tower_Current()`): any component's field, or what a
+            // static holds, may be that
+            if ((step.Types.Count > 0 || step.Names.Any(name => name.Contains("."))) && CallsGiven(read.Text))
                 return true;
             // The tick's start is not changed by anything
             if (read.Before)

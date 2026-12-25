@@ -31,6 +31,24 @@ typedef enum host_word {
     HW_THREAD_EDIT,          // A change of another entity's component that keeps its method on one thread: (const char *) the
                              // component, the method, the component. "" where the front end says its own of it (`.purr.hints`)
     HW_THREAD_EDIT_GRAPH,    // ...where the component's code is a graph (an Unreal Blueprint)
+    HW_GIVEN_SAMPLE,         // An input's sampling reaching the match: (int, const char *) the input's name, (const char *)
+                             // what's needed
+    HW_GIVEN_SAMPLE_NOTE,    // ...its note
+    HW_GIVEN_SANITIZE,       // ...its Sanitize or Extrapolate, which has the input's fields alone: the same
+    HW_GIVEN_SPAWNED,        // A method of an object this code just spawned, which reads or changes it: (int, const char *) its name
+    HW_GIVEN_SPAWNED_NOTE,   // ...its note
+    HW_GIVEN_OWNERS,         // A method called on another object, which uses its owner's input or view time: (int, const char *)
+                             // its name, (const char *) what
+    HW_GIVEN_OWNERS_NOTE,    // ...its note
+    HW_GIVEN_WORKER,         // A worker calling what needs the match: (int, const char *) the worker's name, (const char *) what
+    HW_GIVEN_WORKER_NOTE,    // ...its note
+    HW_GIVEN_INPUT_TASK,     // A task calling what uses the player's input: (int, const char *) what it calls, const char * what of theirs, (int, const char *) its name
+    HW_GIVEN_INPUT_EACH,     // ...and a handler run for every object of its class at once: the same
+    HW_GIVEN_INPUT_NOTE,     // ...their note
+    HW_WORKER_ACTS,          // What a worker, or a function it calls, does to the match: (int, const char *) the worker's name
+    HW_WORKER_ACTS_NOTE,     // ...its note
+    HW_WORKER_ROLLS,         // A worker that uses the match's random numbers, itself or through a call: its name
+    HW_WORKER_ROLLS_NOTE,    // ...its note
     // A use of a reference nothing tested, that found nothing (untested.c), said as the game runs
     HW_MISSED,               // (%s, %s, %s, %s) the reference, its class, what the use gave, the fix
     HW_MISSED_OBJECT,        // ...of an object as such, no class of it: the same

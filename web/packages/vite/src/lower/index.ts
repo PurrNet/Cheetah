@@ -9,8 +9,7 @@ import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
 import {
-    anyNeeds, Code, componentName, componentsOf, floatText, intText, mergeNeeds, Needs, purrText, sortedStatics, SUPPORT, textOf, zeroOf,
-    type Compile, type Context,
+    Code, floatText, intText, purrText, SUPPORT, textOf, zeroOf, type Compile, type Context,
 } from "./code.js";
 import {
     heardByEach, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, spoken, viewCallEvent, viewCallRoot,
@@ -393,8 +392,6 @@ function asked(p: SimParam): string {
 
 class Writer {
     private readonly out = new Out();
-    /** Each function's needs, by its variant's key (a method compiled for a set of classes). */
-    private readonly helperNeeds = new Map<string, Needs>();
     readonly tree: Tree;
     /** The functions written, by their keys, and those the code calls that are still to write. */
     private readonly written = new Set<string>();
@@ -444,8 +441,6 @@ class Writer {
         out.blank();
         out.raw(0, "scene Main { }");
         for (const cls of this.classes.all) this.numberViews(cls);
-        // Input samples are written with their declarations. They must reject helpers that query the match.
-        this.settleHelpers();
         for (const cls of this.classes.all) if (!cls.nativeOnly) this.declare(cls);
         for (const ent of this.classes.entities) {
             this.declareEntity(ent);
@@ -612,7 +607,7 @@ class Writer {
             after: [], before: [], isAbstract: false,
         };
         const helper = new Code({
-            checker: this.checker, classes: this.classes, tree: this.tree, helperNeeds: this.helperNeeds,
+            checker: this.checker, classes: this.classes, tree: this.tree,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
@@ -957,46 +952,17 @@ class Writer {
         }
     }
 
-    /**
-     * Each function's needs (every method of no mark for each set of classes it runs for, and each entry `super`
-     * calls as a function), worked out until no call changes them: a function hands on what the ones it calls need.
-     */
-    private settleHelpers(): void {
-        const variants = new Map<string, Variant>();
-        const add = (v: Variant) => { if (!variants.has(v.key)) variants.set(v.key, v); };
-        for (const cls of this.classes.all) {
-            for (const m of cls.methods) {
-                if (m.isAbstract) continue;
-                if (m.kind === "helper") {
-                    if (m.isStatic) add(this.tree.variant(m, cls, "function"));
-                    else for (const view of this.tree.subtree(cls)) add(this.tree.variant(m, view, "function"));
-                }
-                for (const target of this.tree.calls(m).supers) {
-                    if (target.kind !== "simulate" && target.kind !== "on") continue;
-                    for (const view of this.tree.subtree(cls)) add(this.tree.variant(target, view, "base"));
-                }
-            }
-        }
-        const all = [...variants.values()];
-        for (const v of all) this.helperNeeds.set(v.key, new Needs());
-        for (let round = 0; round < all.length + 1; round++) {
-            let changed = false;
-            for (const v of all) {
-                const before = this.helperNeeds.get(v.key)!.key();
-                const code = this.code(v.method, new Out(), [], this.compileOf(v), false);
-                code.body(1);
-                if (code.needs.key() !== before) {
-                    this.helperNeeds.set(v.key, code.needs);
-                    changed = true;
-                }
-            }
-            if (!changed) break;
-        }
-    }
-
-    /** Whether a method with no mark changes the match, itself or through those it calls, once they're settled. */
+    /** Whether a method with no mark changes the match, itself or through those it calls: one nothing calls isn't written, so purrc never sees it. */
     changes(m: SimMethod): boolean {
-        return this.helperNeeds.get(this.tree.variant(m, m.owner, "function").key)?.changes() ?? false;
+        const reached = [this.tree.variant(m, m.owner, "function")], seen = new Set<string>();
+        for (let next = reached.shift(); next; next = reached.shift()) {
+            if (seen.has(next.key)) continue;
+            seen.add(next.key);
+            const code = this.code(next.method, new Out(), [], this.compileOf(next), false, reached);
+            code.body(1);
+            if (code.needs.changes()) return true;
+        }
+        return false;
     }
 
     private compileOf(v: Variant): Compile {
@@ -1005,13 +971,16 @@ class Writer {
 
     private code(method: SimMethod, out: Out, problems: Problem[] = this.problems, as?: Compile, writing = true, called?: Variant[]): Code {
         const context: Context = {
-            checker: this.checker, classes: this.classes, tree: this.tree, helperNeeds: this.helperNeeds,
+            checker: this.checker, classes: this.classes, tree: this.tree,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport,
             use: v => {
                 called?.push(v);
                 if (writing && !this.written.has(v.key)) this.pending.push(v);
             },
-            useAny: d => { if (writing && !this.written.has(d.key)) this.pending.push(d); },
+            useAny: d => {
+                called?.push(...d.cases.map(c => c.variant));
+                if (writing && !this.written.has(d.key)) this.pending.push(d);
+            },
         };
         return new Code(context, method, out, problems, as);
     }
@@ -1058,33 +1027,18 @@ class Writer {
         const cls = method.owner;
         const out = this.out;
         const name = (n: string) => code.purrName(n);
-        const params: string[] = [];
-        for (const [c, access] of componentsOf(needs, cls)) {
-            params.push(`${access === 2 ? "mut " : ""}${c.name} ${componentName(c, cls)}`);
-        }
-        if (!method.isStatic) {
-            if (needs.transform) params.push(`${needs.transform === 2 ? "mut " : ""}Transform purrTransform`);
-            if (needs.body) params.push(`${needs.body === 2 ? "mut " : ""}Body purrBody`);
-            if (needs.capsule) params.push(`${needs.capsule === 2 ? "mut " : ""}Capsule purrCapsule`);
-            if (needs.entity) params.push(`Entity<${cls.name}> purrEntity`);
-        }
-        if (needs.time) params.push("Time purrTime");
-        if (needs.viewTime) params.push("ViewTime purrViewTime");
-        if (needs.timeScale) params.push(`${needs.timeScale === 2 ? "mut " : ""}Time.Scale purrTimeScale`);
-        if (needs.chunksStreaming) params.push(`${needs.chunksStreaming === 2 ? "mut " : ""}Chunks.Streaming purrChunksStreaming`);
-        if (needs.physics) params.push(`${needs.physics === 2 ? "mut " : ""}Physics purrPhysics`);
-        for (const s of sortedStatics(needs)) params.push(`${needs.statics.get(s) === 2 ? "mut " : ""}${s.staticsName} purr${s.name}Statics`);
-        needs.appendQueries(params, "parameters");
-        if (needs.world) params.push(`${needs.world === 2 ? "mut " : ""}World purrWorld`);
+        const params: string[] = [], own: string[] = [];
         for (const p of method.params) {
             // A component of the entity's, which super.drive(body) hands on: one that is a part goes as its own entity
-            const type = !p.component ? purrType(p.type)
-                : p.part ? (p.type.k === "physicsComp" ? `Entity<${purrType(p.type)}>` : purrType(p.type))
-                : `${needs.paramAccess.get(p.name) === 2 ? "mut " : ""}${asked(p)}`;
-            params.push(`${type} ${name(p.name)}`);
+            if (!p.component) params.push(`${purrType(p.type)} ${name(p.name)}`);
+            else if (p.part) params.push(`${p.type.k === "physicsComp" ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${name(p.name)}`);
+            else if (needs.paramAccess.get(p.name)) own.push(`${needs.paramAccess.get(p.name) === 2 ? "mut " : ""}${asked(p)} ${name(p.name)}`);
         }
+        if (method.sender) params.push(`PlayerID ${name(method.sender.name)}`);
         out.blank();
-        if (variant.form === "base") {
+        if (method.kind === "command") {
+            out.line(0, `/// ${cls.name}.${method.name}, run for ${variant.view.name}`, method.node.name);
+        } else if (variant.form === "base") {
             out.line(0, `/// ${cls.name}.${method.name} as a function, for super.${method.name}() in an override` +
                 (variant.view === cls ? "" : `, run for ${variant.view.name}`), method.node.name);
         } else if (variant.view !== cls) {
@@ -1094,7 +1048,7 @@ class Writer {
             out.doc(0, method.doc, method.node);
         }
         out.name(variant.purr, `${cls.name}.${method.name}`, method.node.name);
-        out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})`, method.node.name);
+        out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})${needs.clause(cls, own)}`, method.node.name);
         out.line(0, "{", null);
         out.append(body);
         out.line(0, "}", null);
@@ -1138,79 +1092,23 @@ class Writer {
         }
     }
 
-    /**
-     * A call through a reference whose classes under it run other bodies: tests the entity's class, deepest first,
-     * and runs that class's body in an Edit of the components it changes; the last case untested.
-     */
+    /** A call whose classes run other bodies: which function runs, by the entity's class, deepest first (purrc writes the tests). */
     private anyFunction(dispatch: Dispatch): void {
         this.written.add(dispatch.key);
         const method = this.tree.method(dispatch.name, dispatch.on)!;
-        const { needs } = anyNeeds(dispatch, this.helperNeeds);
         const origin = method.node.name;
         const out = this.out;
-        const on = dispatch.on;
-        const target = (cls: SimClass) => cls === on ? "purrTarget" : `Entity<${cls.name}>(purrTarget)`;
-        const values = method.params.map(p => purrLocal(p.name, this.classes.all));
-        const params = [`Entity<${on.name}> purrTarget`];
-        if (needs.time) params.push("Time purrTime");
-        if (needs.viewTime) params.push("ViewTime purrViewTime");
-        if (needs.timeScale) params.push(`${needs.timeScale === 2 ? "mut " : ""}Time.Scale purrTimeScale`);
-        if (needs.physics) params.push(`${needs.physics === 2 ? "mut " : ""}Physics purrPhysics`);
-        for (const s of sortedStatics(needs)) params.push(`${needs.statics.get(s) === 2 ? "mut " : ""}${s.staticsName} purr${s.name}Statics`);
-        needs.appendQueries(params, "parameters");
-        params.push(`${needs.world === 2 ? "mut " : ""}World purrWorld`);
-        method.params.forEach((p, i) => params.push(`${purrType(p.type)} ${values[i]}`));
+        const params = method.params.filter(p => !p.component || p.part).map(p => `${p.component && p.type.k === "physicsComp"
+            ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${purrLocal(p.name, this.classes.all)}`);
+        if (method.sender) params.push(`PlayerID ${purrLocal(method.sender.name, this.classes.all)}`);
+        for (const c of dispatch.cases) if (!this.written.has(c.variant.key)) this.pending.push(c.variant);
+        const returns = purrType(method.returns);
         out.blank();
-        out.line(0, `/// ${on.name}.${dispatch.name} called through a reference: the body that runs for the entity's class`, origin);
-        out.name(dispatch.purr, `${on.name}.${dispatch.name}`, origin);
-        out.line(0, `${purrType(method.returns)} ${dispatch.purr}(${params.join(", ")})`, origin);
-        out.line(0, "{", null);
-        dispatch.cases.forEach((c, i) => {
-            const last = i === dispatch.cases.length - 1;
-            const v = c.variant;
-            if (!this.written.has(v.key)) this.pending.push(v);
-            const n = this.helperNeeds.get(v.key) ?? new Needs();
-            const owner = v.method.owner;
-            const indent = last ? 1 : 2;
-            if (!last) {
-                out.line(1, `if (purrWorld.Has<${c.cls.name}>(purrTarget))`, origin);
-                out.line(1, "{", null);
-            }
-            const edits: string[] = [];
-            const passed: string[] = [];
-            const component = (name: string, access: number, entity: string) => {
-                if (access === 1) return `purrWorld.Get<${name}>(${entity})`;
-                const edit = `purrEdit${edits.length + 1}`;
-                edits.push(`purrWorld.Edit<${name}>(${entity}, ${edit})`);
-                return edit;
-            };
-            for (const [cls, access] of componentsOf(n, owner)) passed.push(component(cls.name, access, target(cls)));
-            if (n.transform) passed.push(component("Transform", n.transform, "purrTarget"));
-            if (n.body) passed.push(component("Body", n.body, "purrTarget"));
-            if (n.capsule) passed.push(component("Capsule", n.capsule, "purrTarget"));
-            if (n.entity) passed.push(target(owner));
-            if (n.time) passed.push("purrTime");
-            if (n.viewTime) passed.push("purrViewTime");
-            if (n.timeScale) passed.push("purrTimeScale");
-            if (n.physics) passed.push("purrPhysics");
-            for (const s of sortedStatics(n)) passed.push(`purr${s.name}Statics`);
-            n.appendQueries(passed, "arguments");
-            if (n.world) passed.push("purrWorld");
-            const call = `${v.purr}(${[...passed, ...values].join(", ")})`;
-            if (edits.length) {
-                out.line(indent, edits.join(", "), origin);
-                out.line(indent, "{", null);
-                out.line(indent + 1, `${call};`, origin);
-                out.line(indent, "}", null);
-            } else {
-                out.line(indent, method.returns.k === "void" ? `${call};` : `return ${call};`, origin);
-            }
-            if (!last) {
-                if (method.returns.k === "void") out.line(2, "return;", origin);
-                out.line(1, "}", null);
-            }
-        });
-        out.line(0, "}", null);
+        out.line(0, `/// ${dispatch.on.name}.${dispatch.name}: the body that runs for the entity's class`, origin);
+        out.name(dispatch.purr, `${dispatch.on.name}.${dispatch.name}`, origin);
+        out.line(0, `${!method.isAsync ? returns : method.returns.k === "void" ? "Task" : `Task<${returns}>`} ${dispatch.purr}(${params.join(", ")}) ` +
+            `given (Entity<${dispatch.on.name}> purrTarget) = ` +
+            dispatch.cases.map((c, i) => `${i === dispatch.cases.length - 1 ? "" : `${c.cls.name}: `}${c.variant.purr}`).join(", ") + ";", origin);
     }
 
     /**
@@ -1218,7 +1116,10 @@ class Writer {
      * resolve otherwise for classes under it, one region's (`region`), with those it isn't for left out.
      */
     private entry(method: SimMethod, region: Region | null): void {
-        if (method.kind === "command" && this.commandOverridden(method)) return;
+        if (method.kind === "command" && !method.isStatic) {
+            const picked = this.tree.dispatch(method.owner, method.name, "base");
+            if ("any" in picked) return this.commandByClass(method, picked.any);
+        }
         const body = new Out();
         const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" });
         if (!code.body(1)) return;
@@ -1234,16 +1135,11 @@ class Writer {
             const chunkParam = method.params.find(p => p.type.k === "chunk");
             params.push(chunkParam ? `Chunks.Chunk ${name(chunkParam.name)}` : "with Chunks.Chunk");
         } else if (!method.isStatic) {
-            params.push(needs.self === 2 ? `mut ${cls.name} purrSelf` : needs.self ? `${cls.name} purrSelf` : `with ${cls.name}`);
-            for (const [c, access] of componentsOf(needs, cls)) {
-                if (c !== cls) params.push(`${access === 2 ? "mut " : ""}${c.name} ${componentName(c, cls)}`);
-            }
-            if (needs.transform) params.push(`${needs.transform === 2 ? "mut " : ""}Transform purrTransform`);
+            if (!needs.self) params.push(`with ${cls.name}`);
+            params.push(...needs.entitys(cls));
         } else if (method.event === "Started") {
             params.push("with Main");
         }
-        if (needs.body) params.push(`${needs.body === 2 ? "mut " : ""}Body purrBody`);
-        if (needs.capsule) params.push(`${needs.capsule === 2 ? "mut " : ""}Capsule purrCapsule`);
         // Sibling / ECS component parameters (`body: Physics3D.Body`, `crate: CrateState`, etc.)
         for (const p of method.params) {
             if (!p.component) continue;
@@ -1253,14 +1149,7 @@ class Writer {
             else if (access === 1) params.push(`${compType} ${name(p.name)}`);
             else params.push(`with ${compType}`);
         }
-        if (needs.time) params.push("Time purrTime");
-        if (needs.viewTime) params.push("ViewTime purrViewTime");
-        if (needs.timeScale) params.push(`${needs.timeScale === 2 ? "mut " : ""}Time.Scale purrTimeScale`);
-        if (needs.chunksStreaming) params.push(`${needs.chunksStreaming === 2 ? "mut " : ""}Chunks.Streaming purrChunksStreaming`);
-        if (needs.physics) params.push(`${needs.physics === 2 ? "mut " : ""}Physics purrPhysics`);
-        for (const s of sortedStatics(needs)) params.push(`${needs.statics.get(s) === 2 ? "mut " : ""}${s.staticsName} purr${s.name}Statics`);
-        needs.appendQueries(params, "parameters");
-        if (needs.world) params.push(`${needs.world === 2 ? "mut " : ""}World purrWorld`);
+        params.push(...needs.match());
         if (region) {
             // The classes it runs for: its region's, not those under it that run another body
             if (region.root !== cls && !needs.components.has(region.root)) params.push(`with ${region.root.name}`);
@@ -1308,41 +1197,43 @@ class Writer {
         out.line(0, "}", null);
     }
 
-    /** A command is one for every class under its own: one that calls what a class under overrides is refused. */
-    private commandOverridden(method: SimMethod): boolean {
-        const own = this.tree.reach(method, method.owner);
-        for (const cls of this.tree.subtree(method.owner)) {
-            for (const [called, body] of this.tree.reach(method, cls)) {
-                if (own.get(called) === body) continue;
-                this.problems.push(problemAt("PTS0004", method.node.name, `Command ${method.name} calls ${called}, which ${body.owner.name} overrides. Send an event and override its @on method.`));
-                return true;
-            }
-        }
-        return false;
+    /** A command whose code runs otherwise for classes under its own, which override what it calls: the function of the entity's class. */
+    private commandByClass(method: SimMethod, any: Dispatch): void {
+        this.pending.push(any);
+        const out = this.out;
+        const name = (n: string) => purrLocal(n, this.classes.all);
+        const values = method.params.filter(p => !p.component);
+        const params = [`with ${method.owner.name}`,
+            ...method.params.filter(p => p.component).map(p => p.part ? `${asked(p)} ${name(p.name)}` : `with ${asked(p)}`),
+            ...method.withOwnership ? ["with ownership"] : [], ...method.sender ? [`PlayerID ${name(method.sender.name)}`] : []];
+        const args = method.params.filter(p => !p.component || p.part).map(p => p.component ? `${name(p.name)}.of` : name(p.name));
+        if (method.sender) args.push(name(method.sender.name));
+        out.name(method.purr, `${method.owner.name}.${method.name}`, method.node.name);
+        out.blank();
+        out.doc(0, method.doc, method.node);
+        if (method.secret) out.line(0, "[Secret]", method.node.name);
+        out.line(0, `${method.dev ? "dev " : ""}command(${values.map(p => `${purrType(p.type)} ${name(p.name)}`).join(", ")}) ` +
+            `${method.purr}(${params.join(", ")})`, method.node.name);
+        out.line(0, "{", null);
+        out.line(1, `${any.purr}(${args.join(", ")});`, method.node.name);
+        out.line(0, "}", null);
     }
 
     /**
      * Each behavior tree and state machine run in the match: `<Class>_<name>_Run`, a `tree` or a `machine` statement over
-     * the class's hidden field, handed what the methods it runs need.
+     * the class's hidden field.
      */
     private writeForms(): void {
         const out = this.out;
         for (const cls of this.classes.all) {
-            const needsOf = (m: SimMethod) => this.helperNeeds.get(this.tree.variant(m, cls, "function").key) ?? new Needs();
-            const call = (m: SimMethod) => `${this.tree.variant(m, cls, "function").purr}(${neededArgs(needsOf(m), cls).join(", ")})`;
-            const params = (methods: readonly (SimMethod | null)[]) => {
-                const u = new Needs();
-                for (const m of methods) if (m) mergeNeeds(u, needsOf(m));
-                u.self = 2;
-                u.time = true;
-                return neededParams(u, cls).join(", ");
-            };
+            const call = (m: SimMethod) => `${this.tree.variant(m, cls, "function").purr}()`;
+            const given = `given (mut ${cls.name} purrSelf, Time purrTime)`;
             for (const bt of cls.behaviorTrees) {
                 if (!bt.used) continue;
                 const origin = bt.node.name;
                 out.blank();
                 out.name(bt.run, `${cls.name}.${bt.name}.run`, origin);
-                out.line(0, `BehaviorTrees.Status ${bt.run}(${params(bt.leaves)})`, origin);
+                out.line(0, `BehaviorTrees.Status ${bt.run}() ${given}`, origin);
                 out.line(0, "{", null);
                 out.line(1, `tree (purrSelf.${bt.place}, purrTime.tick)`, origin);
                 out.line(1, "{", null);
@@ -1366,7 +1257,7 @@ class Writer {
                 const origin = sm.node.name;
                 out.blank();
                 out.name(sm.run, `${cls.name}.${sm.name}.run`, origin);
-                out.line(0, `void ${sm.run}(${params(sm.states.flatMap(s => [s.enter, s.simulate, s.exit]))})`, origin);
+                out.line(0, `void ${sm.run}() ${given}`, origin);
                 out.line(0, "{", null);
                 out.line(1, `machine (purrSelf.${sm.place}, purrSelf.${sm.field}, purrTime.tick)`, origin);
                 out.line(1, "{", null);
@@ -1560,42 +1451,4 @@ function ancestors(cls: SimClass): SimClass[] {
     const out: SimClass[] = [];
     for (let at = cls.base; at; at = at.base) out.push(at);
     return out;
-}
-
-/** A function of `owner`'s parameters for what `needs` reaches, in the order Code.handed passes them. */
-function neededParams(needs: Needs, owner: SimClass): string[] {
-    const params: string[] = [];
-    for (const [c, access] of componentsOf(needs, owner)) params.push(`${access === 2 ? "mut " : ""}${c.name} ${componentName(c, owner)}`);
-    if (needs.transform) params.push(`${needs.transform === 2 ? "mut " : ""}Transform purrTransform`);
-    if (needs.body) params.push(`${needs.body === 2 ? "mut " : ""}Body purrBody`);
-    if (needs.capsule) params.push(`${needs.capsule === 2 ? "mut " : ""}Capsule purrCapsule`);
-    if (needs.entity) params.push(`Entity<${owner.name}> purrEntity`);
-    if (needs.time) params.push("Time purrTime");
-    if (needs.viewTime) params.push("ViewTime purrViewTime");
-    if (needs.timeScale) params.push(`${needs.timeScale === 2 ? "mut " : ""}Time.Scale purrTimeScale`);
-    if (needs.chunksStreaming) params.push(`${needs.chunksStreaming === 2 ? "mut " : ""}Chunks.Streaming purrChunksStreaming`);
-    if (needs.physics) params.push(`${needs.physics === 2 ? "mut " : ""}Physics purrPhysics`);
-    for (const s of sortedStatics(needs)) params.push(`${needs.statics.get(s) === 2 ? "mut " : ""}${s.staticsName} purr${s.name}Statics`);
-    needs.appendQueries(params, "parameters");
-    if (needs.world) params.push(`${needs.world === 2 ? "mut " : ""}World purrWorld`);
-    return params;
-}
-
-/** The arguments a function of `owner`'s with neededParams(needs, owner) is called with, from one that has them all. */
-function neededArgs(needs: Needs, owner: SimClass): string[] {
-    const args: string[] = [];
-    for (const [c] of componentsOf(needs, owner)) args.push(componentName(c, owner));
-    if (needs.transform) args.push("purrTransform");
-    if (needs.body) args.push("purrBody");
-    if (needs.capsule) args.push("purrCapsule");
-    if (needs.entity) args.push("purrEntity");
-    if (needs.time) args.push("purrTime");
-    if (needs.viewTime) args.push("purrViewTime");
-    if (needs.timeScale) args.push("purrTimeScale");
-    if (needs.chunksStreaming) args.push("purrChunksStreaming");
-    if (needs.physics) args.push("purrPhysics");
-    for (const s of sortedStatics(needs)) args.push(`purr${s.name}Statics`);
-    needs.appendQueries(args, "arguments");
-    if (needs.world) args.push("purrWorld");
-    return args;
 }

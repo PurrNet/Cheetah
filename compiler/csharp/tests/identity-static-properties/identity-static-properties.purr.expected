@@ -21,10 +21,10 @@ component Buyer
 }
 
 [Tick]
-system Buyer_Look(mut Buyer buyer, World world, BankStatics bankStatics)
+system Buyer_Look(mut Buyer buyer, World world)
 {
-    if (world.TryGet<Stall>(buyer.stall, out var stall) && Stall_CanPay(stall, bankStatics)) buyer.seen++;
-    if (world.TryGet<Stall>(buyer.stall, out var stall2)) buyer.spare = Stall_Spare(stall2, bankStatics);
+    if (world.TryGet<Stall>(buyer.stall, out var stall) && (Stall_CanPay() at buyer.stall with stall)) buyer.seen++;
+    if (world.TryGet<Stall>(buyer.stall, out var stall2)) buyer.spare = (Stall_Spare() at buyer.stall with stall2);
 }
 
 scene Main { }
@@ -45,19 +45,19 @@ component Stall
 [Tick]
 system Stall_Sell(mut Stall stall, mut BankStatics bankStatics)
 {
-    if (Stall_CanPay(stall, bankStatics))
+    if (Stall_CanPay())
     {
         bankStatics.Money -= stall.price;
         stall.sold++;
     }
 }
 
-bool Stall_CanPay(Stall stall, BankStatics bankStatics)
+bool Stall_CanPay() given (Stall stall, BankStatics bankStatics)
 {
     return bankStatics.Money >= stall.price;
 }
 
-int Stall_Spare(Stall stall, BankStatics bankStatics)
+int Stall_Spare() given (Stall stall, BankStatics bankStatics)
 {
     return bankStatics.Money - stall.price * 2;
 }

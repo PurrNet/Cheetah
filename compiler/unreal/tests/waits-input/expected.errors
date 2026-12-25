@@ -14,7 +14,3 @@ Wrong.h:22:7: error: PUE0011: what the player saw, which Match::Rewind asks for,
    22 | 		if (Match::Rewind(Past)) co_return;
       | 		    ^
       = note: ask in a SIMULATE method, and start this with what it needs, like Charge(Yaw), or keep that in a UPROPERTY
-Wrong.h:23:7: error: PUE0011: what Pressed asks of the player's input is one tick's, and a method that waits goes on in later ticks
-   23 | 		if (Pressed()) co_return;
-      | 		    ^
-      = note: ask in a SIMULATE method, and start this with what it needs, like Charge(Yaw), or keep that in a UPROPERTY

@@ -109,7 +109,7 @@ system ALooker_Point(mut ALooker self, UnrealInput purrInput, with Owner)
     {
         return;
     }
-    ALooker_Lift(self, purrInput);
+    ALooker_Lift();
     mut float2 Screen = default;
     if (UnrealOnScreen(purrInput.purrCamera, purrInput.purrScreen, self.From + self.Way * 500, out Screen))
     {
@@ -199,7 +199,7 @@ async event(Spawned) ALooker_Later(ALooker self)
     Debug.Log($"later sees {double(ALooker_EyeOf(self.Watching).x):F1}");
 }
 
-void ALooker_Lift(mut ALooker self, UnrealInput purrInput)
+void ALooker_Lift() given (mut ALooker self, UnrealInput purrInput)
 {
     mut float3 Eye = default;
     Eye = PurrCameraPlace(purrInput.purrCamera);

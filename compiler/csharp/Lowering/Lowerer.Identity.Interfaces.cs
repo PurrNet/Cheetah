@@ -373,17 +373,9 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0513", $"`{member.Name}` needs {An(type.Name)} to call it on, like `target.{member.Name}(...)`.");
             if (ImplementationRefused(call, type, member) is string refused)
                 return refused;
-            var d = InterfaceDispatcherOf(member, call);
-            if (d.Refused != null)
-                return RefuseAt(call, "PCS0522", d.Refused);
+            var d = InterfaceDispatcherOf(member);
             MovedThrough(call, d, member.Name, receiver, false);
-            var passed = new List<string> { EntityText(receiver) };
-            if (d.Time)
-                passed.Add(code.TimeName);
-            passed.Add(code.WorldName);
-            passed.AddRange(CallArguments(call, method));
-            var of = SpaceOf(member);
-            return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "(" + string.Join(", ", passed) + ")";
+            return CalledAt(Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")", EntityText(receiver), call);
         }
 
         // `d.Health`: the property of the entity's class.
@@ -398,7 +390,7 @@ namespace PurrNet.Cheetah.CSharp
                 return refused;
             var d = InterfacePropertyOf(member);
             var of = SpaceOf(member);
-            return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "(" + EntityText(m.Expression) + ", " + TheWorld(m) + ")";
+            return "(" + DispatchedRead(d) + " at " + EntityText(m.Expression) + ")";
         }
 
         // Where a class's member that a call through the interface runs isn't one the lowering can pick by class: one
@@ -461,16 +453,16 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- The functions ----
 
-        // `void IDamageable_TakeDamage_any(Entity self, mut World world, int amount)`: a case for each class that
-        // implements it, and for each class under one that runs another body, deepest first within each.
-        Dispatcher InterfaceDispatcherOf(IMethodSymbol member, SyntaxNode at)
+        // `void IDamageable_TakeDamage_any(int amount) given (Entity self) = Crate: Crate_TakeDamage, Unit: Unit_TakeDamage;`: a case
+        // for each class that implements it, and for each class under one that runs another body, deepest first within each.
+        Dispatcher InterfaceDispatcherOf(IMethodSymbol member)
         {
             member = member.OriginalDefinition;
             var type = member.ContainingType;
             string key = member.ToDisplayString() + " through the interface";
             if (dispatchers.TryGetValue(key, out var made))
                 return made;
-            var d = new Dispatcher { Method = member, Over = type, At = at, Name = type.Name + "_" + member.Name + "_any" };
+            var d = new Dispatcher { Method = member, Over = type, Name = AnyName(type, member.Name) };
             dispatchers[key] = d;
             foreach (var top in Implementers(type))
                 if (ImplementationOf(top, member) is IMethodSymbol implementation)
@@ -486,7 +478,7 @@ namespace PurrNet.Cheetah.CSharp
             string key = member.ToDisplayString() + " through the interface";
             if (propertyDispatchers.TryGetValue(key, out var made))
                 return made;
-            var d = new PropertyDispatcher { Property = member, Over = type, Name = type.Name + "_" + member.Name + "_any" };
+            var d = new PropertyDispatcher { Property = member, Over = type, Name = AnyName(type, member.Name) };
             propertyDispatchers[key] = d;
             foreach (var top in Implementers(type))
                 if (ImplementationOf(top, member) is IPropertySymbol implementation)

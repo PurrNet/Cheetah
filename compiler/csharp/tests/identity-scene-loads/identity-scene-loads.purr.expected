@@ -12,10 +12,10 @@ component Arena
 }
 
 [Each]
-event(PlayerJoined) Arena_Join(mut Arena arena, mut ArenaStatics arenaStatics)
+event(PlayerJoined) Arena_Join(mut Arena arena)
 {
     arena.joined++;
-    Arena_Waves(arena, arenaStatics);
+    Arena_Waves();
 }
 
 command() Arena_Restart(PlayerID sender, with Arena)
@@ -55,10 +55,10 @@ command() Arena_HideHud(PlayerID sender, with Arena)
 
 command() Arena_Later(Arena arena, PlayerID sender)
 {
-    Arena_Load(arena);
+    Arena_Load();
 }
 
-async void Arena_Waves(Arena arena, mut ArenaStatics arenaStatics)
+async void Arena_Waves() given (Arena arena, mut ArenaStatics arenaStatics)
 {
     while (true)
     {
@@ -67,7 +67,7 @@ async void Arena_Waves(Arena arena, mut ArenaStatics arenaStatics)
     }
 }
 
-async void Arena_Load(Arena arena)
+async void Arena_Load() given (Arena arena)
 {
     UnityEngine.LoadSceneNamed("Level2", 0);
     await Wait.Ticks(1);

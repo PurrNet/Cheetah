@@ -123,13 +123,13 @@ system ACrate_Stepped(mut ACrate self, Box3D.Body purrBody)
     }
 }
 
-void ACrate_Kick(float3 By, mut Box3D.Body purrBody)
+void ACrate_Kick(float3 By) given (mut Box3D.Body purrBody)
 {
     if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.velocity = purrBody.velocity + (By);
 }
 
 [Tick]
-system ALift_Rise(mut ALift self, mut Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+system ALift_Rise(mut ALift self, mut Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
 {
     Entity purrMe = this;
     self.Ticks++;
@@ -148,7 +148,7 @@ system ALift_Rise(mut ALift self, mut Transform purrPlace, Box3D.Physics purrPhy
     if (self.Ticks == 59)
     {
         mut FHitResult Hit = FHitResult { };
-        if (ALift_Looks(Hit, purrPhysics, purrWorld) && (Hit.HitActor == self.Crate))
+        if (ALift_Looks(Hit) && (Hit.HitActor == self.Crate))
         {
             Debug.Log($"sees the crate at {double(Hit.ImpactPoint.z):F0}, {double(Hit.Distance):F0} away, facing {double(Hit.ImpactNormal.z):F0}");
         }
@@ -206,7 +206,7 @@ system ALift_Rise(mut ALift self, mut Transform purrPlace, Box3D.Physics purrPhy
     }
     if (self.Ticks == 70)
     {
-        purrWorld.Edit<Box3D.Body>(self.Crate, purrOtherBody) { ACrate_Kick(float3(0, 600, 0), purrOtherBody); }
+        ACrate_Kick(float3(0, 600, 0)) at self.Crate;
     }
     if (self.Ticks == 71)
     {
@@ -236,7 +236,7 @@ event(FParted Touch) ALift_Leave(ALift self)
     Debug.Log($"lift left at {self.Ticks}");
 }
 
-bool ALift_Looks(mut FHitResult Hit, Box3D.Physics purrPhysics, World purrWorld)
+bool ALift_Looks(mut FHitResult Hit) given (Box3D.Physics purrPhysics, World purrWorld)
 {
     return UnrealTrace(purrPhysics, purrWorld, float3(0, 0, 1000), float3(0, 0, -1000), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
 }

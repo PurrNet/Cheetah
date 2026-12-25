@@ -1,6 +1,7 @@
 // Simulated Unreal C++ as Purr: a class is a component, a marked method a system, a handler or a
-// command, and what they call a function. What each reaches beside its own parameters (the World, the Transform, other
-// classes' components) is found by writing everything again until nothing new is: a call needs what is called needs.
+// command, and what they call a function. Each says what its own lines reach beside its parameters (the World, the Transform,
+// other classes' components) and purrc finds what its calls do. Everything is written
+// again until nothing new is reached: a method, a class, a field some line writes to.
 
 #include "../src/unreal_api.h"
 #include "../src/words.h"
@@ -141,8 +142,11 @@ typedef struct lowering {
     source *sources;
     int source_count;
     bool said;        // This pass says its errors: the last one
+    bool again;       // ...and they were, for another class's version of the method being written
     bool grew;        // This pass found something new to reach
     method *m;        // Whose code is written
+    const decl *view; // ...and for the Actors of which class: its own, or one under that (version_of)
+    VEC(struct any_method *) any_methods; // The functions that call what an Actor's own class has (put_any_methods)
     const decl *in;   // Whose fields' defaults are, outside a method
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
@@ -176,8 +180,8 @@ typedef struct lowering {
     bool uses_rotation, uses_owner, uses_capsule, uses_wheel;
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
+    bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
-    bool overridden; // What's being called is this Actor's own override of a virtual method (its_own)
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -247,11 +251,11 @@ static char *text(const char *fmt, ...)
 
 #define SAY(l, at, ...)                                                        \
     do {                                                                       \
-        if ((l)->said) diag_error(at, __VA_ARGS__);                            \
+        if ((l)->said && !(l)->again) diag_error(at, __VA_ARGS__);                            \
     } while (0)
 #define NOTE(l, ...)                                                           \
     do {                                                                       \
-        if ((l)->said) diag_note(__VA_ARGS__);                                 \
+        if ((l)->said && !(l)->again) diag_note(__VA_ARGS__);                                 \
     } while (0)
 
 // What has no value, after its error. One with no error would compile to something else than the C++ says, so the end
@@ -281,6 +285,9 @@ static bool is_tree_type(const type *t)
 
 // ---------------------------------------------------------------------------
 // What code reaches
+
+static bool has_body(method *m); // versions.inc
+static void put_run_names(const lowering *l, sb *out, const method *m);
 
 static bool has(decl *const *items, const int count, const decl *d)
 {
@@ -850,8 +857,14 @@ static bool holds_timer(const type *t)
 
 static void reads_row(lowering *l, needs *n, const row_read one)
 {
-    for (int i = 0; i < n->rows.count; i++)
-        if (n->rows.items[i].every == one.every && n->rows.items[i].of == one.of) return;
+    for (int i = 0; i < n->rows.count; i++) {
+        row_read *had = &n->rows.items[i];
+        if (had->every != one.every || had->of != one.of) continue;
+        if (!had->only_has || one.only_has) return;
+        had->only_has = false;
+        l->grew = true;
+        return;
+    }
     vec_push(n->rows, one);
     l->grew = true;
 }
@@ -871,7 +884,7 @@ static void binds(lowering *l, const char *s)
             at += 5;
             decl *of = v->every;
             while (of && !str_eq(of->name, (str){at, (int)strcspn(at, " .,;)}")})) of = of->parent;
-            reads_row(l, n, (row_read){v->every, of}); // No class of its: "Where", its place
+            reads_row(l, n, (row_read){.every = v->every, .of = of}); // No class of its: "Where", its place
         }
     }
 }
@@ -1124,10 +1137,12 @@ static char *query_of(const needs *n, const decl *d)
     for (int i = 0; i < n->rows.count; i++) {
         const row_read r = n->rows.items[i];
         if (r.every != d) continue;
+        if (r.only_has && r.of == d) continue;
         sb_put(&out, out.len ? ", " : "");
-        if (r.of) sb_printf(&out, STR_FMT " purr" STR_FMT, STR_ARG(r.of->name), STR_ARG(r.of->name));
+        if (r.only_has) sb_printf(&out, "with %s", r.of ? str_to_cstr(r.of->name) : "Transform");
+        else if (r.of) sb_printf(&out, STR_FMT " purr" STR_FMT, STR_ARG(r.of->name), STR_ARG(r.of->name));
         else sb_put(&out, "Transform purrWhere");
-        own = own || r.of == d;
+        own = own || (r.of == d && !r.only_has);
     }
     if (own) return text("query (%s) every" STR_FMT, out.data, STR_ARG(d->name));
     return text("query (with " STR_FMT "%s%s) every" STR_FMT, STR_ARG(d->name), out.len ? ", " : "", out.len ? out.data : "", STR_ARG(d->name));
@@ -2714,95 +2729,6 @@ static value match_call(lowering *l, const expr *call, const str n)
     return lost(l);
 }
 
-// Whether the method being written has `d` of `e` as its own: NULL is its Actor, whose override (lowering.overridden) is of a class
-// further down, which has parts this one doesn't know. The World has none of what this one changed until its method ends
-static bool its_own(const lowering *l, const decl *d, const char *e)
-{
-    return !e || (l->overridden && is_a(l->m->owner, d));
-}
-
-// What `called` reaches of its entity, as the code being written has it; `on` is another entity, NULL for this one.
-// Its changed components are open under the names self_of gives a call's, where `e` is another.
-static void pass_needs(lowering *l, sb *out, const method *called, const char *const on, bool comma)
-{
-    const char *const e = l->overridden ? NULL : on; // Where it is, its body and its animator are as this method has left them
-    const needs *n = &called->needs;
-#define PASS(...)                                                              \
-    do {                                                                       \
-        if (comma) sb_put(out, ", ");                                          \
-        comma = true;                                                          \
-        sb_printf(out, __VA_ARGS__);                                           \
-    } while (0)
-    const parts all = parts_of(called);
-    for (int i = 0; i < all.count; i++) {
-        const decl *d = all.items[i];
-        const bool sets = has(n->sets.items, n->sets.count, d);
-        if (!sets && !has(n->reads.items, n->reads.count, d)) continue;
-        if (its_own(l, d, on)) {
-            reach_class(l, d, sets);
-            if (sets) reach_class(l, d, false);
-            PASS("%s", self_of(l, d));
-        } else if (sets) PASS("purrOther" STR_FMT, STR_ARG(d->name));
-        else PASS("%s", other(l, d, on));
-    }
-    if (n->bits & N_ENTITY) PASS("%s", e ? e : me(l));
-    if (n->bits & N_PLACE) {
-        if (!(n->bits & N_PLACE_SET) && (e || (l->m && l->m->by_entity))) goes_by_entity(l, called);
-        if (!e) PASS("%s", place(l, n->bits & N_PLACE_SET));
-        else if (n->bits & N_PLACE_SET) PASS("purrOtherPlace");
-        else PASS("%s", other(l, NULL, e));
-    }
-    if (n->bits & N_BODY) {
-        if (!e) PASS("%s", body(l, n->bits & N_BODY_SET));
-        else if (n->bits & N_BODY_SET) PASS("purrOtherBody");
-        else PASS("%s.Get<Box3D.Body>(%s)", world(l, false), e);
-    }
-    if (n->bits & N_ANIMATOR) {
-        const bool sets = n->bits & N_ANIMATOR_SET;
-        if (!e) PASS("%s", animated(l, sets));
-        if (e && sets) PASS("purrOtherAnimator");
-        else if (e) PASS("%s.Get<" ANIMATED ">(%s)", world(l, false), e);
-    }
-    if (n->bits & N_TIME) {
-        reach(l, N_TIME);
-        PASS("purrTime");
-    }
-    if (n->bits & N_SCALE) PASS("%s", time_scale_of(l, (n->bits & N_SCALE_SET) != 0));
-    if (n->bits & N_PHYSICS) {
-        reach(l, N_PHYSICS);
-        PASS("purrPhysics");
-    }
-    if (n->bits & N_CHUNKS) {
-        reach(l, N_CHUNKS | (n->bits & N_CHUNKS_SET));
-        PASS("purrChunks");
-    }
-    if (n->bits & N_SCENES) {
-        reach(l, N_SCENES);
-        PASS("purrScenes");
-    }
-    if (n->bits & N_RESULT) {
-        reach(l, n->bits & (N_RESULT | N_RESULT_SET));
-        PASS("purrResult");
-    }
-    if (n->bits & N_DEVICES) {
-        reach(l, N_DEVICES);
-        PASS("purrDevices");
-    }
-    if (n->bits & N_ACTIONS) {
-        reach(l, N_ACTIONS);
-        PASS("purrInput");
-    }
-    if (n->bits & N_WORLD) PASS("%s", world(l, n->bits & N_WORLD_SET));
-    for (int i = 0; i < n->queries.count; i++) {
-        if (l->m && !has(l->m->needs.queries.items, l->m->needs.queries.count, n->queries.items[i])) {
-            vec_push(l->m->needs.queries, n->queries.items[i]);
-            l->grew = true;
-        }
-        PASS("every" STR_FMT, STR_ARG(n->queries.items[i]->name));
-    }
-    for (int i = 0; l->m && i < n->rows.count; i++) reads_row(l, &l->m->needs, n->rows.items[i]); // Its query is this one's
-}
-
 static int depth_of(const decl *d)
 {
     int depth = 0;
@@ -2836,16 +2762,11 @@ static methods overriders(const lowering *l, const method *m, const decl *seen)
     return all;
 }
 
-// Whether an Actor may be of a class that has the interface and nothing for `m`, a method of it: a Blueprint of a C++ one
-static bool lacks(const lowering *l, const method *m, const decl *seen)
+// Whether a class has nothing for `m`, a method of its own or of what it derives from, and no class under it that says so
+// is all there is of it: what an interface asks for and a Blueprint of a C++ class gives nothing for
+static bool gives_none(const lowering *l, const method *m)
 {
-    for (int i = 0; i < l->prog.decls.count; i++) {
-        const decl *const d = l->prog.decls.items[i];
-        if (!d->simulated || !is_a(d, seen)) continue;
-        for (int k = 0; k < d->methods.count; k++)
-            if (d->methods.items[k]->absent && cpp_same(d->methods.items[k], m) && !overriders(l, d->methods.items[k], d).count) return true;
-    }
-    return false;
+    return m->absent && !overriders(l, m, m->owner).count;
 }
 
 // Whether a function is none of a simulated class's (functions.inc)
@@ -2930,56 +2851,6 @@ static bool waits(const method *m)
     return m->returns->kind == K_TASK;
 }
 
-static bool sets_any(const method *m)
-{
-    return m->needs.sets.count || (m->needs.bits & (N_PLACE_SET | N_BODY_SET | N_ANIMATOR_SET));
-}
-
-// A call of one method, given its arguments: a value to use, or a statement where it changes `e`, another entity
-// `into`: where what a call that changes another Actor returns is kept (the line it's in reads it there), NULL for none
-static value call_one(lowering *l, const loc at, method *m, const char *e, const char *args, const char *into)
-{
-    sb out = {0};
-    sb_printf(&out, "%s%s(%s", purr_name(m), m->mark ? "_Each" : "", args);
-    if (m->mark && !m->called) m->called = l->grew = true;
-    if (m->needs.bits & (N_ACTIONS | N_DEVICES) && !of_this_tick(l, at, text("what " STR_FMT " asks of the player's input", STR_ARG(m->name)))) return lost(l);
-    pass_needs(l, &out, m, e, args[0] != '\0');
-    sb_put(&out, ")");
-    sb line = {0};
-    int closes = 0;
-    const parts all = parts_of(m);
-    const bool others = e && !l->overridden;
-    for (int i = 0; i < all.count; i++) {
-        const decl *d = all.items[i];
-        if (!its_own(l, d, e) && has(m->needs.sets.items, m->needs.sets.count, d)) {
-            sb_printf(&line, "%s.Edit<" STR_FMT ">(%s, purrOther" STR_FMT ") { ", world(l, true), STR_ARG(d->name), e, STR_ARG(d->name));
-            out.data = edited(l, str_to_cstr(d->name), e, text("purrOther" STR_FMT, STR_ARG(d->name)), out.data);
-            closes++;
-        }
-    }
-    if (others && m->needs.bits & N_PLACE_SET) {
-        sb_printf(&line, "%s.Edit<Transform>(%s, purrOtherPlace) { ", world(l, true), e);
-        out.data = edited(l, "Transform", e, "purrOtherPlace", out.data);
-        closes++;
-    }
-    if (others && m->needs.bits & N_BODY_SET) {
-        sb_printf(&line, "%s.Edit<Box3D.Body>(%s, purrOtherBody) { ", world(l, true), e);
-        out.data = edited(l, "Box3D.Body", e, "purrOtherBody", out.data);
-        closes++;
-    }
-    if (others && m->needs.bits & N_ANIMATOR_SET) {
-        sb_printf(&line, "%s.Edit<" ANIMATED ">(%s, purrOtherAnimator) { ", world(l, true), e);
-        out.data = edited(l, ANIMATED, e, "purrOtherAnimator", out.data);
-        closes++;
-    }
-    if (!closes) return made(out.data, m->returns);
-    if (into) sb_printf(&line, "%s = %s;", into, out.data);
-    else sb_printf(&line, "%s;", out.data);
-    while (closes--) sb_put(&line, " }");
-    put(l, at, "%s", line.data);
-    return into ? made(text("%s", into), m->returns) : made("", &t_void);
-}
-
 // The VIEW_CALL a method is or overrides, whose event a call of it sends. NULL for any other method
 static method *view_call_of(method *m)
 {
@@ -3031,14 +2902,7 @@ static value view_call(lowering *l, const expr *call, method *m, const char *on)
 // names whose method it wants (Super::Hurt)
 static void say_read_only(lowering *l, loc at, value v);
 
-// An override of a method, called of `it`. `own`: of the Actor whose code is being written
-static value call_override(lowering *l, const loc at, method *m, const char *it, bool own, const char *args, const char *into)
-{
-    l->overridden = own;
-    const value v = call_one(l, at, m, it, args, into);
-    l->overridden = false;
-    return v;
-}
+#include "versions.inc"
 
 static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen, lents *lends)
 {
@@ -3077,34 +2941,8 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
             SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(one->owner->name), STR_ARG(one->name));
             return lost(l);
         }
-        if (one->reached || !one->from || view_call_of(one)) continue;
-        one->reached = true;
-        l->grew = true;
     }
     if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
-    const bool says = m->returns->kind != K_VOID && !(waits(m) && l->line == call); // Started, and its task not kept
-    bool changes_it = on && sets_any(m);
-    for (int i = 0; i < over.count; i++) changes_it |= sets_any(over.items[i]) || view_call_of(over.items[i]);
-    if (says && waits(m) && (on || over.count)) {
-        SAY(l, call->at, "PUE0002: " STR_FMT " can be started here, and not kept or waited for: %s", STR_ARG(m->name),
-            on ? "its task is the other Actor's" : "it's virtual, and which one runs isn't known");
-        NOTE(l, "start it on a line of its own: %s" STR_FMT "(...);", on ? "Other->" : "", STR_ARG(m->name));
-        return lost(l);
-    }
-    // Changing another Actor, or a virtual one's override changing its Actor, is a line of its own (call_one, the
-    // overrides' ifs below): what it returns is kept in a local before the line that reads it, which C++ allows, as it
-    // runs a line's calls in any order.
-    const char *into = NULL;
-    if (says && changes_it && l->line != call) {
-        into = text("purrSaid%d", ++l->made);
-        put(l, call->at, "mut %s %s = %s;", type_name(l, m->returns, call->at), into, default_of(l, m->returns, call->at));
-    }
-    const char *e = on ? on->s : NULL;
-    if (on && !on->simple && (changes_it || over.count)) {
-        const char *opened = text("purrTarget%d", ++l->made);
-        put(l, call->at, "Entity %s = %s;", opened, e);
-        e = opened;
-    }
     texts args = {0};
     for (int i = 0; i < call->args.count; i++) {
         const param *p = &m->params.items[i];
@@ -3125,41 +2963,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
     sb all_args = {0};
     sb_put(&all_args, "");
     for (int i = 0; i < args.count; i++) sb_printf(&all_args, "%s%s", i ? ", " : "", args.items[i]);
-    const char *given = all_args.data;
-    if (!over.count) return call_one(l, call->at, m, e, given, into);
-    const char *it = e ? e : me(l);
-    // What an interface's pointer names is of a class that implements it, so what's left once the others were asked is the last's
-    const bool last = m->owner->face && !m->executes && !lacks(l, m, seen);
-    if (says && !changes_it) {
-        sb all = {0};
-        sb_put(&all, "(");
-        for (int i = 0; i < over.count; i++) {
-            use(l, over.items[i]->owner);
-            if (last && i + 1 == over.count) {
-                sb_printf(&all, "%s)", call_override(l, call->at, over.items[i], it, !e, given, NULL).s);
-                return made(all.data, m->returns);
-            }
-            sb_printf(&all, "%s.Has<" STR_FMT ">(%s) ? %s : ", world(l, false), STR_ARG(over.items[i]->owner->name), it, call_override(l, call->at, over.items[i], it, !e, given, NULL).s);
-        }
-        sb_printf(&all, "%s)", m->from ? call_one(l, call->at, m, e, given, NULL).s : "default");
-        return made(all.data, m->returns);
-    }
-    for (int i = 0; i <= over.count; i++) {
-        method *one = i < over.count ? over.items[i] : m;
-        if (one == m && !m->from) break;
-        if (one != m && !(last && i + 1 == over.count)) put(l, call->at, "%sif (%s.Has<" STR_FMT ">(%s))", i ? "else " : "", world(l, false), STR_ARG(one->owner->name), it);
-        else if (i) put(l, call->at, "else");
-        put(l, (loc){0}, "{");
-        l->depth++;
-        method *const shown_by = one == m ? NULL : view_call_of(one); // An interface's method, which one class has as a VIEW_CALL
-        const value v = shown_by ? made("", &t_void) : one == m ? call_one(l, call->at, one, e, given, into) : call_override(l, call->at, one, it, !e, given, into);
-        if (shown_by) send_shown(l, call->at, shown_by, it, &args);
-        if (into && !shown_by && strcmp(v.s, into) != 0) put(l, call->at, "%s = %s;", into, v.s); // One that changes no other Actor
-        else if (!into && v.s[0]) put(l, call->at, "%s;", v.s);
-        l->depth--;
-        put(l, (loc){0}, "}");
-    }
-    return into ? made(text("%s", into), m->returns) : made("", &t_void);
+    return call_written(l, call, m, on, seen, all_args.data, &args);
 }
 
 static value call_method(lowering *l, const expr *call, method *m, const value *on, const decl *seen)
@@ -3570,13 +3374,10 @@ static const state_machine *any_machine(const lowering *l, const str name)
 }
 
 // The call of a state's method from its machine's Run: it's reached, as a call of it in code is
-static char *state_call(lowering *l, const loc at, method *m)
+static char *state_call(lowering *l, method *m)
 {
-    if (!m->reached) {
-        m->reached = true;
-        l->grew = true;
-    }
-    return call_one(l, at, m, NULL, "", NULL).s;
+    calls(l, m, true, false);
+    return text("%s()", version(l, m, l->view));
 }
 
 // Machine.Run(this), Machine.Restart(this), Machine.TicksIn(this): on this Actor's own machine, in its class's code
@@ -3611,7 +3412,8 @@ static value machine_call(lowering *l, const expr *call, state_machine *sm, cons
         sm->used = true;
         l->grew = true;
     }
-    return call_one(l, call->at, &sm->run, NULL, "", NULL);
+    calls(l, &sm->run, true, false);
+    return made(text("%s()", version(l, &sm->run, l->view)), &t_void);
 }
 
 // Curve(3), Other->Curve(3): a field with an operator() of its own. False where `d` has none by the call's name
@@ -4907,7 +4709,7 @@ static bool expr_changes(const lowering *l, const expr *e)
             for (int k = 0; k < d->methods.count; k++) {
                 const method *m = d->methods.items[k];
                 if (!str_eq(m->name, n) || m->purr) continue;
-                bool changes_any = m->needs.sets.count || (m->needs.bits & (N_PLACE_SET | N_BODY_SET | N_ANIMATOR_SET | N_WORLD_SET)) || sets_self(m);
+                bool changes_any = sets_self(m) || changes_match(does(l, m));
                 for (int a = 0; a < m->params.count; a++) changes_any |= m->params.items[a].changes;
                 if (changes_any) return true;
             }
@@ -5450,27 +5252,26 @@ static void lower_one(lowering *l, const stmt *s)
 // ---------------------------------------------------------------------------
 // Methods
 
-// The parameters a method's needs are. `own`: a system's or a handler's, whose `purrMe` is `this`.
-static void put_needs(const lowering *l, sb *out, const method *m, const bool own, bool comma)
+// What a method's own lines reach, as the parameters its Purr is given. `of`: a system's, a handler's or a command's, which
+// runs for the Actors of that class and whose `purrMe` is `this`. NULL for a function's
+static char *needs_of(const lowering *l, const method *m, const decl *of)
 {
     const needs *n = &m->needs;
+    sb out = {0};
+    sb_put(&out, "");
 #define ADD(...)                                                               \
     do {                                                                       \
-        if (comma) sb_put(out, ", ");                                          \
-        comma = true;                                                          \
-        sb_printf(out, __VA_ARGS__);                                           \
+        if (out.len) sb_put(&out, ", ");                                       \
+        sb_printf(&out, __VA_ARGS__);                                          \
     } while (0)
-    bool bound = false;
     const parts all = parts_of(m);
     for (int i = 0; i < all.count; i++) {
         const decl *d = all.items[i];
         const bool sets = has(n->sets.items, n->sets.count, d);
-        if (!sets && !has(n->reads.items, n->reads.count, d)) continue;
-        ADD("%s" STR_FMT " %s", sets ? "mut " : "", STR_ARG(d->name), self_of(l, d));
-        bound |= d == m->owner;
+        if (sets || has(n->reads.items, n->reads.count, d)) ADD("%s" STR_FMT " %s", sets ? "mut " : "", STR_ARG(d->name), self_of(l, d));
     }
-    if (own && !bound) ADD("with " STR_FMT, STR_ARG(m->owner->name));
-    if (!own && (n->bits & N_ENTITY)) ADD("Entity purrMe");
+    if (of && !(of == m->owner && out.len && (has(n->sets.items, n->sets.count, of) || has(n->reads.items, n->reads.count, of)))) ADD("with " STR_FMT, STR_ARG(of->name));
+    if (!of && (n->bits & N_ENTITY)) ADD("Entity purrMe");
     if (n->bits & N_PLACE) ADD("%sTransform purrPlace", n->bits & N_PLACE_SET ? "mut " : "");
     if (n->bits & N_BODY) ADD("%sBox3D.Body purrBody", n->bits & N_BODY_SET ? "mut " : "");
     if (n->bits & N_ANIMATOR) ADD("%s" ANIMATED " purrAnimator", n->bits & N_ANIMATOR_SET ? "mut " : "");
@@ -5484,10 +5285,30 @@ static void put_needs(const lowering *l, sb *out, const method *m, const bool ow
     if (n->bits & N_ACTIONS) ADD("%s purrInput", input_name(l));
     if (n->bits & N_WORLD) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET ? "mut " : "");
     for (int i = 0; i < n->queries.count; i++) ADD("%s", query_of(n, n->queries.items[i]));
-    if (own && m->with_owner) ADD("with Owner");
-    if (own && m->with_ownership) ADD("with ownership");
-    const methods over = own ? overriders(l, m, m->owner) : (methods){0}; // Those run for their own
-    for (int i = 0; i < over.count; i++) ADD("without " STR_FMT, STR_ARG(over.items[i]->owner->name));
+#undef ADD
+    return out.data;
+}
+
+// ...of a function, as its clause
+static char *given_clause(const lowering *l, const method *m)
+{
+    char *const all = needs_of(l, m, NULL);
+    return *all ? text(" given (%s)", all) : all;
+}
+
+// What a system, a handler or a command takes: which Actors it runs for, and what its lines reach where they are its own
+// and not a function's it calls
+static void put_takes(const lowering *l, sb *out, const method *m, const run_for *one, const bool comma)
+{
+    bool input = false;
+    for (int i = 0; i < m->params.count; i++) input |= is_input(m->params.items[i].type);
+    sb all = {0};
+    sb_put(&all, m->called ? text("with " STR_FMT, STR_ARG(one->of->name)) : needs_of(l, m, one->of));
+    if (m->called && input) sb_printf(&all, ", %s purrInput", input_name(l));
+    if (m->with_owner) sb_put(&all, ", with Owner");
+    if (m->with_ownership) sb_put(&all, ", with ownership");
+    for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without " STR_FMT, STR_ARG(one->without.items[i]->name));
+    sb_printf(out, "%s%s", comma ? ", " : "", all.data);
 }
 
 // Whether a method, or the base's it overrides, is ordered `After` (or `Before`) `Stages::` `stage`
@@ -5546,8 +5367,10 @@ static void put_order(lowering *l, const method *m)
         }
         methods all = overriders(l, other, other->owner);
         vec_push(all, (method *)(uintptr_t)other);
-        for (int k = all.count - 1; k >= 0; k--)
-            if (all.items[k] != m && !all.items[k]->pure) put(l, o->at, "[%s(" STR_FMT "_" STR_FMT ")]", o->after ? "After" : "Before", STR_ARG(all.items[k]->owner->name), STR_ARG(all.items[k]->name));
+        for (int k = all.count - 1; k >= 0; k--) {
+            const runs_for runs = all.items[k] == m || all.items[k]->pure ? (runs_for){0} : runs_of(l, all.items[k]);
+            for (int n = 0; n < runs.count; n++) put(l, o->at, "[%s(%s)]", o->after ? "After" : "Before", run_name(all.items[k], runs.items[n].of));
+        }
     }
 }
 
@@ -5556,6 +5379,7 @@ static void method_body(lowering *l, method *m, const bool own, const char *cons
     put(l, (loc){0}, "{");
     l->depth++;
     if (m->times || m->ends) put_timers_guard(l, m);
+    l->runs_own = own;
     if (own && (m->needs.bits & N_ENTITY) && !m->no_entity) put(l, (loc){0}, "Entity purrMe = this;");
     const size_t from = l->out.len;
     for (int i = 0; early && early[i]; i++) put(l, (loc){0}, "%s", early[i]);
@@ -5582,7 +5406,7 @@ static void take_whole(lowering *l, const param *p)
     take_input(l);
     if (!p->changes) return;
     SAY(l, p->at, "PUE0011: " STR_FMT " is what the player sent, which simulated code only reads", STR_ARG(p->type->of->name));
-    NOTE(l, "write const " STR_FMT "& " STR_FMT, STR_ARG(p->type->of->name), STR_ARG(p->name.len ? p->name : str_from("In")));
+    NOTE(l, "write const " STR_FMT "& " STR_FMT, STR_ARG(p->type->of->name), STR_ARG(str_starts_with_c(p->name, CPP_UNUSED) ? str_from("In") : p->name));
 }
 
 static void say_input_waits(lowering *l, const param *p)
@@ -5627,14 +5451,15 @@ static void lower_function(lowering *l, method *m)
         // A task is the entity's whose component it's handed to change, whoever starts it
         if (waits(m) && !m->is_static) reach_class(l, m->owner, true);
         settle_params(m);
-        sb_printf(&head, "%s %s%s(", waits(m) ? "async void" : gives_itself(l, m) ? "void" : type_name(l, m->returns, m->at), purr_name(m), m->mark ? "_Each" : "");
+        char *const name = version_name(m, l->view);
+        sb_printf(&head, "%s %s(", waits(m) ? "async void" : gives_itself(l, m) ? "void" : type_name(l, m->returns, m->at), name);
         const bool on = loose(m) && !m->is_static;
         if (on || m->makes) {
             local *v = add_local(l, this_name, self_type(m->owner));
             v->out = "self";
-            const char *name = m->owner->is_input ? str_to_cstr(m->owner->name) : type_name(l, v->type, m->at);
-            if (m->makes) copies[copied++] = text("mut %s self = %s;", name, default_of(l, v->type, m->at));
-            else sb_printf(&head, "%s%s self%s", sets_self(m) ? "mut " : "", name, m->params.count ? ", " : "");
+            const char *of = m->owner->is_input ? str_to_cstr(m->owner->name) : type_name(l, v->type, m->at);
+            if (m->makes) copies[copied++] = text("mut %s self = %s;", of, default_of(l, v->type, m->at));
+            else sb_printf(&head, "%s%s self%s", sets_self(m) ? "mut " : "", of, m->params.count ? ", " : "");
         }
         for (int i = 0; i < m->params.count; i++) {
             const param *p = &m->params.items[i];
@@ -5644,16 +5469,15 @@ static void lower_function(lowering *l, method *m)
             }
             const bool given = is_input(p->type);
             if (given) waits(m) ? say_input_waits(l, p) : take_whole(l, p);
-            const char *name = given ? str_to_cstr(p->type->of->name) : type_name(l, p->type, p->at);
+            const char *of = given ? str_to_cstr(p->type->of->name) : type_name(l, p->type, p->at);
             local *v = add_local(l, p->name, p->type);
             v->constant |= given;
             const bool copy = !p->changes && is_changed(l, v->slot) && copied < 63;
-            if (copy) copies[copied++] = text("mut %s %s = %s__given;", name, v->out, v->out);
-            sb_printf(&head, "%s%s%s %s%s", i ? ", " : "", p->changes ? "mut " : "", name, v->out, copy ? "__given" : "");
+            if (copy) copies[copied++] = text("mut %s %s = %s__given;", of, v->out, v->out);
+            sb_printf(&head, "%s%s%s %s%s", i ? ", " : "", p->changes ? "mut " : "", of, v->out, copy ? "__given" : "");
         }
-        put_needs(l, &head, m, false, on || m->params.count > 0);
-        say_method(l, m, text("%s%s", purr_name(m), m->mark ? "_Each" : ""));
-        put(l, m->at, "%s)", head.data);
+        say_method(l, m, name);
+        put(l, m->at, "%s)%s", head.data, given_clause(l, m));
         method_body(l, m, false, copies);
     }
 }
@@ -5663,32 +5487,15 @@ static void lower_function(lowering *l, method *m)
 
 #define JOINED_TAKES "ON(PlayerJoined) hears who, and whether they were in this match before: write FPlayerID Player, or FPlayerID Player, bool bRejoined"
 
-static void lower_method(lowering *l, method *m)
+// The system, handler or command a marked method is for the Actors of `one`
+static void lower_run(lowering *l, method *m, const run_for *one)
 {
-    cpp_parse_body(&l->prog, m);
-    l->m = m;
-    l->within = loose(m) ? m->owner : NULL;
-    l->written = m->root ? m->root->owner : NULL;
-    if (waits(m) && m->from) {
-        bool does = false;
-        for (const tok *t = m->from, *end = cpp_past(t); t < end; t++) does |= tok_is(t, "co_await") || tok_is(t, "co_return");
-        if (!does) SAY(l, m->at, "PUE0003: " STR_FMT " returns an FMatchTask and never waits: write co_await in it, or make it void", STR_ARG(m->name));
-        if (m->mark == M_SIMULATE || m->mark == M_COMMAND) {
-            SAY(l, m->at, "PUE0003: a %s method can't wait itself: make it void, and have it start one that does", m->mark == M_SIMULATE ? "SIMULATE" : "COMMAND");
-            l->m = NULL;
-            return;
-        }
-    }
-    if (m->mark == M_NONE || m->called) lower_function(l, m);
-    if (m->mark == M_NONE) {
-        l->m = NULL;
-        l->within = l->written = NULL;
-        return;
-    }
+    l->view = one->of;
+    const char *const name = run_name(m, one->of);
     l->locals.count = l->linked.count = l->slots = l->made = 0;
     sb head = {0};
     const str c = m->owner->name, n = m->name;
-    say_method(l, m, text(STR_FMT "_" STR_FMT, STR_ARG(c), STR_ARG(n)));
+    say_method(l, m, name);
     if (m->returns->kind != K_VOID && !waits(m)) SAY(l, m->at, "PUE0003: a method the match calls returns nothing: make it void");
     if (m->is_static) SAY(l, m->at, "PUE0003: a method the match calls is an Actor's: it can't be static");
     const char *copies[64] = {NULL};
@@ -5701,8 +5508,8 @@ static void lower_method(lowering *l, method *m)
             SAY(l, takes.items[0]->at, "PUE0003: a SIMULATE method takes the player's input or nothing");
             NOTE(l, "the tick's length is Match::DeltaTime(), and an input is a USTRUCT of your own that derives from FMatchInput");
         }
-        sb_printf(&head, "system " STR_FMT "_" STR_FMT "(", STR_ARG(c), STR_ARG(n));
-        put_needs(l, &head, m, true, false);
+        sb_printf(&head, "system %s(", name);
+        put_takes(l, &head, m, one, false);
     } else if (m->mark == M_COMMAND) {
         int first = 0;
         if (m->secret) sb_put(&head, "[Secret]\n");
@@ -5757,21 +5564,18 @@ static void lower_method(lowering *l, method *m)
                 add_local(l, p->name, lost(l).type); // Said once
                 continue;
             }
-            char *name = type_name(l, p->type, p->at);
+            char *of = type_name(l, p->type, p->at);
             const local *v = add_local(l, p->name, p->type);
             const bool copy = is_changed(l, v->slot) && !m->called && copied < 63;
-            if (copy) copies[copied++] = text("mut %s %s = %s__given;", name, v->out, v->out);
-            sb_printf(&head, "%s%s %s%s", i > first ? ", " : "", name, v->out, copy ? "__given" : "");
+            if (copy) copies[copied++] = text("mut %s %s = %s__given;", of, v->out, v->out);
+            sb_printf(&head, "%s%s %s%s", i > first ? ", " : "", of, v->out, copy ? "__given" : "");
         }
-        sb_printf(&head, ") " STR_FMT "_" STR_FMT "(", STR_ARG(c), STR_ARG(n));
+        sb_printf(&head, ") %s(", name);
         if (sender) sb_printf(&head, "PlayerID %s", sender->out);
-        put_needs(l, &head, m, true, sender != NULL);
+        put_takes(l, &head, m, one, sender != NULL);
     } else if (m->watches) {
-        if (!changed_head(l, m, &head, &takes, copies, &copied)) {
-            l->m = NULL;
-            return;
-        }
-        put_needs(l, &head, m, true, false);
+        if (!changed_head(l, m, name, &head, &takes, copies, &copied)) return;
+        put_takes(l, &head, m, one, false);
     } else {
         // ON(Damage) hears FDamage
         static const char *const own[] = {"EarlySpawned", "Spawned", "Destroyed"}, *const players[] = {"PlayerJoined", "PlayerLeft"};
@@ -5786,7 +5590,6 @@ static void lower_method(lowering *l, method *m)
                 SAY(l, m->mark_at, "PUE0003: there's no event '" STR_FMT "' to hear", STR_ARG(m->event));
                 NOTE(l, "%s", str_eq_c(m->event, "Shown") || str_eq_c(m->event, "Hidden") ? text("what each machine is shown is its own: write ON(" STR_FMT ", Local) UFUNCTION()", STR_ARG(m->event))
                     : "hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent");
-                l->m = NULL;
                 return;
             }
             use(l, d);
@@ -5824,36 +5627,65 @@ static void lower_method(lowering *l, method *m)
             SAY(l, m->at, "PUE0011: " STR_FMT " is said to the whole match, and not to one player's Actor, so there's no one's " STR_FMT " here", STR_ARG(m->event),
                 STR_ARG(l->input->name));
             NOTE(l, "read it in a SIMULATE(WithOwner) method%s", players_own ? "" : ", or send the event to one Actor: Other->Send(...)");
-            l->m = NULL;
             return;
         }
         each = players_own || (d && d->sent_to_match);
-        sb_printf(&head, "%sevent(%s%s) " STR_FMT "_" STR_FMT "(", waits(m) && !m->called ? "async " : "", event, heard, STR_ARG(c), STR_ARG(n));
-        put_needs(l, &head, m, true, false);
+        sb_printf(&head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", event, heard, name);
+        put_takes(l, &head, m, one, false);
     }
     put_order(l, m);
     if (each) put(l, m->at, "[Each]");
     put(l, m->at, "%s)", head.data);
     if (!m->called) {
         method_body(l, m, true, copies);
-        l->m = NULL;
         return;
     }
     put(l, (loc){0}, "{");
     l->depth++;
-    if (m->needs.bits & N_ENTITY) put(l, (loc){0}, "Entity purrMe = this;");
     for (int i = 0; copies[i]; i++) put(l, (loc){0}, "%s", copies[i]);
     sb call = {0};
-    sb_printf(&call, STR_FMT "_" STR_FMT "_Each(", STR_ARG(c), STR_ARG(n));
+    sb_printf(&call, "%s(", m->mark == M_COMMAND ? any_name(l, m, m->owner) : version(l, m, one->of));
     // In the order it takes them. A local's name may be none, so the input is told by its type
     for (int i = 0; i < m->params.count; i++)
         sb_printf(&call, "%s%s", i ? ", " : "", is_input(m->params.items[i].type) ? "purrInput" : find_local(l, m->params.items[i].name)->out);
-    pass_needs(l, &call, m, NULL, m->params.count > 0);
     put(l, m->at, "%s);", call.data);
     l->depth--;
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
+}
+
+static void lower_method(lowering *l, method *m)
+{
+    cpp_parse_body(&l->prog, m);
+    l->m = m;
+    l->within = loose(m) ? m->owner : NULL;
+    l->written = m->root ? m->root->owner : NULL;
+    if (waits(m) && m->from) {
+        bool does = false;
+        for (const tok *t = m->from, *end = cpp_past(t); t < end; t++) does |= tok_is(t, "co_await") || tok_is(t, "co_return");
+        if (!does) SAY(l, m->at, "PUE0003: " STR_FMT " returns an FMatchTask and never waits: write co_await in it, or make it void", STR_ARG(m->name));
+        if (m->mark == M_SIMULATE || m->mark == M_COMMAND) {
+            SAY(l, m->at, "PUE0003: a %s method can't wait itself: make it void, and have it start one that does", m->mark == M_SIMULATE ? "SIMULATE" : "COMMAND");
+            l->m = NULL;
+            return;
+        }
+    }
+    for (int i = 0; (!m->mark || m->called) && i < m->versions.count; i++) {
+        l->view = m->versions.items[i];
+        l->again = i > 0; // It says the same errors
+        lower_function(l, m);
+    }
+    const runs_for runs = m->mark ? runs_of(l, m) : (runs_for){0};
+    if (m->mark == M_COMMAND && runs.count > 1) { // A player sends the one: which class's runs is picked as it comes
+        any_name(l, m, m->owner);
+        lower_run(l, m, &(run_for){.of = m->owner});
+    } else for (int i = 0; i < runs.count; i++) {
+        l->again = i > 0;
+        lower_run(l, m, &runs.items[i]);
+    }
+    l->again = false;
     l->m = NULL;
+    l->view = l->within = l->written = NULL;
 }
 
 // ---------------------------------------------------------------------------
@@ -6670,19 +6502,18 @@ static void local_commands(lowering *l, decl *d)
 }
 
 // A state machine's Run, a `machine` statement of its states
-static void put_state_machine(lowering *l, state_machine *sm)
+static void put_state_machine(lowering *l, state_machine *sm, const decl *view)
 {
     method *run = &sm->run;
+    l->view = view;
     l->m = run;
     l->locals.count = l->linked.count = l->slots = l->made = 0;
     reach_class(l, sm->owner, true);
     reach(l, N_TIME);
     const char *self = self_of(l, sm->owner);
-    sb head = {0};
-    sb_printf(&head, "void " STR_FMT "_" STR_FMT "(", STR_ARG(sm->owner->name), STR_ARG(run->name));
-    put_needs(l, &head, run, false, false);
-    say_name(l, sm->at, text(STR_FMT "_" STR_FMT, STR_ARG(sm->owner->name), STR_ARG(run->name)), sm->owner, text(STR_FMT ".Run", STR_ARG(sm->name)));
-    put(l, sm->at, "%s)", head.data);
+    const char *const name = version_name(run, view);
+    say_name(l, sm->at, name, sm->owner, text(STR_FMT ".Run", STR_ARG(sm->name)));
+    put(l, sm->at, "void %s()%s", name, given_clause(l, run));
     put(l, (loc){0}, "{");
     l->depth++;
     put(l, sm->at, "machine (%s.purrMachine_" STR_FMT ", %s.%s, purrTime.tick)", self, STR_ARG(sm->name), self, str_to_cstr(sm->field));
@@ -6695,7 +6526,7 @@ static void put_state_machine(lowering *l, state_machine *sm)
         sb line = {0};
         sb_printf(&line, "case " STR_FMT "." STR_FMT ":", STR_ARG(sm->of->name), STR_ARG(state->member));
         for (int k = 0; k < 3; k++)
-            if (runs[k]) sb_printf(&line, " %s %s;", words[k], state_call(l, state->at, runs[k]));
+            if (runs[k]) sb_printf(&line, " %s %s;", words[k], state_call(l, runs[k]));
         put(l, state->at, "%s", line.data);
     }
     l->depth--;
@@ -6704,6 +6535,7 @@ static void put_state_machine(lowering *l, state_machine *sm)
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
     l->m = NULL;
+    l->view = NULL;
 }
 
 // Past one argument of a call, at the ',' or ')' after it
@@ -6904,6 +6736,8 @@ static void pass(lowering *l, const unreal_game *game)
     l->levels.count = 0;
     l->streams.count = 0;
     l->taps.count = 0;
+    l->any_methods.count = 0;
+    settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
     put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s }", game->title, game->tick_rate, game->max_players,
         game->host_migration ? " hostMigration = true;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "");
@@ -6925,7 +6759,7 @@ static void pass(lowering *l, const unreal_game *game)
         for (int k = 0; k < d->methods.count; k++)
             if (d->methods.items[k]->reached) lower_method(l, d->methods.items[k]);
         for (int k = 0; k < l->machines.count; k++)
-            if (l->machines.items[k]->owner == d && l->machines.items[k]->used) put_state_machine(l, l->machines.items[k]);
+            for (int n = 0; l->machines.items[k]->owner == d && n < l->machines.items[k]->run.versions.count; n++) put_state_machine(l, l->machines.items[k], l->machines.items[k]->run.versions.items[n]);
         for (int k = 0; k < d->methods.count; k++)
             if (d->methods.items[k]->mark == M_ON && d->methods.items[k]->local) put_heard(l, d, d->methods.items[k]);
         for (int k = 0; k < d->methods.count; k++)
@@ -6934,6 +6768,7 @@ static void pass(lowering *l, const unreal_game *game)
             if (d->methods.items[k]->mark == M_COMMAND && !d->methods.items[k]->local)
                 sb_printf(&l->held, "command\t" STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->methods.items[k]->name), d->methods.items[k]->with_sender ? "Sender" : "Nobody");
     }
+    put_any_methods(l);
     put_physics(l);
     put_chunks(l);
     put_animators(l);
@@ -6958,6 +6793,7 @@ static void pass(lowering *l, const unreal_game *game)
                     if (!names_part(chain, c->name)) chain = str_from(text(STR_FMT " " STR_FMT, STR_ARG(chain), STR_ARG(c->name)));
         sb_printf(&l->held, "class\t" STR_FMT "\t" STR_FMT "\n", STR_ARG(d->name), STR_ARG(chain));
     }
+    settle_all_versions(l, true);
     l->grew |= l->physics && !physics; // What was written before a body was reached may be otherwise with one
     for (int i = 0; l->said && i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
@@ -7152,12 +6988,12 @@ static void check_shown_constraint(const method *m, const tok *name)
 
 // A method of a simulated class's that this machine's code calls, or has a timer or a delegate call
 // Whether a method changes the match, in any class's own
-static bool changes_match(const lowering *l, const method *m)
+static bool changes_any(const lowering *l, const method *m)
 {
-    bool does = m->reached && (sets_any(m) || (m->needs.bits & N_WORLD_SET));
+    bool changes = m->reached && changes_match(does(l, m));
     const methods over = overriders(l, m, m->owner);
-    for (int i = 0; i < over.count; i++) does |= over.items[i]->reached && (sets_any(over.items[i]) || (over.items[i]->needs.bits & N_WORLD_SET));
-    return does;
+    for (int i = 0; i < over.count; i++) changes |= over.items[i]->reached && changes_match(does(l, over.items[i]));
+    return changes;
 }
 
 static void check_shown_method(const lowering *l, const method *m, const loc at, method *called)
@@ -7168,7 +7004,7 @@ static void check_shown_method(const lowering *l, const method *m, const loc at,
         diag_note("send it: SendCommand<&" STR_FMT "::" STR_FMT ">(...)", STR_ARG(called->owner->name), STR_ARG(called->name));
     } else if (called->mark == M_VIEW_CALL) check_shown(l, called); // A plain call here: it plays now
     else if (called->mark && !called->local) say_undone(at, m, STR_FMT " is", called->name);
-    else if (changes_match(l, called)) say_undone(at, m, "what " STR_FMT " changes is", called->name);
+    else if (changes_any(l, called)) say_undone(at, m, "what " STR_FMT " changes is", called->name);
     else {
         const methods over = overriders(l, called, called->owner);
         for (int i = 0; i < over.count; i++) // The class the pointer is to may be any of them
@@ -7606,6 +7442,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!d->simulated) continue;
         decl *parent = cpp_find(&l.prog, d->base);
         d->parent = parent && parent->simulated ? parent : NULL;
+        if (d->parent) vec_push(d->parent->under, d);
         d->library = game->own < count && d->at.file >= sources[game->own].file;
         for (int k = 0; k < game->asked_count; k++) d->library &= !str_eq_c(d->name, game->asked[k]);
     }

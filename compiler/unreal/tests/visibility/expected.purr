@@ -79,7 +79,7 @@ system ADealer_Run(mut ADealer self, Time purrTime, mut World purrWorld)
     if (purrTime.tick == 3)
     {
         self.Clue = Spawn(Class_AClue, AClue { Number = 5 }, Transform { localPosition = float3(0) });
-        ADealer_Share(self.Clue, self.Clues, purrWorld);
+        ADealer_Share(self.Clue, self.Clues);
     }
     if (purrTime.tick == 4)
     {
@@ -139,7 +139,7 @@ Audience ADealer_Everyone(List<PlayerID> Players)
     return (Players.count != 0) ? Audience.From(Players) : Audience.All;
 }
 
-void ADealer_Share(Entity What, VisibilityGroup With, mut World purrWorld)
+void ADealer_Share(Entity What, VisibilityGroup With) given (mut World purrWorld)
 {
     UnrealSee_AClue(purrWorld, What, With);
 }

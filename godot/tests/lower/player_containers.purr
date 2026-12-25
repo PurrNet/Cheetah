@@ -72,7 +72,7 @@ command() Board_score(PlayerID sender, mut Board board, mut BoardStatics boardSt
     board.inferred_seen.Add(sender);
     board.inferred_scores[sender] = (board.inferred_scores.Get(sender) ?? 0) + 1;
     boardStatics.leader = sender;
-    Board_award(sender, 2, board, boardStatics);
+    Board_award(sender, 2);
     this.Send(Godot.Signals.awarded { who = sender, points = 1 });
     mut PlayerID cur = default;
     cur = sender;
@@ -132,7 +132,7 @@ command() Board_leave(PlayerID sender, mut Board board)
     }
 }
 
-void Board_award(PlayerID who, int pts, mut Board board, mut BoardStatics boardStatics)
+void Board_award(PlayerID who, int pts) given (mut Board board, mut BoardStatics boardStatics)
 {
     board.scores[who] = (board.scores.Get(who) ?? 0) + pts;
     boardStatics.global_scores[who] = (boardStatics.global_scores.Get(who) ?? 0) + pts;

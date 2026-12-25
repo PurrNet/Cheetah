@@ -63,18 +63,18 @@ system ATimed_Age(mut ATimed self)
     }
 }
 
-bool ATimed_IsOld(ATimed self)
+bool ATimed_IsOld() given (ATimed self)
 {
     return self.Life < 10;
 }
 
 [Tick]
 [After(ATimed_Age)]
-system ABullet_Fly(mut ABullet self, ATimed self_ATimed, mut Transform purrPlace, Time purrTime, World purrWorld)
+system ABullet_Fly(mut ABullet self, mut Transform purrPlace, Time purrTime, World purrWorld)
 {
     Entity purrMe = this;
     purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
-    if (ATimed_IsOld(self_ATimed))
+    if (ATimed_IsOld())
     {
         self.Speed *= 0.5;
     }
@@ -98,7 +98,7 @@ system AHero_Move(mut AHero self, mut Transform purrPlace, Time purrTime, Device
     self.Walked += Math.Length(Step);
     self.Stance = (Step == default) ? EStance.Standing : EStance.Running;
     purrPlace.localRotation = Math.Normalize(Math.Mul(purrPlace.localRotation, UnrealRotator(float3(0, 90 * purrTime.delta, 0))));
-    if (purrDevices.keyboard.space.down && !AHero_IsDown(self))
+    if (purrDevices.keyboard.space.down && !AHero_IsDown())
     {
         Spawn(Class_ABullet, ATimed { Life = 40 + self.Hits.count }, ABullet { Shooter = purrMe }, Transform { localPosition = purrPlace.position + Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * 100, localRotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation) });
         Debug.Log($"{self.Title} fires {{{self.Hp}}} at {double(purrTime.now):F2}");
@@ -129,18 +129,18 @@ system AHero_Count(mut AHero self, Transform purrPlace, Time purrTime, mut World
         {
             continue;
         }
-        if (Math.Distance(purrRow1.purrWhere.position, purrPlace.position) < AHero_Reach(2, self))
+        if (Math.Distance(purrRow1.purrWhere.position, purrPlace.position) < AHero_Reach(2))
         {
             self.Rival = purrRow1.entity;
         }
-        purrWorld.Edit<AHero>(purrRow1.entity, purrOtherAHero) { AHero_Heal(1, purrOtherAHero); }
+        AHero_Heal(1) at purrRow1.entity;
         purrWorld.Edit<AHero>(purrRow1.entity, purrOther) { purrOther.Pouch.Coins -= 1; }
         purrRow1.entity.Send(FDamage { Amount = 1, From = purrMe });
     }
     if (purrWorld.Has<AHero>(self.Rival))
     {
         Total += purrWorld.Get<AHero>(self.Rival).Hp;
-        if (AHero_IsDown(purrWorld.Get<AHero>(self.Rival)))
+        if ((AHero_IsDown() at self.Rival))
         {
             self.Rival = default;
         }
@@ -149,7 +149,7 @@ system AHero_Count(mut AHero self, Transform purrPlace, Time purrTime, mut World
         Entity Same = (purrWorld.Has<AHero>(self.Rival) ? self.Rival : default);
         if (Same != default)
         {
-            purrWorld.Edit<AHero>(Same, purrOtherAHero) { purrWorld.Edit<Transform>(Same, purrOtherPlace) { AHero_Push(float3(0, 0, 1), purrOtherAHero, purrOtherPlace); } }
+            AHero_Push(float3(0, 0, 1)) at Same;
         }
     }
     mut int Left = 3;
@@ -198,7 +198,7 @@ event(Spawned) AHero_Setup(mut AHero self, Transform purrPlace)
     self.Pouch.From = purrPlace.position;
 }
 
-event(FDamage D) AHero_Hurt(mut AHero self, mut World purrWorld)
+event(FDamage D) AHero_Hurt(mut AHero self, World purrWorld)
 {
     Entity purrMe = this;
     self.Hp -= D.Amount;
@@ -208,9 +208,9 @@ event(FDamage D) AHero_Hurt(mut AHero self, mut World purrWorld)
     Send(PurrShown_AHero_Rang { self = default, line = 2, a0 = D.Amount });
     if ((purrWorld.Has<AHero>(D.From)) && purrWorld.Has<AHero>(D.From))
     {
-        purrWorld.Edit<AHero>(D.From, purrOtherAHero) { AHero_Heal(D.Amount * 2, purrOtherAHero); }
+        AHero_Heal(D.Amount * 2) at D.From;
     }
-    if (AHero_IsDown(self))
+    if (AHero_IsDown())
     {
         purrMe.Destroy();
     }
@@ -265,7 +265,7 @@ dev command(string To) AHero_SetTitle(mut AHero self, with ownership)
     self.Title = $"{self.Title} ({self.Hp}%)";
 }
 
-void AHero_Heal(int By__given, mut AHero self)
+void AHero_Heal(int By__given) given (mut AHero self)
 {
     mut int By = By__given;
     if (By > 5)
@@ -275,20 +275,20 @@ void AHero_Heal(int By__given, mut AHero self)
     self.Hp = Math.Clamp(self.Hp + By, 0, AHero_FullHealth);
 }
 
-bool AHero_IsDown(AHero self)
+bool AHero_IsDown() given (AHero self)
 {
     return self.Hp <= 0;
 }
 
-float AHero_Reach(float Scale, AHero self)
+float AHero_Reach(float Scale) given (AHero self)
 {
     return self.Speed * Scale * 0.1;
 }
 
-void AHero_Push(float3 By, mut AHero self, mut Transform purrPlace)
+void AHero_Push(float3 By) given (mut Transform purrPlace)
 {
-    purrPlace.position = purrPlace.position + By;
-    AHero_Heal(0, self);
+    purrPlace.position = purrPlace.localPosition + By;
+    AHero_Heal(0);
 }
 
 [Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }

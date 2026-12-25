@@ -1951,7 +1951,7 @@ export class Classes {
                 return;
             }
             if (replaced.kind === "command") {
-                this.problems.push(problemAt("PTS0004", node.name, `${cls.name} can't override command ${theirs}. Send an event and override its @on method.`));
+                this.problems.push(problemAt("PTS0004", node.name, `${cls.name} can't override command ${theirs}. Have it call another method, and override that one.`));
                 return;
             }
             const same = kind === replaced.kind && event === replaced.event && eventPhysics === replaced.eventPhysics

@@ -388,7 +388,7 @@ system ARamp_Think(mut ARamp self, Time purrTime)
     {
         return;
     }
-    ARamp_Work(self);
+    ARamp_Work();
     self.Now = self.Drawn[self.Drawn.count - 1];
     if (!self.bSays)
     {
@@ -408,7 +408,7 @@ system ARamp_Think(mut ARamp self, Time purrTime)
     }
 }
 
-void ARamp_Work(mut ARamp self)
+void ARamp_Work() given (mut ARamp self)
 {
     foreach (var One in self.Drawn)
     {

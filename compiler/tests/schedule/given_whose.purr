@@ -1,0 +1,42 @@
+// Whose components a call `at` an entity reaches is as narrow as the code says it is, so
+// that what touches other entities' runs at once with it.
+settings { title = "given whose"; }
+scene Main { }
+component Unit { int hp = 10; Entity<Unit> target; Entity toy; }
+component Weapon { int level = 1; }
+component Armor { int points = 3; }
+component Ball { int kicks; }
+component Puck { int kicks; }
+component Boss { int rank = 1; }
+
+event(EarlySpawned) Start(with Main)
+{
+    var toy = Spawn(Ball, Transform, Armor);
+    Spawn(Puck, Transform);
+    var unit = Entity<Unit>(Spawn(Unit { toy = toy }, Armor, Transform));
+    Spawn(Unit { target = unit, toy = toy }, Boss, Armor, Transform);
+    Spawn(Weapon, Transform, Armor);
+}
+
+// An interface's: `Entity` says nothing of whose it is, and each case says it, the last one's too, which asks nothing first
+void Ball_kick(float by) given (mut Ball self, mut Transform transform) { self.kicks += 1; transform.localPosition += float3(by, 0, 0); }
+void Puck_kick(float by) given (mut Transform transform) { transform.localPosition += float3(0, by, 0); }
+void Kick_any(float by) given (Entity target) = Ball: Ball_kick, Puck: Puck_kick;
+[Tick] system Kicks(Unit self) { Kick_any(1) at self.toy; }
+
+// An Entity<Unit>'s Armor is a Unit's, though its calls name Armor alone
+void Armor_wear(int by) given (mut Armor self) { self.points -= by; }
+[Tick] system Wears(Unit self) { Armor_wear(1) at self.target; }
+
+// What only a Boss's body moves is a Boss's
+void Unit_heal(int by) given (mut Unit self) { self.hp += by; }
+void Boss_heal(int by) given (Boss self, mut Transform transform) { Unit_heal(by * self.rank); transform.localPosition += float3(0, by, 0); }
+void Unit_heal_any(int by) given (Entity<Unit> target) = Boss: Boss_heal, Unit_heal;
+[Tick, After(Kicks)] system Heals(World world, query (with Unit) units)
+{
+    foreach (var row in units) Unit_heal_any(1) at world.Get<Unit>(row.entity).target;
+}
+
+// ...so none of these waits for any of them
+[Tick] system Spins(mut Transform transform, with Weapon) { transform.localPosition += float3(1, 0, 0); }
+[Tick] system Mends(mut Armor armor, with Weapon) { armor.points += 1; }

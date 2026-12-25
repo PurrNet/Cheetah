@@ -90,6 +90,8 @@ typedef struct stmt {
     VEC(struct stmt *) list;
 } stmt;
 
+#define CPP_UNUSED "purrUnused" // What the parser names a parameter that has no name, before a number
+
 typedef struct param {
     str name;
     const type *type;
@@ -108,7 +110,7 @@ typedef struct order_name {
     loc at;
 } order_name;
 
-// What code reaches beside its own parameters: each is a parameter of the Purr it becomes
+// What a method's own lines reach beside its own parameters: what its Purr is given
 enum {
     N_ENTITY = 1, N_PLACE = 2, N_PLACE_SET = 4, N_TIME = 8, N_DEVICES = 16, N_WORLD = 32, N_WORLD_SET = 64, N_ACTIONS = 128,
     N_BODY = 256, N_BODY_SET = 512, N_PHYSICS = 1024, N_SCALE = 2048, N_SCALE_SET = 4096, N_CHUNKS = 8192, N_CHUNKS_SET = 16384,
@@ -120,6 +122,7 @@ enum {
 typedef struct row_read {
     struct decl *every;     // The class it goes through
     const struct decl *of;  // Whose component, that class's or a base's. NULL for the entity's Transform
+    bool only_has;          // Only a method called there may read it: a `with` of the query, which purrc binds for the call
 } row_read;
 
 typedef struct needs {
@@ -129,6 +132,12 @@ typedef struct needs {
     VEC(struct decl *) queries; // Classes it goes through every entity of
     VEC(row_read) rows;         // ...and what it reads of them there
 } needs;
+
+// A call in a method: of `to`, on its own Actor or another's, as that one's own class has it or `to` itself
+typedef struct call_made {
+    struct method *to;
+    bool here, by_class;
+} call_made;
 
 typedef struct behavior_tree behavior_tree; // trees.inc
 
@@ -145,7 +154,6 @@ typedef struct method {
     bool absent;           // ...an interface's, which its class says nothing of: in C++ what derives from it does, in Blueprint nothing (interfaces.inc)
     bool called;           // The match's, and other code calls it: its code is a function of its own too
     bool sent;             // A VIEW_CALL that simulated code calls, which has an event
-    bool by_entity;        // Called of another Actor, so what it's handed is a copy: where it is, is asked of its entity (places.inc)
     struct method *over;   // The base's virtual method it overrides
     bool is_function; // A UFUNCTION, which Unreal finds by its name
     bool overrides;   // It says so: override
@@ -178,6 +186,10 @@ typedef struct method {
     str unrun;        // The state machine or behavior tree that runs it, where nothing runs that
     bool no_entity;   // Its Purr names its entity's components alone, never the entity
     needs needs;
+    VEC(call_made) calls;       // What its lines call
+    VEC(const struct decl *) versions, wanted; // The classes its function is written for, and those this pass's calls run
+    unsigned seen;              // Which look through the calls came by last
+    struct any_method *any;     // The functions that call it as an Actor's own class has it (versions.inc)
     const behavior_tree *tree; // A behavior tree's Run or Reset, which has no body of its own, NULL for any other
     int times; // The system that calls its class's timers (timers.inc): which class's, from 1. 0 for any other
     bool ends; // The system that calls its class's LifeSpanExpired (lifespans.inc)
@@ -257,6 +269,7 @@ typedef struct decl {
     bool answers; // Code changes what a body of its meets (filters.inc)
     bool centers; // ...and where its weight is centered (forces.inc)
     loc sent_at;
+    VEC(struct decl *) under; // The classes that derive from it themselves
     struct decl *parent;
     VEC(str) bases;          // Every class it says it derives from, `base` the first
     VEC(struct decl *) faces; // ...and those of them that are interfaces (interfaces.inc)

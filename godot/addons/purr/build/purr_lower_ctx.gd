@@ -7,7 +7,8 @@
 class_name PurrLowerCtx
 extends RefCounted
 
-## What code needs of the entity and the match: each becomes a parameter
+## What a function's own lines name of the entity and the match: parameters of a system or a handler, what a helper is
+## `given`. What the functions it calls name is theirs to say, and purrc's to carry
 class _Needs:
 	extends RefCounted
 	var local_sites := {}   # declaration locations, checked once generated parameters are known
@@ -29,44 +30,12 @@ class _Needs:
 	var character := 0   # a 2D character's Godot.Character2D (velocity, move_and_slide's state): 1 read, 2 written
 	var character3d := 0 # a 3D character's Godot.Character3D (velocity, move_and_slide's state): 1 read, 2 written
 	var vehicle := 0     # a car's Vehicles.Vehicle (engine_force, steering, brake): 1 read, 2 written
-	var wheels := false  # a field that holds a wheel is used: no parameter, and what `early_spawned` hasn't yet
 	var chunks_streaming := 0 # Chunks.Streaming singleton: 1 read, 2 written
 	var animator := 0         # Animator.Animated component: 1 read, 2 written
 	var random := false       # the match's random numbers (randf, randi): no parameter, and what a worker can't use
-	var waits := false        # it awaits, or calls a helper that does: no parameter, and what a worker can't do
-
-	func merge(o: _Needs) -> bool:
-		var before := key()
-		comp = maxi(comp, o.comp)
-		for p in o.parents:
-			parents[p] = maxi(parents.get(p, 0), o.parents[p])
-		for st in o.statics:
-			statics[st] = maxi(statics.get(st, 0), o.statics[st])
-		xf = maxi(xf, o.xf)
-		time = time or o.time
-		time_scale = maxi(time_scale, o.time_scale)
-		devices = devices or o.devices
-		screen = screen or o.screen
-		input = input or o.input
-		world = maxi(world, o.world)
-		physics = physics or o.physics
-		view_time = view_time or o.view_time
-		for q in o.queries:
-			queries[q] = queries.get(q, false) or o.queries[q]
-		me = me or o.me
-		layers = maxi(layers, o.layers)
-		character = maxi(character, o.character)
-		character3d = maxi(character3d, o.character3d)
-		vehicle = maxi(vehicle, o.vehicle)
-		wheels = wheels or o.wheels
-		chunks_streaming = maxi(chunks_streaming, o.chunks_streaming)
-		animator = maxi(animator, o.animator)
-		random = random or o.random
-		waits = waits or o.waits
-		return key() != before
 
 	func key() -> String:
-		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%s%d%s" % [input, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, waits, vehicle, wheels]
+		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%d" % [input, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, vehicle]
 
 
 const TYPES := PurrLower.TYPES
@@ -75,16 +44,16 @@ var lower: PurrLower
 var info: Dictionary
 ## "system", "event", "command", "helper" (a Purr function), "const" (a field's first value)
 var command_params := {}
+var by_class := false    # a command's code as one class's function (PurrLower._command): its node is handed to it
 var input_self := ""     # in one of the input's own functions: the input, whose fields are named bare
 var kind := ""
-var row_written := {}    # a find_all loop's row: the fields its body changes (_written_of)
-var firsts := {}         # FIRSTS: where the function first needed each, {line, col} (_note_firsts)
+var firsts := {}         # FIRSTS: where the function first needed each, {line, col} (_note_firsts); `wheels`, a field that holds one
+var calls := {}          # "<Class>.<func>" of each helper called for this node: where, {line, col}
 var fname := ""          # the function being lowered: what a bare `super(...)` calls the ancestor's of
 var fclass := ""         # the class that writes it (an ancestor's, for a function copied as a child's)
 var scope_class := ""    # the emitting class or SimulatedSystem (for player-slot keys)
 var ret_type := ""       # current helper's ctx return type (for player return promotion)
 var planning := false    # a quiet run that only finds the helpers a function calls (`called`)
-var analyzing := false   # a quiet run that only finds what a helper needs (`needs`)
 var called := {}         # the helpers called, by name
 var comp := ""
 var body_class := false
@@ -106,6 +75,7 @@ var view_owner := ""     # class or SimulatedSystem name used to name `Godot.Vie
 var needs := _Needs.new()
 var code: Array = []
 var awaits := false
+var _at_call := ""       # the last call for another node, `Enemy_hit(2) at self.target`: an expression has it in parentheses
 var _spawns := {}        # local: {cls, scene, position, rotation, owner, line, col, done}
 var _queries := {}       # a PhysicsRayQueryParameters3D local: {exclude (itself), areas}
 var _rays := {}          # a hit's local: {line (its cast's), read (whether a field of it is)}
@@ -121,7 +91,7 @@ var const_class := ""
 
 
 func _emitting() -> bool:
-	return not planning and not analyzing
+	return not planning
 
 
 func _ctx_cls() -> String:
@@ -171,7 +141,7 @@ func err(e: Dictionary, code_: String, message: String) -> void:
 
 # Report this at the GDScript expression, before the compiler sees a mangled enum name.
 func _check_enum_number(at: Dictionary, expected: String, actual: String) -> void:
-	if expected == "int" and actual.begins_with("Enum:") and not planning and not analyzing:
+	if expected == "int" and actual.begins_with("Enum:") and not planning:
 		var enum_name := actual.trim_prefix("Enum:")
 		err(at, "PGD0116", "This expects an int. Use `int(value)` for the number, or declare the parameter or return type as `%s`." % enum_name)
 
@@ -180,8 +150,6 @@ func run(stmts: Array) -> void:
 	_waits = _stmts_have_await(stmts)
 	assigned.merge(lower.handed_written(stmts))
 	code = block(stmts, 1)
-	if awaits:
-		needs.waits = true
 	if worker:
 		_worker_reach({})
 	# A hit only tested (`if hit:`) isn't kept: Purr says a local nothing reads
@@ -195,7 +163,7 @@ func run(stmts: Array) -> void:
 
 
 func me() -> String:
-	if kind == "helper":
+	if kind == "helper" or by_class:
 		needs.me = true
 		return "me"
 	return "this"
@@ -405,8 +373,9 @@ func block(stmts: Array, depth: int) -> Array:
 					continue
 				var r := expr(s.e)
 				if r[0] != "":
-					var semi := "" if r[0].ends_with("}") else ";"
-					out.append({"text": "%s%s%s" % [pad, r[0], semi], "line": s.line})
+					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
+					var semi := "" if stated.ends_with("}") else ";"
+					out.append({"text": "%s%s%s" % [pad, stated, semi], "line": s.line})
 			"await":
 				_reparented_keep.clear()
 				if _is_worker_start(s.e):
@@ -424,7 +393,7 @@ func block(stmts: Array, depth: int) -> Array:
 					var awaited_call := _await_helper_call(s.e)
 					if awaited_call != "":
 						awaits = true
-						out.append({"text": "%sawait %s;" % [pad, awaited_call], "line": s.line})
+						out.append({"text": "%s%s;" % [pad, awaited_call], "line": s.line})
 						continue
 					err(s, "PGD0062", "Await a timer, `get_tree().physics_frame` or an async helper on this script.")
 					continue
@@ -541,12 +510,10 @@ func block(stmts: Array, depth: int) -> Array:
 							err(s, "PGD0009", "Use `for i in range(n):`, an `Array[T]`, a `Dictionary[K, V]`, or `for enemy: Enemy in Simulated.find_all(Enemy):`.")
 						continue
 					locals[s.name] = "Row:" + r[1].substr(6)
-					row_written[s.name] = _written_of(s.name, s.body)
 					out.append({"text": "%sforeach (var %s in %s)" % [pad, s.name, r[0]], "line": s.line})
 				out.append({"text": pad + "{", "line": s.line})
 				out.append_array(block(s.body, depth + 1))
 				out.append({"text": pad + "}", "line": s.line})
-				row_written.erase(s.name)
 			"return":
 				if s.value != null:
 					if kind != "helper":
@@ -1604,52 +1571,29 @@ func _timer(e: Dictionary) -> String:
 
 
 static func _stmts_have_await(stmts: Array) -> bool:
-	for st in stmts:
-		if typeof(st) != TYPE_DICTIONARY:
-			continue
-		var k: String = st.get("k", "")
-		if k == "await":
-			return true
-		if k == "if":
-			for br in st.get("branches", []):
-				if _stmts_have_await(br[1]):
-					return true
-		elif k in ["while", "for"]:
-			if _stmts_have_await(st.get("body", [])):
-				return true
-		elif k == "match":
-			for arm in st.get("arms", []):
-				if _stmts_have_await(arm.get("body", [])):
-					return true
-	return false
+	return _all_stmts(stmts).any(func(pair: Array) -> bool: return pair[0].k == "await")
 
 
+# `await flee()`, `await self.flee()` or `await other.flee()`: a call of a function that awaits, or one a class under its
+# own writes again so. "" for anything else
 func _await_helper_call(e: Dictionary) -> String:
 	if e.k != "call" or info.is_empty():
 		return ""
 	var callee: Dictionary = e.callee
-	var on_self: bool = callee.k == "name" or (callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "self")
-	if not on_self:
+	var name: String = callee.id if callee.k == "name" else callee.get("name", "")
+	if callee.k != "name" and callee.k != "attr":
 		return ""
-	var name: String = callee.id if callee.k == "name" else callee.name
-	var chain: Array = info.get("chain", [info.name])
-	var found := {}
-	var cls := ""
-	for i in range(chain.size() - 1, -1, -1):
-		var c: String = chain[i]
-		if not lower._classes.has(c):
-			continue
-		for f in lower._classes[c].funcs:
-			if f.name == name and f.read and PurrLower._is_plain_helper(lower._classes[c], f) and _stmts_have_await(f.get("body", [])):
-				found = f
-				cls = c
-				break
-		if not found.is_empty():
-			break
-	if found.is_empty():
+	if callee.k == "attr" and not (callee.obj.k == "name" and callee.obj.id == "self"):
+		if not _variants(_node_class_of(callee.obj), name).any(func(v: Array) -> bool: return _stmts_have_await(v[1].body)):
+			return ""
+		return "await " + _at_call if expr(e)[0] != "" else ""
+	var run := lower.nearest_run(info.name, name)
+	if run.is_empty() or not PurrLower._is_plain_helper(lower._classes[run[0]], run[1]) \
+			or not _variants(info.name, name).any(func(v: Array) -> bool: return _stmts_have_await(v[1].body)):
 		return ""
-	var called := _helper_call(e, found, cls)
-	return called[0] if not called.is_empty() else ""
+	called[name] = true
+	var call: String = _helper_call(e, run[1], run[0])[0]
+	return "await " + call if call != "" and _stmts_have_await(run[1].body) else call   # (This class's is over at once)
 
 
 # ---------------------------------------------------------------------------
@@ -1717,9 +1661,6 @@ func _worker_reach(next: Dictionary) -> void:
 	if n.random:
 		reached = "uses the match's random numbers"
 		fix = "Pass a seed as a parameter, and work its numbers out from that."
-	elif n.waits:
-		reached = "calls a function that awaits"
-		fix = "A worker runs to its end without waiting: await in the code that starts it."
 	elif n.comp > 0 or not n.parents.is_empty():
 		reached = "reads or writes its script's fields"
 	elif not n.statics.is_empty():
@@ -1830,46 +1771,6 @@ func _added_under(e: Dictionary, how: String, cls: String) -> String:
 	if o[0] == "" or not o[1].begins_with("Entity") or _physics_body_of(e.callee.obj, o[1], false) != "":
 		return ""
 	return o[0]
-
-
-# The fields of the node a find_all loop's `row` names that its body changes (`row.strokes += 1`), "*" for all of them
-# where it hands the node to a call (`park(row)`, `row.reset()`): what the loop reads of them it reads through the
-# World, where the change is. So `ball.strokes += 1` then `ball.strokes`
-# reads the new value
-func _written_of(row: String, body: Array) -> Dictionary:
-	var written := {}
-	for pair in _all_stmts(body):
-		var st: Dictionary = pair[0]
-		if st.k == "assign":
-			var tg: Dictionary = st.target
-			if tg.k == "attr" and tg.obj.k == "attr" and tg.name in ["x", "y", "z", "w"]:
-				tg = tg.obj
-			if tg.k == "attr" and tg.obj.k == "name" and tg.obj.id == row:
-				written[tg.name] = true
-	if _hands_on(body, row):
-		written["*"] = true
-	return written
-
-
-# Whether a statement calls something with the node `row` names, or a method of it, beyond its plain reads
-func _hands_on(v: Variant, row: String) -> bool:
-	if v is Dictionary:
-		var d: Dictionary = v
-		if d.get("k", "") == "call":
-			var callee: Dictionary = d.callee
-			if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == row and callee.name != "emit":
-				return true
-			for a in d.args:
-				if a is Dictionary and a.get("k", "") == "name" and a.id == row:
-					return true
-		for key in d:
-			if _hands_on(d[key], row):
-				return true
-	elif v is Array:
-		for item in v:
-			if _hands_on(item, row):
-				return true
-	return false
 
 
 # The statements of `stmts` and of every block in them, each with whether it's in one: [[statement, nested], ...]
@@ -2084,6 +1985,12 @@ func _node_class_of(e: Dictionary) -> String:
 				var ft := lower._ctx_type(lower._classes[fo].fields[cur.name].type, fo)
 				if ft.begins_with("Entity:"):
 					return ft.substr(7)
+	elif cur.k == "call" and cur.callee.k in ["name", "attr"]:   # `nearest().heal()`: what a helper returns
+		var fn: String = cur.callee.id if cur.callee.k == "name" else cur.callee.name
+		var run := lower.nearest_run(info.get("name", "") if cur.callee.k == "name" else _node_class_of(cur.callee.obj), fn)
+		var rt: String = "" if run.is_empty() else lower.ret_ctx_type(run[0], fn, run[1].ret)
+		if rt.begins_with("Entity:"):
+			return rt.substr(7)
 	return ""
 
 
@@ -2603,7 +2510,7 @@ func _edited(component: String, entity: String, change: String, values: Array) -
 	var before := ""
 	var named := []
 	for value: String in values:
-		if "world." in value or "(world" in value:
+		if "world." in value or "(world" in value or ") at " in value:
 			before += "var given%d = %s; " % [named.size(), value]
 			named.append("given%d" % named.size())
 		else:
@@ -2828,7 +2735,6 @@ func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
 	if not shape and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
-	needs.wheels = true
 	if not firsts.has("wheels"):
 		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape}
 
@@ -3443,12 +3349,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			if target:
 				err(e, "PGD0059", "`%s.%s` is read-only here. Emit a signal and change the field in that node's handler." % [obj.id, name])
 				return ["", ""]
-			var written: Dictionary = row_written.get(obj.id, {})
-			if written.has(name) or written.has("*"):
-				# The loop changes it through the World: read where the change is, as GDScript reads what it set
-				needs.world = maxi(needs.world, 1)
-				return ["world.Get<%s>(%s.entity).%s" % [cls, obj.id, name], lower.field_ctx_type(ci.fields[name], cls)]
-			needs.queries[cls] = true
+			needs.queries[cls] = true   # as the node holds it now, whatever the loop changed
 			return ["%s.%s.%s" % [obj.id, PurrLower._comp_name(cls), name], lower.field_ctx_type(ci.fields[name], cls)]
 		var owner := lower.declaring(cls, "fields", name)
 		if owner != "" and not target:
@@ -4041,10 +3942,9 @@ func _call(e: Dictionary) -> Array:
 		if name in ["get_node", "get_node_or_null"]:
 			extra_hint = " To reach other nodes in simulated code, use an `@export` field or `Simulated.find_all(Class)`."
 		elif name.begins_with("_") and not name in ["_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_enter_tree", "_exit_tree"]:
-			if not analyzing:
-				var local := lower._find_func_any(fclass, name)
-				if not local.is_empty():
-					lower._called_local[local.get("cls", fclass) + "." + name] = true
+			var local := lower._find_func_any(fclass, name)
+			if not local.is_empty():
+				lower._called_local[local.get("cls", fclass) + "." + name] = true
 			extra_hint = " A callback registered with `Simulated.on` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint])
 		return ["", ""]
@@ -4853,62 +4753,21 @@ func _own_call_2d(e: Dictionary, name: String) -> Array:
 	return []
 
 
-# `enemy.is_alive()`, `target.score_for(player)`: a helper of another node's class (or one it inherits), handed that
-# node's component, its ancestors' and its Transform or body as the match has them. It reads them: a helper that
-# changes its node is that node's to call, from a signal's handler, as its fields are set there. [] for none.
+# `enemy.is_alive()`, `target.score_for(player)`, `target.hit(2)`: a helper of another node's class (or one it inherits),
+# run for that node: `Enemy_hit(2) at self.target`. purrc hands it that node's components, in an Edit of those it changes,
+# and what it has of the match from this code. Where classes under `other` write it
+# again, the call is of the function that picks one by the node's class. [] for none.
 func _other_call(e: Dictionary, o: String, other: String, name: String, texts: PackedStringArray, call_args := []) -> Array:
-	if not lower._classes.has(other) or name.begins_with("_"):
+	var variants := _variants(other, name)
+	if variants.is_empty():
 		return []
-	var chain: Array = lower._classes[other].get("chain", [other])
-	var found := {}
-	var cls := ""
-	for i in range(chain.size() - 1, -1, -1):
-		var c: String = chain[i]
-		if not lower._classes.has(c):
-			continue
-		var copy: Dictionary = lower._classes[c].copies.get(name, {})
-		if not copy.is_empty():
-			found = copy
-		for f in lower._classes[c].funcs:
-			if found.is_empty() and f.name == name and f.read:
-				found = f
-		if not found.is_empty():
-			cls = c
-			break
-	if found.is_empty():
-		return []
+	var cls: String = variants[0][0]
+	var found: Dictionary = variants[0][1]
 	if lower._classes[cls].cmd_names.has(found.name) or found.get("rpc", false):
 		err(e, "PGD0072", "Simulated code can't call command `%s`. Call a helper, or send it from local code with `Simulated.send_command(node.%s, [...])`." % [name, name])
 		return ["", ""]
 	if _worker_called(e, found, cls) or not _takes(e, found):
 		return ["", ""]
-	var key: String = "%s.%s" % [cls, found.name]
-	var n: _Needs = lower._needs.get(key, _Needs.new())
-	# Each class below `other` that writes it again: the node runs its own class's, as Godot's does
-	var variants := [[cls, found]]
-	for c in lower._classes:
-		var below: Array = lower._classes[c].get("chain", [])
-		if c == other or not below.has(other):
-			continue
-		for i in range(below.size() - 1, below.find(other), -1):
-			var d: String = below[i]
-			var own: Dictionary = lower._classes[d].copies.get(name, {})
-			if own.is_empty():
-				for f in lower._classes[d].funcs:
-					if f.name == name and f.read:
-						own = f
-			if not own.is_empty():
-				if not variants.any(func(v): return v[0] == d):
-					variants.append([d, own])
-				break
-	# As Unity's for `other.Steer()`: the camera a node's code asks is its owner's, and so is what they see
-	for v in variants:
-		var asks: _Needs = lower._needs.get("%s.%s" % [v[0], v[1].name], _Needs.new())
-		if asks.screen or asks.view_time:
-			err(e, "PGD0111", "`%s` asks %s, which is the player's who owns the node it runs for, so it can't be called for `%s` here. Ask it in this function and hand `%s` the value." % [
-				name, "the camera" if asks.screen else "for the world as it was seen (`Simulated.rewind_%s`)" % ("2d()" if lower.flat else "3d()"),
-				_gd_text(e.callee.obj) if e.callee.k == "attr" else "another node", name])
-			return ["", ""]
 	var adj_texts := texts.duplicate()
 	for ai in call_args.size():
 		if ai < found.params.size():
@@ -4927,172 +4786,34 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 		if ai < e.args.size():
 			adj_texts[ai] = _handed_itself(e.args[ai], lower.param_ctx_type(cls, found.name, ai, found.params[ai].type), found)[0]
 	adj_texts.append_array(PackedStringArray(_defaults(e, found, cls)))
-	var handed := _handed(n, cls)
-	if variants.size() > 1 or n.world == 2 or handed.any(func(a): return a is Array and a[1] == 2):
-		return _call_on(o, other, name, cls, found, variants, adj_texts)
-	# What it reads of the world and the match is this code's to hand it
-	var mine := _match_needs(n)
-	mine.world = 1
-	needs.merge(mine)
-	var args := Array(adj_texts)
-	for a in handed:
-		if a is String:
-			args.append(o if a == "me" else a)
-		else:
-			args.append("world.Get<%s>(%s)" % [a[0], o])
-	var ret := lower.ret_ctx_type(cls, found.name, found.ret)
-	return ["%s_%s(%s)" % [cls, found.name, ", ".join(args)], ret]
+	return _for_node(o, other, name, variants, adj_texts)
 
 
-# What a helper of `cls` is handed beside its own arguments, in its parameters' order (PurrLower._params): a component of
-# the node it runs for, [its type, 1 where it reads it, 2 where it changes it], or the name the caller has a part of the
-# match by; "me" is the node
-func _handed(n: _Needs, cls: String) -> Array:
-	var out := []
-	if n.comp > 0:
-		out.append([cls, n.comp])
-	for p in n.parents:
-		out.append([p, n.parents[p]])
-	for st in n.statics:
-		out.append(PurrLower._statics_name(st))
-	if n.xf > 0:
-		out.append([lower.box() + ".Body" if PurrLower.BASES[lower._classes[cls].base] != "" else "Transform", n.xf])
-	if n.character > 0:
-		out.append(["Godot.Character2D", n.character])
-	if n.character3d > 0:
-		out.append(["Godot.Character3D", n.character3d])
-	if n.vehicle > 0:
-		out.append(["Vehicles.Vehicle", n.vehicle])
-	if n.time:
-		out.append("time")
-	if n.time_scale > 0:
-		out.append("timeScale")
-	if n.devices:
-		out.append("devices")
-	if n.world > 0:
-		out.append("world")
-	if n.physics:
-		out.append("physics")
-	if n.layers > 0:
-		out.append(["Godot.Layers", n.layers])
-	if n.layers == 2:
-		out.append([lower.box() + ".CollisionFilter", 2])
-	if n.chunks_streaming > 0:
-		out.append("chunksStreaming")
-	if n.animator > 0:
-		out.append(["Animator.Animated", n.animator])
-	for q in n.queries:
-		out.append("every" + q)
-	if n.me:
-		out.append("me")
-	return out
+# The helper `name` a node of `other` runs: its class's or the nearest ancestor's first, then that of each class under
+# `other` that writes it again, whose nodes run theirs, as Godot's do: [[class, function], ...], [] for none
+func _variants(other: String, name: String) -> Array:
+	if not lower._classes.has(other) or name.begins_with("_"):
+		return []
+	var found: Array = lower.nearest_run(other, name)
+	if found.is_empty():
+		return []
+	var variants := [found]
+	for c in lower._classes:
+		var below: Array = lower._classes[c].get("chain", [])
+		if c == other or not below.has(other):
+			continue
+		var own: Array = lower.nearest_run(c, name)
+		if below.find(own[0]) > below.find(other) and not variants.any(func(v: Array) -> bool: return v[0] == own[0]):
+			variants.append(own)
+	return variants
 
 
-# What a helper reads or changes of the match, which is its caller's to have: not what it does of its own node
-func _match_needs(n: _Needs) -> _Needs:
-	var mine := _Needs.new()
-	mine.statics = n.statics.duplicate()
-	mine.time = n.time
-	mine.time_scale = n.time_scale
-	mine.devices = n.devices
-	mine.physics = n.physics
-	mine.chunks_streaming = n.chunks_streaming
-	mine.queries = n.queries.duplicate()
-	mine.random = n.random
-	return mine
-
-
-func _call_on(o: String, other: String, name: String, base_cls: String, base: Dictionary, variants: Array, texts: PackedStringArray) -> Array:
-	var ret := "void"
-	var rtype := lower.ret_gd_type(base_cls, base.name, base.ret)
-	if rtype != "" and rtype != "void":
-		ret = lower._purr_type(rtype, base_cls)
-	var params := PackedStringArray()
-	var given := PackedStringArray()
-	for i in base.params.size():
-		var ptype := lower.param_gd_type(base_cls, base.name, i, base.params[i].type)
-		params.append("%s%s a%d" % ["mut " if lower.written_params(base_cls, base.name).has(i) else "", lower._param_type(ptype, base_cls), i])
-		given.append("a%d" % i)
-	# What the versions read of the match besides the node: the caller's to hand on
-	var mine := _Needs.new()
-	mine.world = 1
-	var arms := []
-	variants.sort_custom(func(a, b): return lower._classes[a[0]].get("chain", []).size() > lower._classes[b[0]].get("chain", []).size())
-	for v in variants:
-		var d: String = v[0]
-		var n: _Needs = lower._needs.get("%s.%s" % [d, v[1].name], _Needs.new())
-		mine.merge(_match_needs(n))
-		var edits := PackedStringArray()
-		var args := Array(given)
-		for a in _handed(n, d):
-			if a is String:
-				args.append("e" if a == "me" else a)
-			elif a[1] == 2:
-				args.append("c%d" % edits.size())
-				edits.append("world.Edit<%s>(e, c%d)" % [a[0], edits.size()])
-			else:
-				args.append("world.Get<%s>(e)" % a[0])
-		var call := "%s_%s(%s)" % [d, v[1].name, ", ".join(args)]
-		if ret != "void":
-			call = "r = " + call
-		if edits.is_empty():
-			arms.append([d, "%s;" % call])
-		else:
-			arms.append([d, "%s { %s; }" % [", ".join(edits), call]])
-		if edits.size() > 0 or n.world == 2:
-			mine.world = 2
-	needs.merge(mine)
-	# The function's own parameters: what any version reads of the match, as the caller has it
-	var more := PackedStringArray()
-	for st in mine.statics:
-		more.append("%s%s %s" % ["mut " if mine.statics[st] == 2 else "", PurrLower._statics_type(st), PurrLower._statics_name(st)])
-	if mine.time:
-		more.append("Time time")
-	if mine.time_scale > 0:
-		more.append("%sTime.Scale timeScale" % ("mut " if mine.time_scale == 2 else ""))
-	if mine.devices:
-		more.append("Devices devices")
-	if mine.physics:
-		more.append("%s.Physics physics" % lower.box())
-	if mine.chunks_streaming > 0:
-		more.append("%sChunks.Streaming chunksStreaming" % ("mut " if mine.chunks_streaming == 2 else ""))
-	for q in mine.queries:
-		more.append("query (%s) every%s" % [("%s %s" % [q, PurrLower._comp_name(q)]) if mine.queries[q] else "with " + q, q])
-	var fn := "Call_%s_%s" % [other, name]
-	if _emitting():
-		var body := PackedStringArray()
-		if ret != "void":
-			body.append("        mut %s r = default;" % ret)
-		for i in arms.size():
-			if arms.size() == 1:
-				body.append("        " + arms[i][1])
-				continue
-			var last: bool = i == arms.size() - 1
-			body.append("        " + ("else" if last else "%sif (world.Has<%s>(e))" % ["else " if i > 0 else "", arms[i][0]]))
-			body.append("        {\n            %s\n        }" % arms[i][1])
-		if ret != "void":
-			body.append("        return r;")
-		lower._calls["%s.%s" % [other, name]] = "    %s %s(%sWorld world, Entity e%s%s%s)\n    {\n%s\n    }" % [ret, fn,
-			"mut " if mine.world == 2 else "", ", " if params.size() > 0 else "", ", ".join(params),
-			(", " + ", ".join(more)) if more.size() > 0 else "", "\n".join(body)]
-		lower._helpers_used["Call"] = true
-	var call_args := PackedStringArray(["world", o])
-	call_args.append_array(texts)
-	for st in mine.statics:
-		call_args.append(PurrLower._statics_name(st))
-	if mine.time:
-		call_args.append("time")
-	if mine.time_scale > 0:
-		call_args.append("timeScale")
-	if mine.devices:
-		call_args.append("devices")
-	if mine.physics:
-		call_args.append("physics")
-	if mine.chunks_streaming > 0:
-		call_args.append("chunksStreaming")
-	for q in mine.queries:
-		call_args.append("every" + q)
-	return ["Godot.%s(%s)" % [fn, ", ".join(call_args)], lower.ret_ctx_type(base_cls, base.name, base.ret) if ret != "void" else "void"]
+# A call of `name` for the node `o`, whose class is `other` or one under it
+func _for_node(o: String, other: String, name: String, variants: Array, texts: Array) -> Array:
+	var cls: String = variants[0][0]
+	var fn: String = "%s_%s" % [cls, name] if variants.size() == 1 else lower.by_class(other, name, variants)
+	_at_call = "%s(%s) at %s" % [fn, ", ".join(texts), o]
+	return ["(%s)" % _at_call, lower.ret_ctx_type(cls, name, variants[0][1].ret)]
 
 
 # `super(...)` in a handler or helper (or `super.name(...)`): the nearest ancestor's `name`; a plain helper is called
@@ -5230,30 +4951,18 @@ func _dictionary(e: Dictionary) -> Array:
 	return [kept, type]
 
 
-# A call of a helper of `cls`: this class's, or an ancestor's, whose component this one hands it as a parent's
+# A call of a helper of `cls` for this code's own node: its class's, or an ancestor's. What it has of the node and the
+# match is purrc's to hand it
 func _helper_call(e: Dictionary, f: Dictionary, cls: String, fn_name := "") -> Array:
 	if _worker_called(e, f, cls):
 		return ["", ""]
 	if not _takes(e, f):
 		return ["", ""]
-	var texts := _given(e, f, cls)
 	var key: String = "%s.%s" % [cls, f.name]
-	var n: _Needs = lower._needs.get(key, _Needs.new())
-	if cls == info.name:
-		needs.merge(n)
-	else:
-		var mine := _Needs.new()
-		mine.merge(n)
-		mine.comp = 0
-		if n.comp > 0:
-			mine.parents[cls] = maxi(mine.parents.get(cls, 0), n.comp)
-		needs.merge(mine)
-	if n.me:
-		me()
-	texts.append_array(lower._args(lower._classes[cls], n, me() if n.me else ""))
-	var ret := lower.ret_ctx_type(cls, f.name, f.ret)
+	if not calls.has(key):
+		calls[key] = {"line": e.line, "col": e.col}
 	var callee := fn_name if fn_name != "" else "%s_%s" % [cls, f.name]
-	return ["%s(%s)" % [callee, ", ".join(texts)], ret]
+	return ["%s(%s)" % [callee, ", ".join(_given(e, f, cls))], lower.ret_ctx_type(cls, f.name, f.ret)]
 
 
 # node.damaged.emit(1, shooter): the event sent to that node's entity; Events.round_over.emit(3), `target` "": to the
@@ -6430,99 +6139,24 @@ func _sys_param_call(e: Dictionary, pid: String, name: String) -> Array:
 			var hci: Dictionary = lower._classes[hcls]
 			var copy: Dictionary = hci.copies.get(name, {})
 			if not copy.is_empty() and not hci.cmd_names.has(name) and not copy.get("rpc", false):
-				return _sys_helper_call(e, pid, sp, copy, hcls)
+				return _sys_helper_call(e, sp, copy, hcls)
 			for f in hci.funcs:
 				if f.name == name and (hci.cmd_names.has(name) or f.get("rpc", false)):
 					err(e, "PGD0072", "Simulated code can't call command `%s`. Call a helper, or send it from local code with `Simulated.send_command(node.%s, [...])`." % [name, name])
 					return ["", ""]
 				if f.name == name and f.read and not hci.bound_sim.has(name) and not hci.bound_local.has(name):
-					return _sys_helper_call(e, pid, sp, f, hcls)
+					return _sys_helper_call(e, sp, f, hcls)
 	return []
 
 
-func _sys_helper_call(e: Dictionary, pid: String, sp: Dictionary, f: Dictionary, hcls: String) -> Array:
-	if _worker_called(e, f, hcls) or not _takes(e, f):
-		return ["", ""]
-	var texts := _given(e, f, hcls)
-	var key: String = "%s.%s" % [hcls, f.name]
-	var n: _Needs = lower._needs.get(key, _Needs.new())
-	var hci: Dictionary = lower._classes[hcls]
-	if n.comp > 0:
-		if hcls == sp.cls:
-			sp.mode = maxi(sp.mode, n.comp)
-			texts.append(pid)
-		else:
-			var found_p := ""
-			for other_id in sys_params:
-				if sys_params[other_id].kind == "comp" and sys_params[other_id].cls == hcls:
-					sys_params[other_id].mode = maxi(sys_params[other_id].mode, n.comp)
-					found_p = other_id
-					break
-			if found_p != "":
-				texts.append(found_p)
-			else:
-				needs.parents[hcls] = maxi(needs.parents.get(hcls, 0), n.comp)
-				texts.append(PurrLower._comp_name(hcls))
-	for p in n.parents:
-		var found_p := ""
-		for other_id in sys_params:
-			if sys_params[other_id].kind == "comp" and sys_params[other_id].cls == p:
-				sys_params[other_id].mode = maxi(sys_params[other_id].mode, n.parents[p])
-				found_p = other_id
-				break
-		if found_p != "":
-			texts.append(found_p)
-		else:
-			needs.parents[p] = maxi(needs.parents.get(p, 0), n.parents[p])
-			texts.append(PurrLower._comp_name(p))
-	for st in n.statics:
-		needs.statics[st] = maxi(needs.statics.get(st, 0), n.statics[st])
-		texts.append(PurrLower._statics_name(st))
-	if n.xf > 0:
-		var is_body: bool = PurrLower.BASES[hci.base] != ""
-		if is_body:
-			var bvar: String = sys_body_param if sys_body_param != "" else "body"
-			_mark_sys_body(bvar, hci.base, n.xf == 2)
-			texts.append(bvar)
-		else:
-			needs.xf = maxi(needs.xf, n.xf)
-			texts.append("transform")
-	if n.character > 0:
-		needs.character = maxi(needs.character, n.character)
-		texts.append("character")
-	if n.time:
-		needs.time = true
-		texts.append("time")
-	if n.time_scale > 0:
-		needs.time_scale = maxi(needs.time_scale, n.time_scale)
-		texts.append("timeScale")
-	if n.devices:
-		needs.devices = true
-		texts.append("devices")
-	if n.screen:
-		needs.screen = true
-		texts.append("playerInput")
-	if n.world > 0:
-		needs.world = maxi(needs.world, n.world)
-		texts.append("world")
-	if n.physics:
-		needs.physics = true
-		texts.append("physics")
-	if n.view_time:
-		needs.view_time = true
-		texts.append("viewTime")
-	if n.layers > 0:
-		needs.layers = maxi(needs.layers, n.layers)
-		texts.append("layers")
-	if n.layers == 2:
-		texts.append("filter")
-	for q in n.queries:
-		needs.queries[q] = needs.queries.get(q, false) or n.queries[q]
-		texts.append("every" + q)
-	if n.me:
-		texts.append(me())
-	var ret := lower.ret_ctx_type(hcls, f.name, f.ret)
-	return ["%s_%s(%s)" % [hcls, f.name, ", ".join(texts)], ret]
+# `enemy.heal(2)` in a system that takes `enemy: Enemy`: for the system's own node, so purrc hands it what the system has.
+# Where a class under Enemy writes `heal` again, the one of the node's class
+func _sys_helper_call(e: Dictionary, sp: Dictionary, f: Dictionary, hcls: String) -> Array:
+	var called := _helper_call(e, f, hcls)
+	var variants := _variants(sp.cls, f.name)
+	if called[0] == "" or variants.size() == 1:
+		return called
+	return _for_node("this", sp.cls, f.name, variants, _given(e, f, hcls))
 
 
 # ---------------------------------------------------------------------------
@@ -6807,7 +6441,7 @@ func _behavior_tree_call(e: Dictionary, bt_key: String, name: String) -> Array:
 		return ["", ""]
 	if name == "reset":
 		return [place + ".Reset()", "void"]
-	return [_form_run(bti, lower._bt_leaf_union(bti)), "BehaviorStatus"]
+	return [_form_run(bti), "BehaviorStatus"]
 
 
 # `tree.reset(other)`: that node's place in the tree, through the World
@@ -6839,7 +6473,7 @@ func _state_machine_call(e: Dictionary, key: String, name: String) -> Array:
 	if name == "ticks_in":
 		needs.time = true
 		return [place + ".TicksIn(time.tick)", "int"]
-	return [_form_run(smi, lower._sm_union(smi)), "void"]
+	return [_form_run(smi), "void"]
 
 
 # Where this node keeps its place in a tree or a machine: a field of the component of the script that declares it, so it
@@ -6863,14 +6497,10 @@ func _form_place(e: Dictionary, form: Dictionary, name: String, what: String, an
 	return "%s.%s" % [PurrLower._comp_name(form.cls), form.place]
 
 
-# A call of its Run, and what that needs of this function: what all it runs needs (`u`)
-func _form_run(form: Dictionary, u: _Needs) -> String:
+# A call of its Run
+func _form_run(form: Dictionary) -> String:
 	form.used = true
-	var kept := needs.comp
-	needs.merge(u)
-	if info.name != form.cls:
-		needs.comp = kept
-	return "%s(%s)" % [form.run, ", ".join(lower._args(lower._classes[form.cls], u, me()))]
+	return form.run + "()"
 
 
 # ---------------------------------------------------------------------------

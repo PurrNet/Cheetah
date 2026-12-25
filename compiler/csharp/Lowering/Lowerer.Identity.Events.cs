@@ -47,7 +47,7 @@ namespace PurrNet.Cheetah.CSharp
             public string Refused;                  // Why a raise can't be written
             public SyntaxNode At;
             // What the cases need, which the raise is handed: settled with the study
-            public bool Time, Writes;
+            public bool Writes;
             // For each value the event hands: whether a method subscribed reads the fields of the object it is (the
             // raise is handed that object's component as well as its entity)
             public bool[] Reads;
@@ -593,22 +593,11 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (!facts.TryGetValue(c, out var callee))
                         continue;
-                    if (callee.Time && callee.TimeParameter == null && !f.Time)
-                        f.Time = changed = true;
                     if (callee.WorldParameter == null)
                         changed |= Raise(ref f.World, callee.World);
                     changed |= ReachLineage(f, new Held { Kind = Hold.Reference, Type = c.ContainingType }, callee);
                     if (callee.Self != null && callee.Self.Use != Access.None || callee.Entity)
                         changed |= Raise(ref f.World, Access.Read);
-                    foreach (var kept in callee.Statics)
-                    {
-                        f.Statics.TryGetValue(kept.Key, out var mine);
-                        if (kept.Value > mine || !f.Statics.ContainsKey(kept.Key))
-                        {
-                            f.Statics[kept.Key] = Max(mine, kept.Value);
-                            changed = true;
-                        }
-                    }
                     // A simulated object a call of code kept in a field hands a method that reads or changes its fields:
                     // reached through the World (Events.Code, `CodeHanded`)
                     if (h.Single)
@@ -1011,11 +1000,6 @@ namespace PurrNet.Cheetah.CSharp
             if (raised == null)
                 return "_ = 0";
             var passed = new List<string> { raised };
-            if (h.Time)
-                passed.Add(code.TimeName);
-            passed.Add(code.WorldName);
-            foreach (var owner in RaiseStatics(h))
-                passed.Add(code.StaticsNames.TryGetValue(owner, out var name) ? name : "default");
             var invoke = InvokeOf(h);
             for (int i = 0; i < arguments.Arguments.Count; i++)
             {
@@ -1059,7 +1043,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (h.Refused != null)
                 return;
-            h.Time = false;
             h.Writes = false;
             h.CaseRefused.Clear();
             var invoke = InvokeOf(h);
@@ -1094,9 +1077,8 @@ namespace PurrNet.Cheetah.CSharp
                         if (h.Single && reads.Use == Access.Write)
                             h.Writes = true;
                     }
-                h.Time |= callee.Time && callee.TimeParameter == null;
                 if (callee.Self != null && callee.Self.Use == Access.Write || callee.Components.Any(b => b.Use == Access.Write) || callee.Transform == Access.Write
-                    || callee.World == Access.Write && callee.WorldParameter == null)
+                    || callee.World == Access.Write && callee.WorldParameter == null || GodotWrites(callee))
                     h.Writes = true;
             }
         }
@@ -1108,14 +1090,9 @@ namespace PurrNet.Cheetah.CSharp
             // A lambda that takes a value with it that can't be kept (Events.Lambdas)
             if (heardLambdas.TryGetValue(c, out var lambda) && lambda.Refused != null)
                 return lambda.Refused;
-            if (IsEnumerator(c.ReturnType) || IsWaiting(c) || StartsTasks(c))
-                return $"{said} {(IsEnumerator(c.ReturnType) || IsWaiting(c) ? "is a coroutine" : "starts a coroutine")}, which `{h.Event.Name}` can't start. Use a method that sends an event (`{EntityWord}.Send(new {(h.Single ? char.ToUpperInvariant(h.Event.Name[0]) + h.Event.Name.Substring(1) + "Called" : HeardEventName(h))}())`), and start the coroutine in its [On<T>] method.";
-            // Its own `transform` and its other components are its object's, handed by the raise as a call through a
-            // reference hands them (Identity.Entities, Beyond; the dispatchers of Identity.Inherit): read as the World
-            // has them, or changed in an Edit of that entity beside its class's. Its Rigidbody2D or Rigidbody is its
-            // entity's body, handed as any component is (references-more, since dc5f6af2).
-            if (callee.Queries.Count > 0 || callee.Devices || callee.Screen || callee.Physics != Access.None || callee.Physics2D != Access.None)
-                return $"{said} {(callee.Queries.Count > 0 ? "loops over entities" : callee.Devices || callee.Screen ? "reads player input" : "queries physics")}, which it can't do when `{h.Event.Name}` calls it. Do that in a [Simulate] method of `{c.ContainingType.Name}`, and store what it needs in a field.";
+            // The devices this code is handed are its own entity's owner's, and the method's object has another's
+            if (callee.Devices || callee.Screen)
+                return $"{said} reads player input, which it can't do when `{h.Event.Name}` calls it. Do that in a [Simulate] method of `{c.ContainingType.Name}`, and store what it needs in a field.";
             if (c.Parameters.Length != invoke.Parameters.Length && !OnlyInspector(h, c))
                 return $"{said} takes {c.Parameters.Length} values, but `{h.Event.Name}` passes {invoke.Parameters.Length}.";
             if (h.Single && c.Parameters.Any(p => p.RefKind != RefKind.None))
@@ -1165,16 +1142,6 @@ namespace PurrNet.Cheetah.CSharp
                     return e;
             }
             return null;
-        }
-
-        // The statics the cases use, which the raise is handed in this order
-        List<INamedTypeSymbol> RaiseStatics(Subscribers h)
-        {
-            var owners = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-            foreach (var c in h.Cases)
-                if (facts.TryGetValue(c, out var callee))
-                    owners.UnionWith(callee.Statics.Keys);
-            return owners.OrderBy(Qualified, StringComparer.Ordinal).ToList();
         }
 
         // A method subscribed that the raise calls in an Edit of its entity: one that changes its class's fields, another
@@ -1260,7 +1227,7 @@ namespace PurrNet.Cheetah.CSharp
             code = savedCode;
         }
 
-        // `Combatant_Died_raise(List<PurrHeard> subscribed, mut World world, Entity<Combatant> obj, Combatant objRead)`:
+        // `Combatant_Died_raise(List<PurrHeard> subscribed, Entity<Combatant> obj, Combatant objRead)`:
         // each method subscribed, for the entity it was subscribed for, in the order of subscription, over the list as
         // the raise found it (a list handed to a function is the function's own copy)
         void WriteRaise(Subscribers h)
@@ -1281,40 +1248,56 @@ namespace PurrNet.Cheetah.CSharp
             var taken = new HashSet<string>(StringComparer.Ordinal) { "heard", "subscribed", "world", "time" };
             var head = new List<string> { "List<" + StructOf(h) + "> subscribed" };
             var reads = new List<string>();
-            var (staticsNames, values) = CaseHead(h, invoke, syntax, taken, head, reads);
+            var values = CaseHead(h, invoke, syntax, taken, head, reads);
             Line(0, h.Inspector.Count > 0 ? $"// `{h.Owner.Name}.{e.Name}` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed"
                 : $"// `{h.Owner.Name}.{e.Name}` raised: each method subscribed to it by the simulation's code, in the order they were subscribed");
-            Line(0, "void " + h.Name + "(" + string.Join(", ", head) + ")");
-            Line(0, "{");
-            Line(1, "foreach (var heard in subscribed)");
-            Line(1, "{");
-            // One method the raise edits its object's component of its class for, or a static one: every subscription
-            // is it, and nothing is tested. Several, or one the raise asks for first (`if (world.Has<Ear>(heard.who))
-            // ...`), are a switch: a last `if` of a loop is a guard purr's index looks at, and would be said in the
-            // schedule of a loop no game wrote ("Loops that skip rows")
-            bool switched = h.Cases.Count > 1 || h.Cases.Any(c => !IsStaticCase(c) && Known(c) is Facts only && !EditsSelf(only));
-            if (switched)
+            WorldFunction("void " + h.Name + "(" + string.Join(", ", head) + ")", () =>
             {
-                Line(2, "switch (heard.which)");
-                Line(2, "{");
-            }
-            for (int i = 0; i < h.Cases.Count; i++)
-            {
-                var c = h.Cases[i];
-                if (Known(c) == null || h.CaseRefused.ContainsKey(c)) // Refused at its `+=`
-                    continue;
-                int depth = switched ? 4 : 2;
+                Line(1, "foreach (var heard in subscribed)");
+                Line(1, "{");
+                // One method the raise calls for its object, or a static one: every subscription is it, and nothing is
+                // tested. Several, or one the raise asks for first (`if (world.Has<Ear>(heard.who)) ...`), are a switch: a
+                // last `if` of a loop is a guard purr's index looks at, and would be said in the schedule of a loop no
+                // game wrote ("Loops that skip rows")
+                bool switched = h.Cases.Count > 1 || h.Cases.Any(c => !IsStaticCase(c) && Known(c) is Facts only && !EditsSelf(only));
                 if (switched)
-                    Line(3, "case " + (i + 1).ToString(CultureInfo.InvariantCulture) + ":");
-                WriteCase(h, c, i + 1, invoke, staticsNames, values, reads, taken, depth, null);
+                {
+                    Line(2, "switch (heard.which)");
+                    Line(2, "{");
+                }
+                for (int i = 0; i < h.Cases.Count; i++)
+                {
+                    var c = h.Cases[i];
+                    if (Known(c) == null || h.CaseRefused.ContainsKey(c)) // Refused at its `+=`
+                        continue;
+                    int depth = switched ? 4 : 2;
+                    if (switched)
+                        Line(3, "case " + (i + 1).ToString(CultureInfo.InvariantCulture) + ":");
+                    WriteCase(h, c, i + 1, invoke, values, reads, taken, depth, null);
+                    if (switched)
+                        Line(depth, "break;");
+                }
                 if (switched)
-                    Line(depth, "break;");
-            }
-            if (switched)
-                Line(2, "}");
-            Line(1, "}");
-            Line(0, "}");
+                    Line(2, "}");
+                Line(1, "}");
+            });
             code = savedCode;
+        }
+
+        // A function whose own lines may ask the World, which its `given` then says (Identity.Given): what the functions it
+        // calls need is purrc's to see
+        void WorldFunction(string head, Action body)
+        {
+            var outer = capture;
+            capture = new List<Captured>();
+            body();
+            var lines = capture;
+            capture = outer;
+            bool names(string what) => lines.Any(line => line.Text.Contains(what));
+            Line(0, head + (names("world.Edit<") ? " given (mut World world)" : names("world.") ? " given (World world)" : ""));
+            Line(0, "{");
+            Replay(lines, 0);
+            Line(0, "}");
         }
 
         static string Fresh(HashSet<string> taken, string wanted)
@@ -1326,22 +1309,11 @@ namespace PurrNet.Cheetah.CSharp
             return name;
         }
 
-        // What a raise's function (or a call's of code kept in a field: Events.Code) is handed after its list (its
-        // value): the tick's time where a case reads it, the World, the statics the cases use, and the event's values;
-        // for a raise, after an object's entity, its fields where a method subscribed reads them (`reads`: null for a
-        // call, which hands the entity and reads or changes the object in the call, CodeHanded)
-        (Dictionary<INamedTypeSymbol, string> Statics, List<string> Values) CaseHead(Subscribers h, IMethodSymbol invoke, SyntaxNode syntax, HashSet<string> taken, List<string> head, List<string> reads)
+        // What a raise's function (or a call's of code kept in a field: Events.Code) takes after its list (its value): the
+        // event's values; for a raise, after an object's entity, its fields where a method subscribed reads them
+        // (`reads`: null for a call, which hands the entity and reads or changes the object in the call, CodeHanded)
+        List<string> CaseHead(Subscribers h, IMethodSymbol invoke, SyntaxNode syntax, HashSet<string> taken, List<string> head, List<string> reads)
         {
-            if (h.Time)
-                head.Add("Time time");
-            head.Add((h.Writes ? "mut " : "") + "World world");
-            var staticsNames = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
-            foreach (var owner in RaiseStatics(h))
-            {
-                var write = h.Cases.Any(c => facts.TryGetValue(c, out var callee) && callee.Statics.TryGetValue(owner, out var use) && use == Access.Write);
-                staticsNames[owner] = Fresh(taken, Lowered(owner.Name) + "Statics");
-                head.Add((write ? "mut " : "") + StaticsType(owner) + " " + staticsNames[owner]);
-            }
             var values = new List<string>();
             foreach (var p in invoke.Parameters)
             {
@@ -1357,55 +1329,30 @@ namespace PurrNet.Cheetah.CSharp
                 if (read)
                     head.Add(ComponentName(p.Type) + " " + reads[reads.Count - 1]);
             }
-            return (staticsNames, values);
+            return values;
         }
 
-        // A case of a raise or of a call: its method, for the entity it was subscribed (or set) for, in an Edit of that
-        // entity where it changes it. `assign` goes before the call (`result = `, a call of a Func's).
-        void WriteCase(Subscribers h, IMethodSymbol c, int which, IMethodSymbol invoke, Dictionary<INamedTypeSymbol, string> staticsNames, List<string> values, List<string> reads,
-            HashSet<string> taken, int depth, string assign)
+        // A case of a raise or of a call: its method, for the entity it was subscribed (or set) for. `assign` goes before
+        // the call (`result = `, a call of a Func's).
+        void WriteCase(Subscribers h, IMethodSymbol c, int which, IMethodSymbol invoke, List<string> values, List<string> reads, HashSet<string> taken, int depth, string assign)
         {
             var callee = Known(c);
             var edits = new List<string>();
-            var passed = new List<string>();
             var used = new HashSet<string>(taken, StringComparer.Ordinal);
+            // An object it is handed whose fields it reads or changes
             string handed(INamedTypeSymbol type, Access use, string entity)
             {
+                if (use != Access.Write)
+                    return "world.Get<" + ComponentName(type) + ">(" + entity + ")";
                 string name = Lowered(PhysicsName(type));
                 for (int n = 2; used.Contains(name) || IsLanguages(name); n++)
                     name = Lowered(PhysicsName(type)) + n.ToString(CultureInfo.InvariantCulture);
                 used.Add(name);
-                if (use == Access.Write)
-                {
-                    edits.Add("world.Edit<" + ComponentName(type) + ">(" + entity + ", " + name + ")");
-                    return name;
-                }
-                return "world.Get<" + ComponentName(type) + ">(" + entity + ")";
+                edits.Add("world.Edit<" + ComponentName(type) + ">(" + entity + ", " + name + ")");
+                return name;
             }
-            string own(INamedTypeSymbol type) => "Entity<" + ComponentName(type) + ">(heard.who)";
-            // Its Transform first, as a function is handed it (Identity.Entities, Beyond), of its entity said to be
-            // of its class (a dispatcher's case's, Identity.Inherit)
-            string typed = own(c.ContainingType);
-            if (!IsStaticCase(c) && callee.Transform != Access.None)
-                passed.Add(TransformHanded(callee.Transform, typed, edits, used));
-            var self = callee.Self;
-            if (self != null && self.Use != Access.None)
-                passed.Add(handed(self.Type, self.Use, own(self.Type)));
-            foreach (var component in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                passed.Add(handed(component.Type, component.Use, own(component.Type)));
-            if (callee.Time && callee.TimeParameter == null)
-                passed.Add("time");
-            if (callee.World != Access.None && callee.WorldParameter == null)
-                passed.Add("world");
-            if (callee.Entity)
-                passed.Add("heard.who");
-            // What is above it, for a place in the world (Identity.Places): asked of the World for it
-            if (callee.AboveHanded)
-                passed.Add("world.ParentToWorld(heard.who)");
-            foreach (var owner in callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-                passed.Add(staticsNames[owner]);
             // What a lambda took with it, kept in its subscription (Events.Lambdas)
-            passed.AddRange(CapturesHanded(c, which));
+            var passed = CapturesHanded(c, which).ToList();
             // An Inspector's listener: nothing, or the value its subscription keeps (Events.Inspector)
             if (InspectorHanded(h, c, which, handed) is List<string> wired)
                 passed.AddRange(wired);
@@ -1413,35 +1360,38 @@ namespace PurrNet.Cheetah.CSharp
                 for (int k = 0; k < c.Parameters.Length; k++)
                     passed.Add(reads == null ? CodeHanded(c, c.Parameters[k], invoke.Parameters[k], values[k], handed) : HeardHanded(c, c.Parameters[k], invoke.Parameters[k], values[k], reads[k]));
             var of = SpaceOf(c);
-            string call = (assign ?? "") + (of.Length == 0 || of == space ? CaseFunction(c) : of + "." + CaseFunction(c)) + "(" + string.Join(", ", passed) + ");";
+            string call = (of.Length == 0 || of == space ? CaseFunction(c) : of + "." + CaseFunction(c)) + "(" + string.Join(", ", passed) + ")";
             Reach(c);
-            // An entity that is gone, or no longer has the class, isn't called: the Edit of its class's component
-            // skips it. One whose method changes none of it is asked first, as C# would have had no object to call
-            bool asked = !IsStaticCase(c) && !EditsSelf(callee);
-            if (IsStaticCase(c) && edits.Count == 0)
+            // An entity that is gone, or no longer has the class, isn't called, as C# would have had no object to call:
+            // the call's own Edit of its class's component skips it (`Maybe`), and one whose method changes none of it is
+            // asked first
+            bool own = !IsStaticCase(c), asked = own && !EditsSelf(callee);
+            if (own && OfEntity(callee))
             {
-                Line(depth, call);
+                string whose = "Entity<" + ComponentName(c.ContainingType) + ">(heard.who)";
+                call += " at " + (asked ? whose : "Maybe(" + whose + ")");
+                if (assign != null)
+                    call = "(" + call + ")";
             }
-            else if (edits.Count == 0)
+            call = (assign ?? "") + call + ";";
+            string test = "if (world.Has<" + ComponentName(c.ContainingType) + ">(heard.who))";
+            if (edits.Count == 0)
             {
-                Line(depth, "if (world.Has<" + ComponentName(c.ContainingType) + ">(heard.who)) " + call);
+                Line(depth, asked ? test + " " + call : call);
+                return;
             }
-            else
+            int inner = asked ? depth + 1 : depth;
+            if (asked)
             {
-                asked &= !IsStaticCase(c);
-                int inner = asked ? depth + 1 : depth;
-                if (asked)
-                {
-                    Line(depth, "if (world.Has<" + ComponentName(c.ContainingType) + ">(heard.who))");
-                    Line(depth, "{");
-                }
-                Line(inner, string.Join(", ", edits));
-                Line(inner, "{");
-                Line(inner + 1, call);
-                Line(inner, "}");
-                if (asked)
-                    Line(depth, "}");
+                Line(depth, test);
+                Line(depth, "{");
             }
+            Line(inner, string.Join(", ", edits));
+            Line(inner, "{");
+            Line(inner + 1, call);
+            Line(inner, "}");
+            if (asked)
+                Line(depth, "}");
         }
 
         // What a raise hands a method subscribed for one of the event's values: as it is, or that object's component

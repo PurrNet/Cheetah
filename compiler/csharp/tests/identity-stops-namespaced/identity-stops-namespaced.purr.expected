@@ -41,9 +41,9 @@ namespace Lights
         lantern.ticks += 1;
         if (lantern.ticks == 1)
         {
-            Lights_Lantern_FlickerByName(lantern);
-            Lantern_Flicker(lantern);
-            Lantern_Glow(lantern);
+            Lights_Lantern_FlickerByName();
+            Lantern_Flicker();
+            Lantern_Glow();
             this.Send(Lantern_Ring_Invoked { seconds = 1.0, asked = Lights_Lantern_Ring_Asked(lantern) });
             this.Send(Lantern_Chime_Invoked { seconds = 1.0, asked = Lights_Lantern_Chime_Asked(lantern) });
         }
@@ -52,7 +52,7 @@ namespace Lights
         if (lantern.ticks == 8) Lights_Lantern_StopAllCoroutines(lantern);
     }
 
-    async void Lantern_Flicker(mut Lantern lantern)
+    async void Lantern_Flicker() given (mut Lantern lantern)
     {
         var stops = lantern.flickerStops;
         while (true)
@@ -63,7 +63,7 @@ namespace Lights
         }
     }
 
-    async void Lantern_Glow(mut Lantern lantern)
+    async void Lantern_Glow() given (mut Lantern lantern)
     {
         var stops = lantern.glowStops;
         while (true)
@@ -74,12 +74,12 @@ namespace Lights
         }
     }
 
-    void Lantern_Ring(mut Lantern lantern)
+    void Lantern_Ring() given (mut Lantern lantern)
     {
         lantern.rings += 1;
     }
 
-    void Lantern_Chime(mut Lantern lantern)
+    void Lantern_Chime() given (mut Lantern lantern)
     {
         lantern.chimes += 1;
     }
@@ -95,7 +95,7 @@ namespace Lights
         await Wait.Seconds(invoked.seconds);
         if (invoked.asked != lantern.ringCancels) return;
         lantern.ringWaiting -= 1;
-        Lantern_Ring(lantern);
+        Lantern_Ring();
     }
 
     event Lantern_Chime_Invoked
@@ -109,7 +109,7 @@ namespace Lights
         await Wait.Seconds(invoked.seconds);
         if (invoked.asked != lantern.chimeCancels) return;
         lantern.chimeWaiting -= 1;
-        Lantern_Chime(lantern);
+        Lantern_Chime();
     }
 }
 
@@ -163,9 +163,9 @@ int Lights_Lantern_Chime_Asked(mut Lights.Lantern of)
 }
 
 // `Flicker` started by its name (`StartCoroutine(nameof(Flicker))`): the tasks `StopCoroutine(nameof(Flicker))` ends
-async void Lights_Lantern_FlickerByName(mut Lights.Lantern lantern)
+async void Lights_Lantern_FlickerByName()
 {
-    await Lights.Lantern_Flicker(lantern);
+    await Lights.Lantern_Flicker();
 }
 
 // Unity's IsInvoking(): whether a later call of any method waits

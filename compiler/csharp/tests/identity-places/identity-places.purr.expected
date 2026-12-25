@@ -214,7 +214,7 @@ system Reader_Carried(mut Transform transform, mut Reader reader, World world)
 [Tick]
 system Reader_Returned(mut Reader reader, World world)
 {
-    reader.at = Reader_Spread(reader, world);
+    reader.at = Reader_Spread();
 }
 
 [Tick]
@@ -226,14 +226,14 @@ system Reader_Maybe(mut Reader reader, World world)
 [Tick]
 system Reader_Between(mut Reader reader, World world)
 {
-    reader.at = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation)) + Reader_Step(reader) + Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation));
+    reader.at = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation)) + Reader_Step() + Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation));
 }
 
 [Tick]
 system Reader_Among(mut Reader reader, World world)
 {
     var targetRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation);
-    reader.at = Math.Forward(targetRotation) + Reader_Scaled(reader) + Math.Forward(targetRotation);
+    reader.at = Math.Forward(targetRotation) + Reader_Scaled() + Math.Forward(targetRotation);
 }
 
 component Seeker
@@ -291,7 +291,7 @@ system Seeker_OwnNamed(Transform transform, mut Seeker seeker, World world)
 [Tick]
 system Seeker_OwnThrough(Transform transform, mut Seeker seeker, World world)
 {
-    seeker.at = Seeker_Ahead(transform, world.ParentToWorld(this), seeker.reach);
+    seeker.at = Seeker_Ahead(seeker.reach);
 }
 
 [Tick]
@@ -354,26 +354,26 @@ system Seeker_Before(mut Seeker seeker, World world)
     seeker.at = world.GetPrevious<Transform>(seeker.target).localPosition;
 }
 
-float3 Reader_Spread(Reader reader, World world)
+float3 Reader_Spread() given (Reader reader, World world)
 {
     var targetRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(reader.target)), world.Get<Transform>(reader.target).localRotation);
     return Math.Forward(targetRotation) * reader.far + Math.Forward(targetRotation);
 }
 
-float3 Reader_Step(mut Reader reader)
+float3 Reader_Step() given (mut Reader reader)
 {
     reader.far += 1;
     return reader.at;
 }
 
-float3 Reader_Scaled(Reader reader)
+float3 Reader_Scaled() given (Reader reader)
 {
     return reader.at * reader.far;
 }
 
-float3 Seeker_Ahead(Transform transform, float4x4 parents, float far)
+float3 Seeker_Ahead(float far) given (Transform transform, World world, Entity self)
 {
-    return transform.position + Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation)) * far;
+    return transform.position + Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation)) * far;
 }
 
 // Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of

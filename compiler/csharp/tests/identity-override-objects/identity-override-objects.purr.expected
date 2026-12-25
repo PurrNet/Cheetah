@@ -28,9 +28,9 @@ event(Spawned) Carrier_Start(mut Carrier carrier, query (with Depot) everyDepot,
 }
 
 [Tick]
-system Carrier_Update(mut Transform transform, mut Carrier carrier, Walker walker, Time time, World world)
+system Carrier_Update(mut Transform transform, mut Carrier carrier, Walker walker, World world)
 {
-    if (world.Exists(carrier.home) && Walker_MoveTowards(transform, walker, time, world.LocalToWorld(carrier.home).c3.xyz, 0.5)) Carrier_Arrived(carrier);
+    if (world.Exists(carrier.home) && Walker_MoveTowards(world.LocalToWorld(carrier.home).c3.xyz, 0.5)) Carrier_Arrived();
 }
 
 component Depot
@@ -61,13 +61,13 @@ system Walker_Update(with Walker, without Carrier)
 {
 }
 
-bool Walker_MoveTowards(mut Transform transform, Walker walker, Time time, float3 to, float near)
+bool Walker_MoveTowards(float3 to, float near) given (mut Transform transform, Walker walker, Time time)
 {
     transform.position = UnityVector3MoveTowards(transform.position, to, walker.speed * time.delta);
     return Math.Distance(transform.position, to) <= near;
 }
 
-void Carrier_Arrived(mut Carrier carrier)
+void Carrier_Arrived() given (mut Carrier carrier)
 {
     carrier.trips++;
     carrier.resting = carrier.home;

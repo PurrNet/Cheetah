@@ -13,40 +13,40 @@ component Helped
 }
 
 [Tick]
-system Helped_Own(Time time, mut World world, with Helped, with Box3D.Body)
+system Helped_Own(mut World world, with Helped, with Box3D.Body)
 {
-    Helped_Push(time, world, Entity<Box3D.Body>(this));
+    Helped_Push(Entity<Box3D.Body>(this));
 }
 
 [Tick]
-system Helped_Field(Helped helped, Time time, mut World world)
+system Helped_Field(Helped helped, mut World world)
 {
-    Helped_Push(time, world, helped.body);
+    Helped_Push(helped.body);
 }
 
 [Tick]
-system Helped_Looked(mut Helped helped, Time time, mut World world)
+system Helped_Looked(mut Helped helped, mut World world)
 {
     helped.speed = 0;
-    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) Helped_Push(time, world, Entity<Box3D.Body>(this));
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) Helped_Push(Entity<Box3D.Body>(this));
 }
 
 [Tick]
 system Helped_Turned(Helped helped, mut World world)
 {
-    Helped_Turn(world, helped.wheel);
+    Helped_Turn(helped.wheel);
 }
 
 [Tick]
-system Helped_Twice(Helped helped, Time time, mut World world)
+system Helped_Twice(Helped helped, mut World world)
 {
-    Helped_HandOn(time, world, helped.body);
+    Helped_HandOn(helped.body);
 }
 
 [Tick]
 system Helped_Asked(mut Helped helped, World world)
 {
-    helped.speed = Helped_SpeedOf(world, helped.body);
+    helped.speed = Helped_SpeedOf(helped.body);
 }
 
 component Loose
@@ -113,7 +113,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Helped, Box3D.Body, Box3D.Box);
 }
 
-void Helped_Push(Time time, mut World world, Entity<Box3D.Body> of)
+void Helped_Push(Entity<Box3D.Body> of) given (Time time, mut World world)
 {
     world.Edit<Box3D.Body>(of, rigidbody)
     {
@@ -121,7 +121,7 @@ void Helped_Push(Time time, mut World world, Entity<Box3D.Body> of)
     }
 }
 
-void Helped_Turn(mut World world, Entity<Box3D.Wheel> of)
+void Helped_Turn(Entity<Box3D.Wheel> of) given (mut World world)
 {
     world.Edit<Box3D.Wheel>(of, wheelCollider)
     {
@@ -129,12 +129,12 @@ void Helped_Turn(mut World world, Entity<Box3D.Wheel> of)
     }
 }
 
-void Helped_HandOn(Time time, mut World world, Entity<Box3D.Body> of)
+void Helped_HandOn(Entity<Box3D.Body> of) given (mut World world)
 {
-    Helped_Push(time, world, of);
+    Helped_Push(of);
 }
 
-float Helped_SpeedOf(World world, Entity<Box3D.Body> of)
+float Helped_SpeedOf(Entity<Box3D.Body> of) given (World world)
 {
     return Math.Length(world.Get<Box3D.Body>(of).velocity);
 }

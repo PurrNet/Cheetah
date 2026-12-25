@@ -57,19 +57,19 @@ system ScaledClock_sample(mut ScaledClock purrSelf, Time purrTime, Time.Scale pu
     purrSelf.rawDt = purrTime.dt;
     purrSelf.rawT = purrTime.t;
     purrSelf.ticks = purrTime.tick;
-    purrSelf.paced += ScaledClock_pace(purrTime, 2.0);
+    purrSelf.paced += ScaledClock_pace(2.0);
     if (purrTime.tick == 1)
     {
-        ScaledClock_blink(purrSelf);
+        ScaledClock_blink();
     }
 }
 
-float ScaledClock_pace(Time purrTime, float speed)
+float ScaledClock_pace(float speed) given (Time purrTime)
 {
     return speed * purrTime.delta;
 }
 
-async void ScaledClock_blink(mut ScaledClock purrSelf)
+async void ScaledClock_blink() given (mut ScaledClock purrSelf)
 {
     while (true)
     {
@@ -84,5 +84,5 @@ event(Touched _e) ScaledClock_touched(mut ScaledClock purrSelf, Time purrTime)
 {
     purrSelf.bumpStep = purrTime.delta;
     purrSelf.bumpNow = purrTime.now;
-    purrSelf.bumpPaced += ScaledClock_pace(purrTime, 2.0);
+    purrSelf.bumpPaced += ScaledClock_pace(2.0);
 }

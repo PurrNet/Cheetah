@@ -18,8 +18,16 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        // Each hint that a method is kept on one thread, with the method whose code it is in
-        readonly List<KeyValuePair<LoweringDiagnostic, IMethodSymbol>> threadHints = new List<KeyValuePair<LoweringDiagnostic, IMethodSymbol>>();
+        // A hint that a method is kept on one thread, with the method whose code it is in, and where that is a system for
+        // each set of classes it runs the same way for (Identity.Inherit, Regions), the ones the hint was made of
+        sealed class ThreadHint
+        {
+            public LoweringDiagnostic Said;
+            public IMethodSymbol Method;
+            public readonly List<string> Regions = new List<string>();
+        }
+
+        readonly List<ThreadHint> threadHints = new List<ThreadHint>();
 
         // A hint that what is at `at` keeps `code.Method` (or what calls it) on one thread. `asks`: only the whole
         // game decides it, so it is said where the schedule's reason for the method begins with these words.
@@ -27,23 +35,43 @@ namespace PurrNet.Cheetah.CSharp
         {
             // Said once where one read is two (a Rigidbody2D's mass reads its body and its Weight: Unity.Physics2D.Weight)
             var location = at.GetLocation();
-            if (diagnostics.Any(d => d.Id == id && d.Message == message && d.Location != null && d.Location.SourceTree == location.SourceTree
-                                     && d.Location.SourceSpan.Start == location.SourceSpan.Start))
+            var said = diagnostics.FirstOrDefault(d => d.Id == id && d.Message == message && d.Location != null && d.Location.SourceTree == location.SourceTree
+                                                       && d.Location.SourceSpan.Start == location.SourceSpan.Start);
+            if (said != null)
+            {
+                InRegion(threadHints.FirstOrDefault(h => h.Said == said));
                 return;
+            }
             int before = diagnostics.Count;
             Report(at, id, message);
             if (diagnostics.Count == before)
                 return;
-            var said = diagnostics[diagnostics.Count - 1];
+            said = diagnostics[diagnostics.Count - 1];
             said.Asks = asks;
-            threadHints.Add(new KeyValuePair<LoweringDiagnostic, IMethodSymbol>(said, code.Method));
+            threadHints.Add(new ThreadHint { Said = said, Method = code.Method });
+            InRegion(threadHints[threadHints.Count - 1]);
+        }
+
+        void InRegion(ThreadHint hint)
+        {
+            if (hint == null || classRegion == null || !Same(viewed, code.Method?.OriginalDefinition))
+                return;
+            string name = QualifiedIn(code.Method, classRegion.Root);
+            if (!hint.Regions.Contains(name))
+                hint.Regions.Add(name);
+        }
+
+        static string QualifiedIn(IMethodSymbol method, INamedTypeSymbol root)
+        {
+            var of = SpaceOf(method);
+            return (of.Length == 0 ? "" : of + ".") + ViewNameFor(method, root);
         }
 
         // Once every method is known: the methods each hint is about, by their names in the schedule
         void NameThreadHints()
         {
             foreach (var hint in threadHints)
-                hint.Key.OneThread = SystemsOf(hint.Value);
+                hint.Said.OneThread = hint.Regions.Count > 0 ? hint.Regions : SystemsOf(hint.Method);
         }
 
         // A method the simulation runs is itself; one it calls is every [Simulate] method that reaches it
@@ -58,7 +86,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             foreach (var entry in facts.Values.Where(f => f.Entry && Has(f.Method, "Simulate")).ToList())
                 if (Reaches(entry, method, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
-                    found.Add(QualifiedMethod(entry.Method));
+                    found.AddRange(Regions(entry.Method)?.Select(r => QualifiedIn(entry.Method, r.Root)) ?? new[] { QualifiedMethod(entry.Method) });
             found.Sort(StringComparer.Ordinal);
             return found;
         }

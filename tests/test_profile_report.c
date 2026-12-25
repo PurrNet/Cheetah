@@ -155,6 +155,36 @@ PURR_TEST(profile_report_empty_has_unknown_timings_and_run_metadata)
     purr_profile_report_free(&report);
 }
 
+// A method lowered for its class and again for a class derived from it is two systems of one source: one row, which has
+// what both took
+PURR_TEST(profile_report_adds_up_the_systems_of_one_source)
+{
+    purr_profile_report report = {0};
+    purr_profile p = {0};
+    const purr_profile_source systems[3] = {{"Unit.Moves", "game/Unit.cs", 10, 5}, {"Rain", "game/Rain.cs", 4, 5}, {"Unit.Moves", "game/Unit.cs", 10, 5}};
+    purr_profile_sources(&p.systems, 3, systems);
+    purr_profile_add(&p.systems, 0, systems[0].name, 0, 100 * REPORT_MS);
+    purr_profile_add(&p.systems, 2, systems[2].name, 0, 7 * REPORT_MS);
+    for (uint32_t frame = 1; frame <= 3; frame++) {
+        purr_profile_report_begin(&report, &p, frame);
+        purr_profile_add(&p.systems, 0, systems[0].name, 0, 2 * REPORT_MS);
+        purr_profile_add(&p.systems, 1, systems[1].name, 0, REPORT_MS);
+        purr_profile_add(&p.systems, 2, systems[2].name, 0, 4 * REPORT_MS);
+        purr_profile_report_mark(&report, PURR_FRAME_MATCH);
+        purr_profile_report_end(&report, &p);
+    }
+    purr_profile_free(&p);
+    char *text = written(&report, &(purr_profile_report_info){.total_frames = 3});
+    PURR_REQUIRE(text);
+    const purr_json j = report_json(text), both = item(field(j, "systems"), 0), rain = item(field(j, "systems"), 1);
+    PURR_CHECK(text_is(field(field(both, "source"), "file"), "game/Unit.cs"));
+    PURR_CHECK(number(field(both, "calls")) == 6 && number(field(both, "total_ms")) == 18);
+    PURR_CHECK(number(field(both, "frames")) == 3 && number(field(both, "max_frame_ms")) == 6);
+    PURR_CHECK(number(field(rain, "calls")) == 3 && number(field(rain, "total_ms")) == 3);
+    free(text);
+    purr_profile_report_free(&report);
+}
+
 PURR_TEST(profile_report_excludes_baseline_and_survives_clears)
 {
     purr_profile_report report = {0};

@@ -32,6 +32,15 @@ PURR_TEST(generics_infer_or_take_type_arguments)
     PURR_CHECK(r->first == 9);
 }
 
+PURR_TEST(generics_of_two_kinds_of_entity_are_two)
+{
+    start();
+    const Results *r = &world.Results;
+    PURR_CHECK(r->keptPile);
+    PURR_CHECK(r->keptCard);
+    PURR_CHECK(r->namedBoth);
+}
+
 PURR_TEST(generics_plain_function_wins_over_generic)
 {
     start();

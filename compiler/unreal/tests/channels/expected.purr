@@ -60,15 +60,15 @@ system AGhost_Step(mut AGhost self, Transform purrPlace, mut World purrWorld)
     }
     if ((self.Haunt == 1) && (self.Ticks == 30))
     {
-        AGhost_Fade(true, purrMe, purrWorld);
+        AGhost_Fade(true);
     }
     if ((self.Haunt == 2) && (self.Ticks == 30))
     {
-        AGhost_Fade(true, purrMe, purrWorld);
+        AGhost_Fade(true);
     }
     if ((self.Haunt == 2) && (self.Ticks == 31))
     {
-        AGhost_Fade(false, purrMe, purrWorld);
+        AGhost_Fade(false);
     }
     if ((self.Haunt == 3) && (self.Ticks == 40))
     {
@@ -84,7 +84,7 @@ system AGhost_Step(mut AGhost self, Transform purrPlace, mut World purrWorld)
     }
 }
 
-void AGhost_Fade(bool bGhost, Entity purrMe, mut World purrWorld)
+void AGhost_Fade(bool bGhost) given (Entity purrMe, mut World purrWorld)
 {
     UnrealAnswer(purrWorld, purrMe, 1L, ((bGhost) ? 0 : 2));
 }

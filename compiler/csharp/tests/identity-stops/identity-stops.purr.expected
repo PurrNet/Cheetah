@@ -44,8 +44,8 @@ system Alarm_OnTick(mut Alarm alarm)
     {
         this.Send(Alarm_Ring_Invoked { seconds = 0.5, asked = Alarm_Ring_Asked(alarm) });
         this.Send(Alarm_Chime_Repeated { seconds = 0.1, every = 0.2, asked = Alarm_Chime_Asked(alarm) });
-        Alarm_Flash(alarm);
-        Alarm_Blink(alarm, 2);
+        Alarm_Flash();
+        Alarm_Blink(2);
     }
     if (alarm.age == alarm.cancelRing) Alarm_CancelInvoke_Ring(alarm);
     if (alarm.age == alarm.cancelAll) Alarm_CancelInvoke(alarm);
@@ -74,9 +74,9 @@ system Beacon_OnTick(mut Beacon beacon)
     beacon.age += 1;
     if (beacon.age == 1)
     {
-        Beacon_Pulse(beacon);
-        Beacon_PulseByName(beacon);
-        Beacon_PulseByName(beacon);
+        Beacon_Pulse();
+        Beacon_PulseByName();
+        Beacon_PulseByName();
     }
     if (beacon.age == 3) Task.CancelAll(this, Beacon_PulseByName);
 }
@@ -126,10 +126,10 @@ system Dawn_OnTick(mut Dawn dawn)
     dawn.age += 1;
     if (dawn.age == 1)
     {
-        Dawn_Brighten(dawn, float(2));
-        Dawn_Chime(dawn);
-        Dawn_Dim(dawn, float(0.5d));
-        Dawn_Step(dawn, int(-2.7));
+        Dawn_Brighten(float(2));
+        Dawn_Chime();
+        Dawn_Dim(float(0.5d));
+        Dawn_Step(int(-2.7));
     }
     if (dawn.age == 3) dawn.startStops += 1;
 }
@@ -144,7 +144,7 @@ component Siren
 system Siren_OnTick(mut Siren siren)
 {
     siren.age += 1;
-    if (siren.age == 1) Siren_Wail(siren);
+    if (siren.age == 1) Siren_Wail();
 }
 
 scene Main { }
@@ -165,18 +165,18 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Dawn);
 }
 
-void Alarm_Ring(mut Alarm alarm)
+void Alarm_Ring() given (mut Alarm alarm)
 {
     alarm.rings += 1;
     alarm.ringAt = alarm.age;
 }
 
-void Alarm_Chime(mut Alarm alarm)
+void Alarm_Chime() given (mut Alarm alarm)
 {
     alarm.chimes += 1;
 }
 
-async void Alarm_Flash(mut Alarm alarm)
+async void Alarm_Flash() given (mut Alarm alarm)
 {
     var stops = alarm.flashStops;
     while (true)
@@ -187,7 +187,7 @@ async void Alarm_Flash(mut Alarm alarm)
     }
 }
 
-async void Alarm_Blink(mut Alarm alarm, int times)
+async void Alarm_Blink(int times) given (mut Alarm alarm)
 {
     var stops = alarm.blinkStops;
     for (int i = 0; i < times; i++)
@@ -209,7 +209,7 @@ async void Alarm_Blink(mut Alarm alarm, int times)
     alarm.done = alarm.age;
 }
 
-async void Beacon_Pulse(mut Beacon beacon)
+async void Beacon_Pulse() given (mut Beacon beacon)
 {
     while (true)
     {
@@ -218,12 +218,12 @@ async void Beacon_Pulse(mut Beacon beacon)
     }
 }
 
-void Bell_Ding(mut Transform transform)
+void Bell_Ding() given (mut Transform transform)
 {
     transform.localPosition += float3(0, 1, 0);
 }
 
-async void Dawn_Brighten(mut Dawn dawn, float by)
+async void Dawn_Brighten(float by) given (mut Dawn dawn)
 {
     while (true)
     {
@@ -232,7 +232,7 @@ async void Dawn_Brighten(mut Dawn dawn, float by)
     }
 }
 
-async void Dawn_Chime(mut Dawn dawn)
+async void Dawn_Chime() given (mut Dawn dawn)
 {
     while (true)
     {
@@ -241,7 +241,7 @@ async void Dawn_Chime(mut Dawn dawn)
     }
 }
 
-async void Dawn_Dim(mut Dawn dawn, float by)
+async void Dawn_Dim(float by) given (mut Dawn dawn)
 {
     while (true)
     {
@@ -250,7 +250,7 @@ async void Dawn_Dim(mut Dawn dawn, float by)
     }
 }
 
-async void Dawn_Step(mut Dawn dawn, int by)
+async void Dawn_Step(int by) given (mut Dawn dawn)
 {
     while (true)
     {
@@ -259,7 +259,7 @@ async void Dawn_Step(mut Dawn dawn, int by)
     }
 }
 
-async void Siren_Wail(mut Siren siren)
+async void Siren_Wail() given (mut Siren siren)
 {
     while (true)
     {
@@ -279,7 +279,7 @@ async event(Alarm_Ring_Invoked invoked) Alarm_Ring_Invoke(mut Alarm alarm)
     await Wait.Seconds(invoked.seconds);
     if (invoked.asked != alarm.ringCancels) return;
     alarm.ringWaiting -= 1;
-    Alarm_Ring(alarm);
+    Alarm_Ring();
 }
 
 event Alarm_Chime_Repeated
@@ -289,13 +289,13 @@ event Alarm_Chime_Repeated
     int asked;
 }
 
-async event(Alarm_Chime_Repeated invoked) Alarm_Chime_Repeat(mut Alarm alarm)
+async event(Alarm_Chime_Repeated invoked) Alarm_Chime_Repeat(Alarm alarm)
 {
     await Wait.Seconds(invoked.seconds);
     if (invoked.asked != alarm.chimeCancels) return;
     while (true)
     {
-        Alarm_Chime(alarm);
+        Alarm_Chime();
         await Wait.Seconds(invoked.every);
         if (invoked.asked != alarm.chimeCancels) return;
     }
@@ -307,11 +307,11 @@ event Bell_Ding_Invoked
     int asked;
 }
 
-async event(Bell_Ding_Invoked invoked) Bell_Ding_Invoke(mut Transform transform, Bell bell)
+async event(Bell_Ding_Invoked invoked) Bell_Ding_Invoke(Bell bell)
 {
     await Wait.Seconds(invoked.seconds);
     if (invoked.asked != bell.dingCancels) return;
-    Bell_Ding(transform);
+    Bell_Ding();
 }
 
 // Unity's CancelInvoke(): a later call asked for before this ends where it would have called
@@ -352,9 +352,9 @@ void Alarm_StopAllCoroutines(mut Alarm of)
 }
 
 // `Pulse` started by its name (`StartCoroutine(nameof(Pulse))`): the tasks `StopCoroutine(nameof(Pulse))` ends
-async void Beacon_PulseByName(mut Beacon beacon)
+async void Beacon_PulseByName()
 {
-    await Beacon_Pulse(beacon);
+    await Beacon_Pulse();
 }
 
 // Unity's CancelInvoke(): a later call asked for before this ends where it would have called

@@ -1,0 +1,30 @@
+// expect: 'Pad' is sampled from the devices and local singletons, and this needs the Time
+// expect: copy what it needs into a local singleton from a view
+// expect: 'Pad' is sampled from the devices and local singletons, and this needs the Bank
+// expect: 'Pad' is sampled from the devices and local singletons, and this needs a query
+// expect-only
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+singleton Bank { int gold; }
+local singleton Keys { int turned = 3; }
+int Tick() given (Time time) { return int(time.tick); }
+int Gold() given (Bank bank) { return bank.gold; }
+int Held() given (Devices devices, Keys keys) { return devices.keyboard.space.down ? keys.turned : 0; }
+int Count() given (query (with Unit) units) { mut int n = 0; foreach (var u in units) n += 1; return n; }
+int Both() { return Count() + Gold(); }
+input Pad
+{
+    int a;
+    int b;
+    int c;
+    int d;
+    int e;
+    Sample()
+    {
+        a = Tick();
+        b = Gold();
+        c = Count();
+        d = Both();
+        e = Held();
+    }
+}

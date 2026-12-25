@@ -147,11 +147,11 @@ system Moves_Tick(mut Moves moves)
     moves.ticks++;
     if (moves.deck.count < 4)
     {
-        for (int i = 0; i < 4; i++) moves.deck.Add(Card { id = moves.ticks * 4 + i, power = Moves_Roll(moves, 9) });
+        for (int i = 0; i < 4; i++) moves.deck.Add(Card { id = moves.ticks * 4 + i, power = Moves_Roll(9) });
     }
     for (int i = moves.deck.count - 1; i > 0; i--)
     {
-        int j = Moves_Roll(moves, i + 1);
+        int j = Moves_Roll(i + 1);
         var t = moves.deck[i];
         moves.deck[i] = moves.deck[j];
         moves.deck[j] = t;
@@ -222,7 +222,7 @@ system Moves_Tick(mut Moves moves)
         moves.pile.Add(card);
         moves.stacked = Moves_Sum(moves.pile);
     }
-    int key = Moves_Roll(moves, 5);
+    int key = Moves_Roll(5);
     if (MapTake(moves.byId, key, out mut var gone))
     {
         gone.power++;
@@ -309,7 +309,7 @@ struct Card
     }
 }
 
-int Moves_Roll(mut Moves moves, int below)
+int Moves_Roll(int below) given (mut Moves moves)
 {
     moves.state = (moves.state * 1103 + 12345) % 65536;
     return moves.state % below;

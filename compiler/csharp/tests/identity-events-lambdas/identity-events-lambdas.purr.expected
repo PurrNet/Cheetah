@@ -17,16 +17,16 @@ component Combatant
 }
 
 [Tick]
-system Combatant_Update(mut Combatant combatant, mut World world, mut TurnManagerStatics turnManagerStatics)
+system Combatant_Update(mut Combatant combatant, mut World world, TurnManagerStatics turnManagerStatics)
 {
     if (combatant.hp <= 0) return;
     combatant.hp -= 1;
     Send(PurrShown_Game_int { self = this, line = 1699412810, a0 = combatant.hp });
-    Combatant_Hurt_raise(combatant.Hurt, world, combatant.hp);
+    Combatant_Hurt_raise(combatant.Hurt, combatant.hp);
     if (combatant.hp == 0)
     {
         Send(PurrShown_Game { self = this, line = 618360858 });
-        Combatant_Died_raise(combatant.Died, world, turnManagerStatics, this);
+        Combatant_Died_raise(combatant.Died, this);
         combatant.seenAfter = turnManagerStatics.order;
     }
 }
@@ -68,8 +68,8 @@ event(Spawned) TurnManager_OnSpawned(TurnManager turnManager, mut World world)
     {
         Combatant_Died_subscribe(player.Died, world, PurrHeard_Combatant_Died { who = this, which = 3, friend3 = friend });
     }
-    TurnManager_Watch(world, turnManager.player);
-    TurnManager_Track(turnManager, world, this, 3);
+    TurnManager_Watch(turnManager.player);
+    TurnManager_Track(3);
     world.Edit<Combatant>(turnManager.player, player)
     {
         Combatant_Hurt_subscribe(player.Hurt, world, PurrHeard_Combatant_Hurt { who = this, which = 1 });
@@ -92,7 +92,7 @@ enum Phase
     Defeat,
 }
 
-void TurnManager_Watch(mut World world, Entity<Combatant> who)
+void TurnManager_Watch(Entity<Combatant> who) given (mut World world)
 {
     world.Edit<Combatant>(who, combatant)
     {
@@ -100,7 +100,7 @@ void TurnManager_Watch(mut World world, Entity<Combatant> who)
     }
 }
 
-void TurnManager_Track(TurnManager turnManager, mut World world, Entity self, int weight)
+void TurnManager_Track(int weight) given (TurnManager turnManager, mut World world, Entity self)
 {
     world.Edit<Combatant>(turnManager.player, player)
     {
@@ -109,118 +109,103 @@ void TurnManager_Track(TurnManager turnManager, mut World world, Entity self, in
 }
 
 // `Combatant.Hurt` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_Hurt_raise(List<PurrHeard_Combatant_Hurt> subscribed, mut World world, int obj)
+void Combatant_Hurt_raise(List<PurrHeard_Combatant_Hurt> subscribed, int obj) given (World world)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                if (world.Has<TurnManager>(heard.who))
-                {
-                    world.Edit<Transform>(Entity<TurnManager>(heard.who), transform)
-                    {
-                        TurnManager_OnSpawned_heard4(transform, obj);
-                    }
-                }
+                if (world.Has<TurnManager>(heard.who)) TurnManager_OnSpawned_heard4(obj) at Entity<TurnManager>(heard.who);
                 break;
             case 2:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_Track_heard1(turnManager, heard.weight2, obj);
-                }
+                TurnManager_Track_heard1(heard.weight2, obj) at Maybe(Entity<TurnManager>(heard.who));
                 break;
         }
     }
 }
 
 // The lambda `left => { if (left == 1) transform.position +...` in `TurnManager.OnSpawned`, subscribed to `Combatant.Hurt`: a method of its class's, which a raise calls
-void TurnManager_OnSpawned_heard4(mut Transform transform, int left)
+void TurnManager_OnSpawned_heard4(int left) given (mut Transform transform)
 {
     if (left == 1) transform.position += float3(1, 0, 0);
 }
 
 // The lambda `n => total += n * weight` in `TurnManager.Track`, subscribed to `Combatant.Hurt`: a method of its class's, which a raise calls
-void TurnManager_Track_heard1(mut TurnManager turnManager, int weight, int n)
+void TurnManager_Track_heard1(int weight, int n) given (mut TurnManager turnManager)
 {
     turnManager.total += n * weight;
 }
 
 // `Combatant.Died` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_Died_raise(List<PurrHeard_Combatant_Died> subscribed, mut World world, mut TurnManagerStatics turnManagerStatics, Entity<Combatant> obj)
+void Combatant_Died_raise(List<PurrHeard_Combatant_Died> subscribed, Entity<Combatant> obj) given (World world)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_OnSpawned_heard1(turnManager, turnManagerStatics, default);
-                }
+                TurnManager_OnSpawned_heard1(default) at Maybe(Entity<TurnManager>(heard.who));
                 break;
             case 2:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_OnSpawned_heard2(turnManager, turnManagerStatics, heard.reward2, default);
-                }
+                TurnManager_OnSpawned_heard2(heard.reward2, default) at Maybe(Entity<TurnManager>(heard.who));
                 break;
             case 3:
-                if (world.Has<TurnManager>(heard.who)) TurnManager_OnSpawned_heard3(world, turnManagerStatics, heard.friend3, default);
+                if (world.Has<TurnManager>(heard.who)) TurnManager_OnSpawned_heard3(heard.friend3, default);
                 break;
             case 4:
-                if (world.Has<TurnManager>(heard.who)) TurnManager_OnSpawned_heard5(world.Get<TurnManager>(Entity<TurnManager>(heard.who)), heard.who, default);
+                if (world.Has<TurnManager>(heard.who)) TurnManager_OnSpawned_heard5(default) at Entity<TurnManager>(heard.who);
                 break;
             case 5:
-                TurnManager_Watch_heard1(turnManagerStatics, default);
+                TurnManager_Watch_heard1(default);
                 break;
         }
     }
 }
 
 // The lambda `c => SetPhase(Phase.Defeat)` in `TurnManager.OnSpawned`, subscribed to `Combatant.Died`: a method of its class's, which a raise calls
-void TurnManager_OnSpawned_heard1(mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics, Combatant c)
+void TurnManager_OnSpawned_heard1(Combatant c) given (mut TurnManager turnManager)
 {
-    TurnManager_SetPhase(turnManager, turnManagerStatics, Phase.Defeat);
+    TurnManager_SetPhase(Phase.Defeat);
 }
 
 // The lambda `_ => { bonus += reward; order = order * 10 + ...` in `TurnManager.OnSpawned`, subscribed to `Combatant.Died`: a method of its class's, which a raise calls
-void TurnManager_OnSpawned_heard2(mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics, int reward, Combatant unused0)
+void TurnManager_OnSpawned_heard2(int reward, Combatant unused0) given (mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics)
 {
     turnManager.bonus += reward;
     turnManagerStatics.order = turnManagerStatics.order * 10 + 2;
 }
 
 // The lambda `c => friend.Cheer(2)` in `TurnManager.OnSpawned`, subscribed to `Combatant.Died`: a method of its class's, which a raise calls
-void TurnManager_OnSpawned_heard3(mut World world, mut TurnManagerStatics turnManagerStatics, Entity<Combatant> friend, Combatant c)
+void TurnManager_OnSpawned_heard3(Entity<Combatant> friend, Combatant c) given (mut World world)
 {
     world.Edit<Combatant>(friend, combatant)
     {
-        Combatant_Cheer(combatant, turnManagerStatics, 2);
+        (Combatant_Cheer(2) at friend with combatant);
     }
 }
 
 // The lambda `c => Rules.Announce(this)` in `TurnManager.OnSpawned`, subscribed to `Combatant.Died`: a method of its class's, which a raise calls
-void TurnManager_OnSpawned_heard5(TurnManager turnManager, Entity self, Combatant c)
+void TurnManager_OnSpawned_heard5(Combatant c) given (TurnManager turnManager, Entity self)
 {
     Rules_Announce(turnManager, self);
 }
 
 // The lambda `x => { defeats += 1; order = order * 10 + 4; }` in `TurnManager.Watch`, subscribed to `Combatant.Died`: a method of its class's, which a raise calls
-void TurnManager_Watch_heard1(mut TurnManagerStatics turnManagerStatics, Combatant x)
+void TurnManager_Watch_heard1(Combatant x) given (mut TurnManagerStatics turnManagerStatics)
 {
     turnManagerStatics.defeats += 1;
     turnManagerStatics.order = turnManagerStatics.order * 10 + 4;
 }
 
-void TurnManager_SetPhase(mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics, Phase next)
+void TurnManager_SetPhase(Phase next) given (mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics)
 {
     if (turnManager.phase == next) return;
     turnManager.phase = next;
     turnManagerStatics.order = turnManagerStatics.order * 10 + 1;
 }
 
-void Combatant_Cheer(mut Combatant combatant, mut TurnManagerStatics turnManagerStatics, int by)
+void Combatant_Cheer(int by) given (mut Combatant combatant, mut TurnManagerStatics turnManagerStatics)
 {
     combatant.cheers += by;
     turnManagerStatics.order = turnManagerStatics.order * 10 + 3;
@@ -228,10 +213,10 @@ void Combatant_Cheer(mut Combatant combatant, mut TurnManagerStatics turnManager
 
 void Rules_Announce(TurnManager manager, Entity managerEntity)
 {
-    TurnManager_Defeated(managerEntity);
+    TurnManager_Defeated() at managerEntity with manager;
 }
 
-void TurnManager_Defeated(Entity self)
+void TurnManager_Defeated() given (Entity self)
 {
     self.Send(Lost { });
 }

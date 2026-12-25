@@ -90,7 +90,7 @@ static char *change_of(const decl *of, const field *f)
 }
 
 // The match's: its head, and each value it takes as the event has it, or a local where the method changes it
-static bool changed_head(lowering *l, const method *m, sb *head, const params *takes, const char **copies, int *copied)
+static bool changed_head(lowering *l, const method *m, const char *run, sb *head, const params *takes, const char **copies, int *copied)
 {
     const decl *of = NULL;
     const field *f = watched(l, m, &of);
@@ -102,8 +102,7 @@ static bool changed_head(lowering *l, const method *m, sb *head, const params *t
         if (is_changed(l, v->slot) && !m->called) copies[(*copied)++] = text("mut %s %s = %s;", name, v->out, from);
         else v->out = text("%s", from);
     }
-    sb_printf(head, "%sevent(%s%s) " STR_FMT "_" STR_FMT "(", waits(m) && !m->called ? "async " : "", change_of(of, f), takes->count ? " purrChange" : "",
-        STR_ARG(m->owner->name), STR_ARG(m->name));
+    sb_printf(head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", change_of(of, f), takes->count ? " purrChange" : "", run);
     return true;
 }
 

@@ -26,9 +26,9 @@ system Clock_Both(mut Score score, Time time)
 }
 
 [Tick]
-system Clock_Called(mut Score score, Time time)
+system Clock_Called(mut Score score)
 {
-    score.elapsed += Clock_Step(time, 2);
+    score.elapsed += Clock_Step(2);
 }
 
 component Enemy
@@ -62,7 +62,7 @@ system Game_Tally(query (Enemy enemy, previous Body body, with Marked, without C
 {
     foreach (var row in marked)
     {
-        if (Enemy_IsDead(row.enemy)) continue;
+        if ((Enemy_IsDead() at row.entity)) continue;
         score.points += row.enemy.health + int(row.body.velocity.x);
     }
 }
@@ -72,7 +72,7 @@ system Game_Heal(query (with Enemy) everyEnemy, mut World world)
 {
     foreach (var enemy in everyEnemy)
     {
-        if (Enemy_IsDead(world.Get<Enemy>(enemy.entity))) continue;
+        if ((Enemy_IsDead() at enemy.entity)) continue;
         world.Edit<Enemy>(enemy.entity, otherEnemy)
         {
             otherEnemy.health += 1;
@@ -85,7 +85,7 @@ system Game_Reap(query (Enemy enemy) everyEnemy)
 {
     parallel (var enemy in everyEnemy)
     {
-        if (!Enemy_IsDead(enemy.enemy)) continue;
+        if (!(Enemy_IsDead() at enemy.entity)) continue;
         enemy.entity.Send(Died { });
     }
 }
@@ -104,7 +104,7 @@ system Radar_Count(mut Radar radar, query (Enemy enemy) everyEnemy)
     radar.seen = 0;
     foreach (var enemy in everyEnemy)
     {
-        if (!Enemy_IsDead(enemy.enemy) && Math.Distance(enemy.enemy.at, radar.at) < radar.range) radar.seen += 1;
+        if (!(Enemy_IsDead() at enemy.entity) && Math.Distance(enemy.enemy.at, radar.at) < radar.range) radar.seen += 1;
     }
 }
 
@@ -179,10 +179,7 @@ system Radar_Strike(query (with Enemy) everyEnemy, mut World world, with Radar)
 {
     foreach (var enemy in everyEnemy)
     {
-        world.Edit<Enemy>(enemy.entity, otherEnemy)
-        {
-            Enemy_Hit(otherEnemy, 1);
-        }
+        Enemy_Hit(1) at enemy.entity;
     }
 }
 
@@ -204,11 +201,8 @@ system Radar_Mend(query (with Enemy) everyEnemy, mut World world, with Radar)
 {
     foreach (var enemy in everyEnemy)
     {
-        if (Enemy_IsDead(world.Get<Enemy>(enemy.entity))) continue;
-        world.Edit<Enemy>(enemy.entity, otherEnemy)
-        {
-            Enemy_Hit(otherEnemy, -1);
-        }
+        if ((Enemy_IsDead() at enemy.entity)) continue;
+        Enemy_Hit(-1) at enemy.entity;
     }
 }
 
@@ -228,17 +222,17 @@ singleton Score
     float now;
 }
 
-float Clock_Step(Time time, float speed)
+float Clock_Step(float speed) given (Time time)
 {
     return speed * time.delta;
 }
 
-bool Enemy_IsDead(Enemy enemy)
+bool Enemy_IsDead() given (Enemy enemy)
 {
     return enemy.health <= 0;
 }
 
-void Enemy_Hit(mut Enemy enemy, int damage)
+void Enemy_Hit(int damage) given (mut Enemy enemy)
 {
     enemy.health -= damage;
 }

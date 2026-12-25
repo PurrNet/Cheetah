@@ -1,0 +1,70 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Post
+{
+    Entity next;
+    float seen = 0.0;
+    int near = 0;
+}
+
+[Tick]
+system Post__look(mut Post post, Transform transform, World world, query (with Post) everyPost)
+{
+    post.seen = Post_height();
+    if (world.Exists(post.next))
+    {
+        post.seen += (Post_height() at post.next) + (Post_apart(transform.position) at post.next);
+        Post_grow(Godot.PositionOf(world, post.next)) at post.next;
+    }
+    foreach (var one in everyPost)
+    {
+        if ((Post_height() at one.entity) > 2.0)
+        {
+            post.near += 1;
+        }
+    }
+}
+
+float Post_height() given (Transform transform)
+{
+    return transform.position.y;
+}
+
+float Post_apart(float3 from) given (Transform transform)
+{
+    return Math.Distance(from, transform.position) + Post_height();
+}
+
+void Post_grow(float3 by) given (Post post, mut Transform transform, Entity me)
+{
+    transform.localScale = by * post.near;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+}

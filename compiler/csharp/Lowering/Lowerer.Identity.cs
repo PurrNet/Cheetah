@@ -765,86 +765,6 @@ namespace PurrNet.Cheetah.CSharp
             return learned;
         }
 
-        // The parameters a function has that its C# doesn't write: the Transform, the components, the clock, the World
-        // and the entity its code reaches, which each caller passes on from what it was handed itself.
-        List<string> HiddenParameters(Facts f)
-        {
-            var list = new List<string>();
-            if (f == null || f.Entry)
-                return list;
-            if (f.Transform != Access.None)
-                list.Add((f.Transform == Access.Write ? "mut " : "") + "Transform " + f.TransformName);
-            GodotAddBindings(f, list, entry: false);
-            PackageAddBindings(f, list, entry: false);
-            if (f.Self != null && f.Self.Use != Access.None)
-                list.Add((f.Self.Use == Access.Write ? "mut " : "") + ComponentName(f.Self.Type) + " " + f.Self.Name);
-            foreach (var component in f.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                list.Add((component.Use == Access.Write ? "mut " : "") + ComponentName(component.Type) + " " + component.Name);
-            if (f.Time && f.TimeParameter == null)
-                list.Add("Time " + f.TimeName);
-            if (PhysicsParameter(f) is string physics)
-                list.Add(physics);
-            if (Physics2DParameter(f) is string physics2D)
-                list.Add(physics2D);
-            if (f.ViewTime && f.ViewTimeParameter == null)
-                list.Add("ViewTime " + f.ViewTimeName);
-            if (f.Devices && f.DevicesParameter == null)
-                list.Add("Devices " + f.DevicesName);
-            if (ScreenParameter(f) is string screen)
-                list.Add(screen);
-            if (f.World != Access.None && f.WorldParameter == null)
-                list.Add((f.World == Access.Write ? "mut " : "") + "World " + f.WorldName);
-            if (f.Entity)
-                list.Add("Entity " + f.EntityName);
-            if (f.AboveHanded)
-                list.Add("float4x4 " + f.AboveName);
-            list.AddRange(SharedParameters(f));
-            return list;
-        }
-
-        // ...and what a call passes for them. `receiver` is the component the call is made on, for an identity's method;
-        // `entity` that component's entity, where the code is handed it beside the component (Identity.Entities, Handed).
-        List<string> HiddenArguments(Facts callee, string receiver, SyntaxNode at, string entity = null)
-        {
-            var list = new List<string>();
-            if (callee == null || callee.Entry || !callee.Hidden)
-                return list;
-            if (code == null)
-            {
-                Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
-                return list;
-            }
-            if (callee.Transform != Access.None)
-                list.Add(code.TransformName);
-            GodotPassHiddenArgs(callee, list);
-            PackagePassHiddenArgs(callee, list);
-            if (callee.Self != null && callee.Self.Use != Access.None)
-                list.Add(receiver ?? code.Self?.Name ?? "default");
-            foreach (var component in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None))
-                list.Add(code.Find(component.Type)?.Name ?? "default");
-            if (callee.Time && callee.TimeParameter == null)
-                list.Add(code.TimeName);
-            if (PhysicsHanded(callee))
-                list.Add(code.PhysicsName);
-            if (Physics2DHanded(callee))
-                list.Add(code.Physics2DName);
-            if (callee.ViewTime && callee.ViewTimeParameter == null)
-                list.Add(code.ViewTimeName);
-            if (callee.Devices && callee.DevicesParameter == null)
-                list.Add(DevicesPassed(callee, at));
-            if (callee.Screen && callee.InputParameter == null)
-                list.Add(ScreenPassed(callee, at));
-            if (callee.World != Access.None && callee.WorldParameter == null)
-                list.Add(code.WorldName);
-            if (callee.Entity)
-                list.Add(entity ?? code.Own);
-            if (callee.AboveHanded)
-                list.Add(PlaceAbove(new Spot(), at));
-            LentAtOnce(callee, at);
-            list.AddRange(SharedArguments(callee));
-            return list;
-        }
-
         // ---- Where entities are made ----
 
         // A Spawn that makes an identity: each component its code needs is among the others (an error here, naming
@@ -1053,8 +973,10 @@ namespace PurrNet.Cheetah.CSharp
             });
         }
 
-        // A helper can need its match entity just to read a world position (PlacedThroughWorld).
-        static bool NeedsSimulation(Facts f) => f.Entity || ChangesState(f);
+        static bool NeedsSimulation(Facts f) => NeedsEntity(f) || ChangesState(f);
+
+        // A helper can need its match entity just to read where it is in the world.
+        static bool NeedsEntity(Facts f) => f.Entity || f.Placed && f.Transform == Access.Read;
 
         static bool ChangesState(Facts f) =>
             f.Self != null && f.Self.Use == Access.Write || f.Components.Any(b => b.Use == Access.Write) || f.Aliases.Values.Any(b => b.Use == Access.Write)
@@ -1250,13 +1172,11 @@ namespace PurrNet.Cheetah.CSharp
                 var kind = MovedToPlain(target) ? null : new[] { "Simulate", "On", "View" }.FirstOrDefault(k => Has(target, k));
                 if (kind != null)
                     Report(call, "PCS0507", $"`{target.Name}` is a [{kind}] method, which only the simulation calls. From `{name}`, call a [Command], or move the shared code into a helper method.");
-                else if (facts.TryGetValue(target, out var f) && !f.Entry && lowered.Contains(target) && f.Entity && !target.ReturnsVoid && !ChangesState(f))
+                else if (facts.TryGetValue(target, out var f) && !f.Entry && lowered.Contains(target) && NeedsEntity(f) && !target.ReturnsVoid && !ChangesState(f))
                     Report(call, "PCS0506", $"`{target.Name}` needs the match entity, and `{name}` runs only on this machine. Compute the displayed value here from the object's fields and transform, or store the result in a simulated field and read it here.");
                 else if (f != null && !f.Entry && lowered.Contains(target) && NeedsSimulation(f) || madeCalls.Contains(target) && !lowered.Contains(target))
                     Report(call, "PCS0506", MovedToPlain(method)
                         ? $"`{target.Name}` changes simulation state, which {ViewKind(method)} can't do. Call it from a [Simulate], [On<T>] or [Command] method."
-                        : method.IsGenericMethod && IsIdentity(method.ContainingType)
-                        ? $"`{target.Name}` changes simulation state, and `{name}` runs only on this machine because it has type parameters. Write `{name}` once for each type."
                         : mark != null
                         ? $"`{target.Name}` changes simulation state, and this `{name}` runs only on this machine. {MarkOrForm(method.Name, mark, method)}."
                         : $"`{target.Name}` changes simulation state, and `{name}` runs only on this machine. Call it from a [Command] method, and call that here.");

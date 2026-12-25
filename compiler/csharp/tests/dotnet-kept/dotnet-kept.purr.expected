@@ -29,7 +29,7 @@ component Bag
 system Bag_Tick(mut Bag bag)
 {
     bag.ticks++;
-    bag.left = Bag_Put(bag, bag.ticks % 3, 5 + bag.ticks % 7);
+    bag.left = Bag_Put(bag.ticks % 3, 5 + bag.ticks % 7);
     for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
     {
         if (!(bag.piles[pileAt].amount > 3)) continue;
@@ -46,7 +46,7 @@ system Bag_Tick(mut Bag bag)
     }
     for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
     {
-        if (!Bag_Asked(bag, bag.piles[pileAt])) continue;
+        if (!Bag_Asked(bag.piles[pileAt])) continue;
         if (bag.piles[pileAt].kind == 2)
         {
             bag.stopped++;
@@ -141,14 +141,14 @@ component Beats
 
 event(Spawned) Beats_Begin(mut Beats beats)
 {
-    Beats_Beating(beats);
-    Beats_Longs(beats);
-    Beats_Steps(beats);
-    Beats_Locals(beats, 0.15);
-    Beats_Beating2(beats);
-    Beats_Longs2(beats);
-    Beats_Steps2(beats);
-    Beats_Locals2(beats, 0.15);
+    Beats_Beating();
+    Beats_Longs();
+    Beats_Steps();
+    Beats_Locals(0.15);
+    Beats_Beating2();
+    Beats_Longs2();
+    Beats_Steps2();
+    Beats_Locals2(0.15);
 }
 
 [Tick]
@@ -274,7 +274,7 @@ struct Pile
     }
 }
 
-int Bag_Put(mut Bag bag, int kind, int amount)
+int Bag_Put(int kind, int amount) given (mut Bag bag)
 {
     mut int amount2 = amount;
     for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
@@ -289,13 +289,13 @@ int Bag_Put(mut Bag bag, int kind, int amount)
     return amount2;
 }
 
-bool Bag_Asked(mut Bag bag, Pile p)
+bool Bag_Asked(Pile p) given (mut Bag bag)
 {
     bag.asked++;
     return p.amount % 2 == 1;
 }
 
-async void Beats_Beating(mut Beats beats)
+async void Beats_Beating() given (mut Beats beats)
 {
     while (true)
     {
@@ -304,7 +304,7 @@ async void Beats_Beating(mut Beats beats)
     }
 }
 
-async void Beats_Longs(mut Beats beats)
+async void Beats_Longs() given (mut Beats beats)
 {
     while (true)
     {
@@ -313,7 +313,7 @@ async void Beats_Longs(mut Beats beats)
     }
 }
 
-async void Beats_Steps(mut Beats beats)
+async void Beats_Steps() given (mut Beats beats)
 {
     for (int i = 0; i < 25; i++)
     {
@@ -322,7 +322,7 @@ async void Beats_Steps(mut Beats beats)
     }
 }
 
-async void Beats_Locals(mut Beats beats, float seconds)
+async void Beats_Locals(float seconds) given (mut Beats beats)
 {
     mut var wait = seconds;
     float one = float(1);
@@ -340,7 +340,7 @@ async void Beats_Locals(mut Beats beats, float seconds)
     }
 }
 
-async void Beats_Beating2(mut Beats beats)
+async void Beats_Beating2() given (mut Beats beats)
 {
     while (true)
     {
@@ -349,7 +349,7 @@ async void Beats_Beating2(mut Beats beats)
     }
 }
 
-async void Beats_Longs2(mut Beats beats)
+async void Beats_Longs2() given (mut Beats beats)
 {
     while (true)
     {
@@ -358,7 +358,7 @@ async void Beats_Longs2(mut Beats beats)
     }
 }
 
-async void Beats_Steps2(mut Beats beats)
+async void Beats_Steps2() given (mut Beats beats)
 {
     for (int i = 0; i < 25; i++)
     {
@@ -367,7 +367,7 @@ async void Beats_Steps2(mut Beats beats)
     }
 }
 
-async void Beats_Locals2(mut Beats beats, float seconds)
+async void Beats_Locals2(float seconds) given (mut Beats beats)
 {
     for (int i = 0; i < 4; i++)
     {

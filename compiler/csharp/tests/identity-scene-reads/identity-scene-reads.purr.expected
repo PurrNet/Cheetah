@@ -30,7 +30,7 @@ system Hud_OnTick(mut Hud hud, Time time, SceneLoads.Scenes loadedScenes)
     hud.sameAsFirst = first == UnityEngine.ActiveScene(loadedScenes) && UnityEngine.SceneLoaded(loadedScenes, first);
     hud.since = (time.now - loadedScenes.loadedAt);
     if (!UnityEngine.SceneLoaded(loadedScenes, hud.entered)) hud.entered = UnityEngine.ActiveScene(loadedScenes);
-    Hud_Count(hud, loadedScenes);
+    Hud_Count();
 }
 
 command() Hud_Next(PlayerID sender, SceneLoads.Scenes loadedScenes, with Hud)
@@ -39,7 +39,7 @@ command() Hud_Next(PlayerID sender, SceneLoads.Scenes loadedScenes, with Hud)
     else UnityEngine.LoadSceneNamed(UnityEngine.ScenePath(UnityEngine.LoadedSceneAt(loadedScenes, 1)), 2);
 }
 
-void Hud_Count(mut Hud hud, SceneLoads.Scenes loadedScenes)
+void Hud_Count() given (mut Hud hud, SceneLoads.Scenes loadedScenes)
 {
     hud.shops = 0;
     for (int i = 0; i < UnityEngine.LoadedSceneCount(loadedScenes); i++)

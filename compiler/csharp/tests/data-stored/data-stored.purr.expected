@@ -81,12 +81,12 @@ system Orders_Tick(mut Orders orders)
         orders.queue[0].count++;
     }
     var finalAt = orders.queue.count - 1;
-    Orders_Late(orders);
-    orders.queue[finalAt].count += Orders_Turn(orders);
+    Orders_Late();
+    orders.queue[finalAt].count += Orders_Turn();
     int endAt = orders.queue.count - 2;
     orders.queue.Add(Stack { item = 60 });
     orders.queue[endAt].item++;
-    var pickedAt = Orders_Turn(orders);
+    var pickedAt = Orders_Turn();
     orders.queue[pickedAt].count += 2;
     var turnedAt = orders.turn;
     orders.turn = 0;
@@ -131,8 +131,8 @@ component Stacks
 system Stacks_Tick(mut Stacks stacks)
 {
     stacks.ticks++;
-    Stacks_Give(stacks, Stacks_Roll(stacks, 6), 1 + Stacks_Roll(stacks, 3));
-    Stacks_Stow(stacks, Stacks_Roll(stacks, 4), 2 + Stacks_Roll(stacks, 9));
+    Stacks_Give(Stacks_Roll(6), 1 + Stacks_Roll(3));
+    Stacks_Stow(Stacks_Roll(4), 2 + Stacks_Roll(9));
     mut int leastAt = -1;
     mut int leastKey = default;
     for (int sAt = 0; sAt < stacks.belt.count; sAt++)
@@ -149,7 +149,7 @@ system Stacks_Tick(mut Stacks stacks)
         stacks.belt.Add(leastMade);
         leastAt = stacks.belt.count - 1;
     }
-    stacks.belt[leastAt].count += Stacks_Roll(stacks, 5);
+    stacks.belt[leastAt].count += Stacks_Roll(5);
     stacks.belt[leastAt].added.Add(stacks.ticks % 9);
     if (stacks.belt[leastAt].added.count > 5)
     {
@@ -216,18 +216,18 @@ struct Stack
     }
 }
 
-void Orders_Late(mut Orders orders)
+void Orders_Late() given (mut Orders orders)
 {
     orders.queue.Add(Stack { item = 50 });
 }
 
-int Orders_Turn(mut Orders orders)
+int Orders_Turn() given (mut Orders orders)
 {
     orders.turn = (orders.turn + 1) % 3;
     return orders.turn;
 }
 
-void Stacks_Give(mut Stacks stacks, int item, int amount)
+void Stacks_Give(int item, int amount) given (mut Stacks stacks)
 {
     mut int stackAt = -1;
     for (int sAt = 0; sAt < stacks.bag.count; sAt++)
@@ -251,13 +251,13 @@ void Stacks_Give(mut Stacks stacks, int item, int amount)
     }
 }
 
-int Stacks_Roll(mut Stacks stacks, int below)
+int Stacks_Roll(int below) given (mut Stacks stacks)
 {
     stacks.state = (stacks.state * 1103 + 12345) % 65536;
     return stacks.state / 7 % below;
 }
 
-void Stacks_Stow(mut Stacks stacks, int item, int amount)
+void Stacks_Stow(int item, int amount) given (mut Stacks stacks)
 {
     mut int intoAt = -1;
     for (int stackAt = 0; stackAt < stacks.chest.count; stackAt++)

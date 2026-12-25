@@ -15,7 +15,7 @@ component Hero
 event(EarlySpawned) Hero_OnEarlySpawned(mut Hero hero)
 {
     UnityEngine.SetTag.Player(this);
-    Hero_Watch(hero);
+    Hero_Watch();
 }
 
 [Tick]
@@ -121,7 +121,7 @@ event(Spawned) Seeker_OnSpawned(mut Seeker seeker, query (with UnityEngine.Tags.
 }
 
 [Tick]
-system Seeker_OnTick(Transform transform, mut Seeker seeker, query (Unit unit) everyUnit, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, query (with UnityEngine.Tags.Dead) everyTaggedDead, query (Hero hero) everyHero, query (with UnityEngine.Tags.Player) everyTaggedPlayer, World world)
+system Seeker_OnTick(Transform transform, mut Seeker seeker, query (Unit unit) everyUnit, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, query (with UnityEngine.Tags.Dead) everyTaggedDead, query (with Hero) everyHero, World world)
 {
     seeker.ticks++;
     seeker.alive = 0;
@@ -144,7 +144,7 @@ system Seeker_OnTick(Transform transform, mut Seeker seeker, query (Unit unit) e
         foreach (var row in everyUnit) count += 1;
         seeker.units = count;
     }
-    seeker.heroes = Seeker_Heroes(everyHero, everyTaggedPlayer);
+    seeker.heroes = Seeker_Heroes();
     if (world.Exists(seeker.heroAt) && world.Has<UnityEngine.Tags.Player>(seeker.heroAt) && world.Has<UnityEngine.Tags.Player>(seeker.hero)) seeker.heroes += 100;
     if (world.Has<Unit>(seeker.first) && !world.Has<UnityEngine.Tags.Enemy>(seeker.first) && !world.Has<UnityEngine.Tags.Dead>(seeker.first)) seeker.firsts++;
     if (world.Has<UnityEngine.Tags.Enemy>(seeker.marker) || world.Has<UnityEngine.Tags.Untagged>(seeker.marker)) seeker.marked++;
@@ -209,31 +209,31 @@ event(EarlySpawned) Unit_OnEarlySpawned(with Unit)
 system Unit_OnTick(mut Unit unit, World world)
 {
     if (world.Has<UnityEngine.Tags.Enemy>(this)) unit.asked++;
-    if (unit.health <= 0 && world.Has<UnityEngine.Tags.Enemy>(this)) Unit_Die(this);
-    if (Unit_Fallen(world, this)) unit.deadFor++;
+    if (unit.health <= 0 && world.Has<UnityEngine.Tags.Enemy>(this)) Unit_Die();
+    if (Unit_Fallen()) unit.deadFor++;
     if (!world.Has<UnityEngine.Tags.Dead>(this) && unit.health > 0) unit.health--;
 }
 
-async void Hero_Watch(mut Hero hero, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
+async void Hero_Watch() given (mut Hero hero, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
 {
     await Wait.Ticks(1);
     while (FirstOfTaggedEnemy(everyTaggedEnemy) != default) await Wait.Ticks(1);
     hero.clearAt = hero.age;
 }
 
-int Seeker_Heroes(query (Hero hero) everyHero, query (with UnityEngine.Tags.Player) everyTaggedPlayer)
+int Seeker_Heroes() given (query (Hero hero) everyHero, query (with UnityEngine.Tags.Player) everyTaggedPlayer)
 {
     mut int count = 0;
     foreach (var each in everyHero) count += each.hero.id;
     return count + CountOfTaggedPlayer(everyTaggedPlayer);
 }
 
-void Unit_Die(Entity self)
+void Unit_Die() given (Entity self)
 {
     UnityEngine.SetTag.Dead(self);
 }
 
-bool Unit_Fallen(World world, Entity self)
+bool Unit_Fallen() given (World world, Entity self)
 {
     return world.Has<UnityEngine.Tags.Dead>(self);
 }

@@ -130,7 +130,7 @@ int FS_Pack_2a3b4c5d_FindIn(List<FS_Pack_2a3b4c5d> all, FS_Pack_2a3b4c5d one)
     return -1;
 }
 
-void BP_Chest_5a6b7c8d_Glow_Lit(Time purrTime)
+void BP_Chest_5a6b7c8d_Glow_Lit() given (Time purrTime)
 {
     Debug.Log($"{purrTime.tick}: lit");
 }
@@ -138,7 +138,7 @@ void BP_Chest_5a6b7c8d_Glow_Lit(Time purrTime)
 [Tick]
 system BP_Chest_5a6b7c8d_SimulatedTick(mut BP_Chest_5a6b7c8d self, Time purrTime)
 {
-    BP_Chest_5a6b7c8d_Glow_Run(self, purrTime);
+    BP_Chest_5a6b7c8d_Glow_Run();
     if (purrTime.tick != 1)
     {
         return;
@@ -158,11 +158,11 @@ system BP_Chest_5a6b7c8d_SimulatedTick(mut BP_Chest_5a6b7c8d self, Time purrTime
     Debug.Log($"called {purrFn_EE_Element_0a1b2c3d_Text(self.Now)}, {UnrealNameText(Known)}");
 }
 
-void BP_Chest_5a6b7c8d_Glow_Run(mut BP_Chest_5a6b7c8d self, Time purrTime)
+void BP_Chest_5a6b7c8d_Glow_Run() given (mut BP_Chest_5a6b7c8d self, Time purrTime)
 {
     machine (self.purrMachine_Glow, self.Now, purrTime.tick)
     {
-        case EE_Element_0a1b2c3d.NewEnumerator3: simulate BP_Chest_5a6b7c8d_Glow_Lit(purrTime);
+        case EE_Element_0a1b2c3d.NewEnumerator3: simulate BP_Chest_5a6b7c8d_Glow_Lit();
     }
 }
 

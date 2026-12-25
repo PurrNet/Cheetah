@@ -1,0 +1,7 @@
+// expect: 'Look' starts a task for its entity, so it can't be called for an entity as it was
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+singleton Seen { int hp; }
+async void Looking() given (Unit self, mut Seen seen) { await Wait.Ticks(1); seen.hp = self.hp; }
+void Look() given (Unit self) { if (self.hp > 0) Looking(); }
+system Tick(Unit u) { Look() at Previous(u.next); }

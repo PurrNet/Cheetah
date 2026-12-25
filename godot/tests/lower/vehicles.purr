@@ -51,7 +51,7 @@ system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle
     car.at = Godot.PositionOf(world, car.front_left) + Godot.LocalPositionOf(world, car.front_left);
     if (world.Get<Box3D.Part>(car.front_left).of == this && world.Get<Vehicles.VehicleWheel>(car.front_left).frictionSlip > 1.0 && world.Get<Vehicles.VehicleWheel>(car.front_left).steers)
     {
-        Car_stop(car.front_left, vehicle, world, this);
+        Car_stop(car.front_left);
     }
     body.impulse += float3(0, 1, 0) * body.mass;
 }
@@ -63,7 +63,7 @@ event(PlayerLeft e) Car__let_go(Car car, mut Vehicles.Vehicle vehicle, mut World
     { var given0 = Vehicles.CarOf(world, car.front_left, this, vehicle); world.Edit<Vehicles.VehicleWheel>(car.front_left, edited) { Vehicles.SetEngineForce(edited, given0, 5.0); } }
 }
 
-void Car_stop(Entity wheel, mut Vehicles.Vehicle vehicle, mut World world, Entity me)
+void Car_stop(Entity wheel) given (mut Vehicles.Vehicle vehicle, mut World world, Entity me)
 {
     { var given0 = Vehicles.CarOf(world, wheel, me, vehicle); world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetBrake(edited, given0, 20.0); } }
     Vehicles.SetBrake(vehicle, 1.0);
@@ -82,7 +82,7 @@ system Marshal__step(mut Marshal marshal, mut World world, query (Car car) every
     world.Edit<Vehicles.Vehicle>(marshal.pace, edited) { Vehicles.SetEngineForce(edited, 200.0); }
     { var given0 = world.Get<Vehicles.Vehicle>(marshal.pace).steering - (0.1); world.Edit<Vehicles.Vehicle>(marshal.pace, edited) { Vehicles.SetSteering(edited, given0); } }
     { var given0 = Vehicles.CarOf(world, world.Get<Car>(marshal.pace).front_left); var given1 = world.Get<Vehicles.Vehicle>(marshal.pace).brake + 2.0; world.Edit<Vehicles.VehicleWheel>(world.Get<Car>(marshal.pace).front_left, edited) { Vehicles.SetBrake(edited, given0, given1); } }
-    Godot.Call_Car_stop(world, marshal.pace, world.Get<Car>(marshal.pace).front_right);
+    Car_stop(world.Get<Car>(marshal.pace).front_right) at marshal.pace;
     world.Edit<Vehicles.Vehicle>(marshal.parked, edited) { Vehicles.SetBrake(edited, 10.0); }
     marshal.slowest = world.Get<Vehicles.Vehicle>(marshal.parked).engineForce;
     foreach (var car in everyCar)
@@ -151,10 +151,6 @@ namespace Godot
         if (Vehicles.PoseOnCar(world, e, out var hung, out _)) return hung;
         if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
         return default;
-    }
-    void Call_Car_stop(mut World world, Entity e, Entity a0)
-    {
-        world.Edit<Vehicles.Vehicle>(e, c0) { Car_stop(a0, c0, world, e); }
     }
 }
 

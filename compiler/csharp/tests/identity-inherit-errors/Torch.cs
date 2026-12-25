@@ -16,6 +16,12 @@ public class Torch : Lamp
         }
     }
 
+    protected override IEnumerator Fade()
+    {
+        yield return null;
+        sparks -= 1;
+    }
+
     [Simulate]
     protected override void Update()
     {

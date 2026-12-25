@@ -1213,6 +1213,8 @@ namespace PurrNet.Cheetah.CSharp
         void CollectionArguments(SyntaxNode body)
         {
             SpreadArguments(body); // (Lowerer.Params.cs)
+            foreach (var call in body.Under<InvocationExpressionSyntax>())
+                HandedBefore(call);
             foreach (var argument in body.Under<ArgumentSyntax>())
             {
                 if (!argument.RefKindKeyword.IsKind(SyntaxKind.None) || !CollectionArgumentChanged(argument))
@@ -1233,6 +1235,64 @@ namespace PurrNet.Cheetah.CSharp
                         + (handed is MemberAccessExpressionSyntax held && IsDataClass(model.GetTypeInfo(held.Expression).Type) ? $", or pass `{held.Expression}` to `{Short(call.Expression)}`, and change its `{held.Name}` there." : "."));
                 else if (IsInElement(handed))
                     RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` can't change `{handed}` in place, because it's inside another collection. Change a copy and put it back: {PutBack(call, argument, handed, InElement(handed), type)}");
+            }
+        }
+
+        // `Sum(pile.cards, pile.Draw())`: the list is C#'s own object, which `Draw` adds to before `Sum` runs. The simulation
+        // hands `Sum` the list as it is where it's named, so the line is refused, with the call to make first.
+        void HandedBefore(InvocationExpressionSyntax call)
+        {
+            var arguments = call.ArgumentList.Arguments;
+            if (arguments.Count == 0 || !arguments.Any(a => a.Expression.DescendantNodesAndSelf().Any(n => n is InvocationExpressionSyntax))
+                || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || (method.ReducedFrom ?? method).DeclaringSyntaxReferences.Length == 0)
+                return;
+            // What it is handed, in the order written: an extension's `pile.cards.Sum(...)` first
+            var handed = arguments.Where(a => a.RefKindKeyword.IsKind(SyntaxKind.None) && !CollectionArgumentChanged(a)).Select(a => a.Expression).ToList();
+            if (method.ReducedFrom is IMethodSymbol extended && call.Expression is MemberAccessExpressionSyntax on && !CollectionParameterChanged(extended.Parameters[0]))
+                handed.Insert(0, on.Expression);
+            foreach (var place in handed)
+            {
+                if (!IsShared(model.GetTypeInfo(place).Type) || !IsPlace(Strip(place)) || !(model.GetSymbolInfo(Strip(place)).Symbol is ISymbol named))
+                    continue;
+                foreach (var later in arguments.Where(a => a.SpanStart > place.SpanStart))
+                    if (CollectionChangedIn(later.Expression, named, new HashSet<ISymbol>(SymbolEqualityComparer.Default)))
+                    {
+                        RefuseAt(later, "PCS0528", $"`{Short(later.Expression)}` changes `{place}`, and `{NameSaid(method)}` would get the {CollectionKind(model.GetTypeInfo(place).Type)} from before that. Put it on its own line first: `var kept = {Short(later.Expression)};`, and pass `kept`.");
+                        return;
+                    }
+            }
+        }
+
+        // Whether code changes the collection `named` holds, itself or in a method it calls (a local's is in the code's own reach)
+        bool CollectionChangedIn(SyntaxNode scope, ISymbol named, HashSet<ISymbol> seen)
+        {
+            var saved = model;
+            model = ModelOf(scope);
+            try
+            {
+                if (CollectionChanges(scope, named).Any()
+                    || scope.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => c.Expression is MemberAccessExpressionSyntax on && Names(on.Expression, named) && model.GetSymbolInfo(c).Symbol is IMethodSymbol m && Changes(m, on.Expression)
+                        || c.ArgumentList.Arguments.Any(a => Names(a.Expression, named) && CollectionArgumentChanged(a))))
+                    return true;
+                if (!(named is IFieldSymbol || named is IPropertySymbol))
+                    return false;
+                foreach (var c in scope.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().ToList())
+                {
+                    if (!(model.GetSymbolInfo(c).Symbol is IMethodSymbol called))
+                        continue;
+                    called = (called.ReducedFrom ?? called).OriginalDefinition;
+                    var runs = new List<IMethodSymbol> { called };
+                    if (Inherits && Overridable(called) && IsIdentity(called.ContainingType))
+                        runs.AddRange(Overriders(called, called.ContainingType).Select(under => Resolve(under, called)));
+                    foreach (var each in runs.Where(seen.Add))
+                        if (each.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is BaseMethodDeclarationSyntax syntax && CollectionChangedIn(syntax, named, seen))
+                            return true;
+                }
+                return false;
+            }
+            finally
+            {
+                model = saved;
             }
         }
 

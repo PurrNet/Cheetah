@@ -20,14 +20,14 @@ event(Spawned) Creep_OnSpawned(mut Creep creep, WaypointsStatics waypointsStatic
 }
 
 [Tick]
-system Creep_OnTick(mut Transform transform, mut Creep creep, Time time, World world, WaypointsStatics waypointsStatics)
+system Creep_OnTick(mut Transform transform, mut Creep creep, Time time, World world)
 {
     if (creep.done) return;
     float3 dir = world.LocalToWorld(creep.target).c3.xyz - transform.position;
     float step = creep.speed * time.delta;
     transform.position += UnityVector3Normalized(dir) * step;
     creep.travelled += step;
-    if (Math.Distance(transform.position, world.LocalToWorld(creep.target).c3.xyz) <= 0.2) Creep_GetNextWaypoint(creep, waypointsStatics);
+    if (Math.Distance(transform.position, world.LocalToWorld(creep.target).c3.xyz) <= 0.2) Creep_GetNextWaypoint();
 }
 
 scene Main { }
@@ -63,7 +63,7 @@ event(EarlySpawned) Waypoints_OnEarlySpawned(World world, mut WaypointsStatics w
     }
 }
 
-void Creep_GetNextWaypoint(mut Creep creep, WaypointsStatics waypointsStatics)
+void Creep_GetNextWaypoint() given (mut Creep creep, WaypointsStatics waypointsStatics)
 {
     if (creep.waypointIndex >= waypointsStatics.points.count - 1)
     {

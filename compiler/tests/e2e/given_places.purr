@@ -1,0 +1,50 @@
+// What a function reads of where its entity is, called for another: in the world, whatever that one is under.
+// A component read of the World is handed over with whose it is.
+settings { title = "given places"; }
+scene Main { }
+component Unit { Entity<Unit> next; float3 own; float3 other; float3 direct; float3 deeper; float3 same; int rows; Entity whose; int marks; float3 lifted; }
+singleton Said { Entity top; Entity under; Entity last; Entity eye; }
+component Tank { int n; Entity whose { get { return this; } } }
+
+float3 Unit_where() given (Transform transform) { return transform.position; }
+float3 Tank_where() { return Unit_where() + float3(0, 0, 100); }
+float3 Unit_where_any() given (Entity<Unit> purrTarget) = Tank: Tank_where, Unit_where;
+float3 Twice() { return Unit_where() * 2.0; }
+float3 Read(Transform one) { return one.position; }
+void Unit_mark() given (mut Unit purrSelf, Tank tank) { purrSelf.whose = tank.whose; purrSelf.marks += tank.n + 1; }
+void Unit_look(float by) given (mut Unit purrSelf, Transform transform) { purrSelf.same = transform.position * by; }
+void Unit_lift(float3 from) given (mut Unit purrSelf, mut Transform transform) { transform.localScale = from; purrSelf.lifted = from; }
+
+// Units under others, asked by one that's under nothing and by one that isn't
+[Tick] system Asks(mut Unit self, World world, query (with Unit) every)
+{
+    self.own = Unit_where();
+    foreach (var one in every) if ((Unit_where() at one.entity).x == 1.0) self.rows += 1;
+    if (self.next == default) return;
+    self.other = Unit_where_any() at self.next;
+    self.deeper = Twice() at self.next;
+    self.direct = Read(world.Get<Transform>(self.next));
+}
+// A system whose entities are under nothing: what it's told of another's is still in the world
+component Eye { Entity<Unit> at; Entity of; float3 seen; float3 read; }
+[Tick, After(Asks)] system Eyes(mut Eye eye, Transform transform, World world)
+{
+    eye.seen = Unit_where() at eye.at + transform.position;
+    eye.read = Read(world.Get<Transform>(eye.at));
+    Unit_look(3) at eye.at;
+    Unit_lift(world.Get<Transform>(eye.of).position) at eye.of; // What's passed is read before the call holds its Transform
+}
+// Put off, and across threads: whose it is goes with what the write reads
+[Tick, After(Eyes)] system Marks(Eye eye) { Unit_mark() at eye.at; }
+event(EarlySpawned) Start(with Main, mut Said said)
+{
+    Entity<Unit> top = Entity<Unit>(Spawn(Unit, Transform { localPosition = float3(1, 2, 3), localScale = float3(2) }));
+    Entity<Unit> under = Entity<Unit>(Spawn(Unit { next = top }, Tank, Transform { localPosition = float3(10, 0, 0) }));
+    Entity<Unit> last = Entity<Unit>(Spawn(Unit { next = under }, Tank, Transform { localPosition = float3(0, 5, 0) }));
+    under.SetParent(top, false);
+    last.SetParent(under, false);
+    said.top = top;
+    said.under = under;
+    said.last = last;
+    said.eye = Spawn(Eye { at = last, of = last }, Transform { localPosition = float3(0, 0, 1) });
+}

@@ -10,27 +10,27 @@ component Guard
     int armor = 1;
 }
 
-bool Guard_is_alive(Guard guard)
+bool Guard_is_alive() given (Guard guard)
 {
     return guard.hp > 0;
 }
 
-float Guard_strength(float scale, Guard guard)
+float Guard_strength(float scale) given (Guard guard)
 {
     return float(guard.hp + guard.armor) * scale;
 }
 
-float Guard_height(Box3D.Body body)
+float Guard_height() given (Box3D.Body body)
 {
     return body.position.y;
 }
 
-void Guard_wound(int n, mut Guard guard)
+void Guard_wound(int n) given (mut Guard guard)
 {
     guard.hp -= n;
 }
 
-void Guard_shove(mut Box3D.Body body)
+void Guard_shove() given (mut Box3D.Body body)
 {
     body.velocity.y += 1.0;
 }
@@ -49,25 +49,25 @@ system Watcher__step(mut Watcher watcher, mut World world, query (with Guard) ev
 {
     if (world.Exists(watcher.guard))
     {
-        watcher.alive = Guard_is_alive(world.Get<Guard>(watcher.guard));
-        watcher.power = Guard_strength(2.0, world.Get<Guard>(watcher.guard)) + Guard_height(world.Get<Box3D.Body>(watcher.guard));
+        watcher.alive = (Guard_is_alive() at watcher.guard);
+        watcher.power = (Guard_strength(2.0) at watcher.guard) + (Guard_height() at watcher.guard);
     }
-    if (world.Exists(watcher.elite) && Guard_is_alive(world.Get<Guard>(watcher.elite)))
+    if (world.Exists(watcher.elite) && (Guard_is_alive() at watcher.elite))
     {
-        watcher.power += Guard_strength(1.0, world.Get<Guard>(watcher.elite));
+        watcher.power += (Guard_strength(1.0) at watcher.elite);
     }
     watcher.standing = 0;
     foreach (var g in everyGuard)
     {
-        if (Guard_is_alive(world.Get<Guard>(g.entity)))
+        if ((Guard_is_alive() at g.entity))
         {
             watcher.standing += 1;
         }
     }
     if (world.Exists(watcher.guard))
     {
-        Godot.Call_Guard_wound(world, watcher.guard, 1);
-        Godot.Call_Guard_shove(world, watcher.guard);
+        Guard_wound_any(1) at watcher.guard;
+        Guard_shove() at watcher.guard;
         Godot.SetPositionOf(world, watcher.guard, float3(0.0, 5.0, 0.0));
         Godot.SetRotationOf(world, watcher.guard, Godot.RotationOf(world, watcher.guard) * (quaternion.identity));
     }
@@ -78,10 +78,12 @@ component Elite
     int rank = 2;
 }
 
-void Elite_wound(int n, Elite elite, mut Guard guard)
+void Elite_wound(int n) given (Elite elite, mut Guard guard)
 {
     guard.hp -= n - elite.rank;
 }
+
+void Guard_wound_any(int n) given (Entity<Guard> purrTarget) = Elite: Elite_wound, Guard_wound;
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
@@ -125,20 +127,5 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localRotation = v; }
-    }
-    void Call_Guard_wound(mut World world, Entity e, int a0)
-    {
-        if (world.Has<Elite>(e))
-        {
-            world.Edit<Guard>(e, c0) { Elite_wound(a0, world.Get<Elite>(e), c0); }
-        }
-        else
-        {
-            world.Edit<Guard>(e, c0) { Guard_wound(a0, c0); }
-        }
-    }
-    void Call_Guard_shove(mut World world, Entity e)
-    {
-        world.Edit<Box3D.Body>(e, c0) { Guard_shove(c0); }
     }
 }

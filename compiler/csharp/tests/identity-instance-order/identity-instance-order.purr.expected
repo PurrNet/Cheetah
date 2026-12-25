@@ -54,28 +54,22 @@ event(Spawned) Member_OnSpawned(mut Member member, mut World world, BoardStatics
 {
     if (world.Has<Manager>(managerStatics.Instance))
     {
-        world.Edit<Manager>(managerStatics.Instance, Instance)
-        {
-            Manager_Join(Instance);
-        }
+        Manager_Join() at managerStatics.Instance;
         member.joinedManager = 1;
     }
     if (world.Has<Board>(boardStatics.Instance))
     {
-        world.Edit<Board>(boardStatics.Instance, Instance)
-        {
-            Board_Join(Instance);
-        }
+        Board_Join() at boardStatics.Instance;
         member.joinedBoard = 1;
     }
 }
 
-void Manager_Join(mut Manager manager)
+void Manager_Join() given (mut Manager manager)
 {
     manager.members += 1;
 }
 
-void Board_Join(mut Board board)
+void Board_Join() given (mut Board board)
 {
     board.members += 1;
 }

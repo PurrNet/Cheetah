@@ -65,14 +65,11 @@ event(Spawned) TurnManager_OnSpawned(TurnManager turnManager, mut World world, m
 }
 
 [Tick]
-system TurnManager_Hit(TurnManager turnManager, mut World world, CombatantStatics combatantStatics, mut TurnManagerStatics turnManagerStatics, without UnityEngine.Inactive)
+system TurnManager_Hit(TurnManager turnManager, mut World world, without UnityEngine.Inactive)
 {
     if (world.Has<Combatant>(turnManager.enemy) && world.Get<Combatant>(turnManager.enemy).hp > 0)
     {
-        world.Edit<Combatant>(turnManager.enemy, enemy)
-        {
-            Combatant_TakeDamage(enemy, world, turnManager.enemy, combatantStatics, turnManagerStatics, 3);
-        }
+        Combatant_TakeDamage(3) at turnManager.enemy;
     }
 }
 
@@ -90,106 +87,88 @@ system Watcher_OnTick(mut Watcher watcher, without UnityEngine.Inactive)
     if (watcher.age == watcher.leaveAt) this.Destroy();
 }
 
-void Combatant_TakeDamage(mut Combatant combatant, mut World world, Entity self, CombatantStatics combatantStatics, mut TurnManagerStatics turnManagerStatics, int amount)
+void Combatant_TakeDamage(int amount) given (mut Combatant combatant, mut World world, Entity self, CombatantStatics combatantStatics, TurnManagerStatics turnManagerStatics)
 {
     combatant.hp -= amount;
     combatant.hits += 1;
     if (combatant.hits == 3) Combatant_Died_subscribe(combatant.Died, world, self, 1);
     Send(PurrShown_Game_int { self = self, line = 1501836283, a0 = amount });
-    Combatant_Hurt_raise(combatant.Hurt, world, amount);
+    Combatant_Hurt_raise(combatant.Hurt, amount);
     if (combatant.hp <= 0)
     {
         Send(PurrShown_Game_int { self = self, line = 1359217361, a0 = combatant.hits });
-        Combatant_Died_raise(combatant.Died, world, turnManagerStatics, Entity<Combatant>(self), combatant);
-        Combatant_AnyDied_raise(combatantStatics.AnyDied, world, turnManagerStatics, combatant.hits);
+        Combatant_Died_raise(combatant.Died, Entity<Combatant>(self), combatant);
+        Combatant_AnyDied_raise(combatantStatics.AnyDied, combatant.hits);
         combatant.seenAfter = turnManagerStatics.Order;
     }
 }
 
 // `Combatant.Hurt` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_Hurt_raise(List<PurrHeard> subscribed, mut World world, int obj)
+void Combatant_Hurt_raise(List<PurrHeard> subscribed, int obj)
 {
     foreach (var heard in subscribed)
     {
-        world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-        {
-            TurnManager_OnHurt(turnManager, obj);
-        }
+        TurnManager_OnHurt(obj) at Maybe(Entity<TurnManager>(heard.who));
     }
 }
 
-void TurnManager_OnHurt(mut TurnManager turnManager, int amount)
+void TurnManager_OnHurt(int amount) given (mut TurnManager turnManager)
 {
     turnManager.hurt += amount;
 }
 
 // `Combatant.Died` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_Died_raise(List<PurrHeard> subscribed, mut World world, mut TurnManagerStatics turnManagerStatics, Entity<Combatant> obj, Combatant objRead)
+void Combatant_Died_raise(List<PurrHeard> subscribed, Entity<Combatant> obj, Combatant objRead)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<Combatant>(Entity<Combatant>(heard.who), combatant)
-                {
-                    Combatant_OnOwnDeath(combatant, turnManagerStatics, default);
-                }
+                Combatant_OnOwnDeath(default) at Maybe(Entity<Combatant>(heard.who));
                 break;
             case 2:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_Tally(turnManager, turnManagerStatics, default);
-                }
+                TurnManager_Tally(default) at Maybe(Entity<TurnManager>(heard.who));
                 break;
             case 3:
-                world.Edit<Watcher>(Entity<Watcher>(heard.who), watcher)
-                {
-                    Watcher_Seen(watcher, turnManagerStatics, default);
-                }
+                Watcher_Seen(default) at Maybe(Entity<Watcher>(heard.who));
                 break;
             case 4:
-                world.Edit<Echo>(Entity<Echo>(heard.who), echo)
-                {
-                    Echo_Heard(echo, turnManagerStatics, objRead);
-                }
+                Echo_Heard(objRead) at Maybe(Entity<Echo>(heard.who));
                 break;
             case 5:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_OnEnemyDied(turnManager, world, turnManagerStatics, default);
-                }
+                TurnManager_OnEnemyDied(default) at Maybe(Entity<TurnManager>(heard.who));
                 break;
         }
     }
 }
 
-void Combatant_OnOwnDeath(mut Combatant combatant, mut TurnManagerStatics turnManagerStatics, Combatant me)
+void Combatant_OnOwnDeath(Combatant me) given (mut Combatant combatant, mut TurnManagerStatics turnManagerStatics)
 {
     combatant.ownHeard += 1;
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 9;
 }
 
-void TurnManager_Tally(mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+void TurnManager_Tally(Combatant dead) given (mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics)
 {
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 1;
     turnManager.deaths += 1;
 }
 
-void Watcher_Seen(mut Watcher watcher, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+void Watcher_Seen(Combatant dead) given (mut Watcher watcher, mut TurnManagerStatics turnManagerStatics)
 {
     watcher.seen += 1;
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 3;
 }
 
-void Echo_Heard(mut Echo echo, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+void Echo_Heard(Combatant dead) given (mut Echo echo, mut TurnManagerStatics turnManagerStatics)
 {
     echo.heard += 1;
     echo.hpSeen = dead.hp;
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 4;
 }
 
-void TurnManager_OnEnemyDied(mut TurnManager turnManager, mut World world, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+void TurnManager_OnEnemyDied(Combatant dead) given (mut TurnManager turnManager, mut World world, mut TurnManagerStatics turnManagerStatics)
 {
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 2;
     turnManager.phase = 2;
@@ -200,31 +179,28 @@ void TurnManager_OnEnemyDied(mut TurnManager turnManager, mut World world, mut T
 }
 
 // `Combatant.AnyDied` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
-void Combatant_AnyDied_raise(List<PurrHeard> subscribed, mut World world, mut TurnManagerStatics turnManagerStatics, int obj)
+void Combatant_AnyDied_raise(List<PurrHeard> subscribed, int obj)
 {
     foreach (var heard in subscribed)
     {
         switch (heard.which)
         {
             case 1:
-                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
-                {
-                    TurnManager_Counted(turnManager, obj);
-                }
+                TurnManager_Counted(obj) at Maybe(Entity<TurnManager>(heard.who));
                 break;
             case 2:
-                TurnManager_Record(turnManagerStatics, obj);
+                TurnManager_Record(obj);
                 break;
         }
     }
 }
 
-void TurnManager_Counted(mut TurnManager turnManager, int hits)
+void TurnManager_Counted(int hits) given (mut TurnManager turnManager)
 {
     turnManager.deaths += 10 * hits;
 }
 
-void TurnManager_Record(mut TurnManagerStatics turnManagerStatics, int hits)
+void TurnManager_Record(int hits) given (mut TurnManagerStatics turnManagerStatics)
 {
     turnManagerStatics.Recorded += hits;
     turnManagerStatics.Order = turnManagerStatics.Order * 10 + 5;

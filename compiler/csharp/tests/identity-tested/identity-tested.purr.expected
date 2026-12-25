@@ -175,7 +175,7 @@ system Looker_Wrote(mut Looker looker, mut World world)
 [Tick]
 system Looker_After(mut Looker looker, World world)
 {
-    if (world.Has<Mark>(looker.target) && Looker_Roll(looker) > 0)
+    if (world.Has<Mark>(looker.target) && Looker_Roll() > 0)
     {
         var target = world.Get<Mark>(looker.target);
         looker.after = target.worth;
@@ -188,7 +188,7 @@ system Looker_Beside(mut Looker looker, World world)
 {
     looker.beside = -16;
     if (!world.Has<Mark>(looker.target)) return;
-    looker.beside = Looker_Roll(looker) * 0 + world.Get<Mark>(looker.target).rank;
+    looker.beside = Looker_Roll() * 0 + world.Get<Mark>(looker.target).rank;
 }
 
 [Tick]
@@ -208,7 +208,7 @@ system Looker_Either(mut Looker looker, World world)
 [Tick]
 system Looker_Noisy(mut Looker looker, World world)
 {
-    if (world.Has<Mark>(looker.target)) looker.noisy = Looker_Roll(looker) * 0 + world.Get<Mark>(looker.target).rank;
+    if (world.Has<Mark>(looker.target)) looker.noisy = Looker_Roll() * 0 + world.Get<Mark>(looker.target).rank;
 }
 
 [Tick]
@@ -222,7 +222,7 @@ system Looker_Between(mut Looker looker, World world)
 {
     looker.between = -15;
     if (!world.Has<Mark>(looker.target)) return;
-    Looker_Roll(looker);
+    Looker_Roll();
     looker.between = world.Get<Mark>(looker.target).rank;
 }
 
@@ -260,7 +260,7 @@ component Tag
     List<int> seen = [];
 }
 
-int Looker_Roll(mut Looker looker)
+int Looker_Roll() given (mut Looker looker)
 {
     looker.afterRolls += 1;
     return looker.afterRolls;

@@ -97,12 +97,12 @@ int purrFn_Swap(mut int A, mut int B)
     return A - B;
 }
 
-int purrFn_Richest(List<Entity> All, World purrWorld)
+int purrFn_Richest(List<Entity> All)
 {
     mut int Most = 0;
     foreach (var One in All)
     {
-        Most = Math.Max(Most, UTradeLibrary_Coins(One, purrWorld));
+        Most = Math.Max(Most, UTradeLibrary_Coins(One));
     }
     return Most;
 }
@@ -310,22 +310,21 @@ int UTradeLibrary_RoundUp(int Value)
     return (Value + UTradeLibrary_Round - 1) / UTradeLibrary_Round * UTradeLibrary_Round;
 }
 
-void UTradeLibrary_Pay(Entity From, Entity To, int Coins, mut World purrWorld)
+void UTradeLibrary_Pay(Entity From, Entity To, int Coins) given (mut World purrWorld)
 {
     purrWorld.Edit<ATrader>(From, purrOther) { purrOther.Coins -= Coins; }
     purrWorld.Edit<ATrader>(To, purrOther) { purrOther.Coins += Coins; }
     purrWorld.Edit<ATrader>(To, purrOther) { purrOther.Paid.Add(Coins); }
 }
 
-int UTradeLibrary_Coins(Entity Of, World purrWorld)
+int UTradeLibrary_Coins(Entity Of) given (World purrWorld)
 {
     return purrWorld.Get<ATrader>(Of).Coins;
 }
 
 [Tick]
-system ATrader_Run(mut ATrader self, Time purrTime, mut World purrWorld)
+system ATrader_Run(mut ATrader self, Time purrTime, World purrWorld)
 {
-    Entity purrMe = this;
     if ((purrTime.tick == 1) && !purrWorld.Has<ATrader>(self.Other))
     {
         self.Other = Spawn(Class_ATrader, Transform { localPosition = float3(0) });
@@ -334,30 +333,30 @@ system ATrader_Run(mut ATrader self, Time purrTime, mut World purrWorld)
     {
         return;
     }
-    ATrader_Work(self, purrMe, purrWorld);
+    ATrader_Work();
     foreach (var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
 }
 
-void ATrader_Work(mut ATrader self, Entity purrMe, mut World purrWorld)
+void ATrader_Work()
 {
-    ATrader_Say($"halved {purrFn_Halved(9)}, up {UTradeLibrary_RoundUp(11)}, fallen {purrFn_Fallen(4)}", self);
-    ATrader_Say($"share {Trade_Fair_Share(10, 3)}, tax {double(Trade_Taxed(8)):F2}", self);
-    ATrader_Structs(self);
-    ATrader_Chains(self, purrWorld);
-    ATrader_Places(self);
-    ATrader_Others(self, purrMe, purrWorld);
-    ATrader_Named(self);
+    ATrader_Say($"halved {purrFn_Halved(9)}, up {UTradeLibrary_RoundUp(11)}, fallen {purrFn_Fallen(4)}");
+    ATrader_Say($"share {Trade_Fair_Share(10, 3)}, tax {double(Trade_Taxed(8)):F2}");
+    ATrader_Structs();
+    ATrader_Chains();
+    ATrader_Places();
+    ATrader_Others();
+    ATrader_Named();
 }
 
-int ATrader_Give(int Count, mut ATrader self)
+int ATrader_Give(int Count)
 {
-    return ATrader_Give__2(Count, 1, self);
+    return ATrader_Give__2(Count, 1);
 }
 
-int ATrader_Give__2(int Count, int Each, mut ATrader self)
+int ATrader_Give__2(int Count, int Each) given (mut ATrader self)
 {
     self.Coins -= Count * Each;
     return self.Coins;
@@ -378,37 +377,37 @@ List<float> ATrader_Prices(List<FGood> Goods)
     return All;
 }
 
-void ATrader_Structs(mut ATrader self)
+void ATrader_Structs()
 {
     FGood None = FGood { };
     mut FGood Apple = FGood { Id = 1, Count = 4, Price = 0.5 };
     FGood Pear = FGood { Id = 2, Count = 6, Price = 1.0 };
     FGood Named = FGood_Make__2("plum");
-    ATrader_Say($"none {None.Count} {double(None.Price):F1}, apple {double(FGood_Worth(Apple)):F1}, pear {double(FGood_Worth__2(Pear, 2)):F1}, {Named.Name} {double(Named.Price):F1}", self);
+    ATrader_Say($"none {None.Count} {double(None.Price):F1}, apple {double(FGood_Worth(Apple)):F1}, pear {double(FGood_Worth__2(Pear, 2)):F1}, {Named.Name} {double(Named.Price):F1}");
     int Taken = FGood_Take(Apple, 3);
-    ATrader_Say($"took {Taken}, left {Apple.Count}", self);
+    ATrader_Say($"took {Taken}, left {Apple.Count}");
     FGood_Add(Apple, 20);
     FGood Half = FGood_Split(Apple, 4);
-    ATrader_Say($"half {Half.Count} of {Apple.Count}, full {(FGood_IsFull(Apple) ? "yes" : "no")}", self);
-    ATrader_Say($"same {(FGood_Op_eqeq(Apple, Half) ? 1 : 0)}, not {(!FGood_Op_eqeq(Apple, Pear) ? 1 : 0)}, less {(FGood_Op_lt(Apple, Pear) ? 1 : 0)}", self);
+    ATrader_Say($"half {Half.Count} of {Apple.Count}, full {(FGood_IsFull(Apple) ? "yes" : "no")}");
+    ATrader_Say($"same {(FGood_Op_eqeq(Apple, Half) ? 1 : 0)}, not {(!FGood_Op_eqeq(Apple, Pear) ? 1 : 0)}, less {(FGood_Op_lt(Apple, Pear) ? 1 : 0)}");
     FGood_Op_addeq(Apple, Pear);
     FGood Both = purrFn_Op_add(Apple, FGood_Op_mul(Pear, 2));
-    ATrader_Say($"both {Both.Count}, of {FGood_Of(3).Count}", self);
+    ATrader_Say($"both {Both.Count}, of {FGood_Of(3).Count}");
     mut FGood Empty = FGood { };
     Empty.Count = 0;
     if (!FGood_Op_bool(Empty) && (FGood_Op_bool(Both)))
     {
-        ATrader_Say("one is empty", self);
+        ATrader_Say("one is empty");
     }
     mut FRare Gem = FRare { };
     Gem.Id = 9;
     FRare_Add(Gem, 1);
     FGood Plain = FGood { Id = Gem.Id, Count = Gem.Count, Price = Gem.Price, Name = Gem.Name };
-    ATrader_Say($"gem {double(FRare_Worth(Gem)):F1}, plain {double(FGood_Worth(Plain)):F1}", self);
-    ATrader_Say($"fee {double(Trade_Fee(Pear, 2)):F3} {double(Trade_Fee(Pear, 1)):F3}", self);
+    ATrader_Say($"gem {double(FRare_Worth(Gem)):F1}, plain {double(FGood_Worth(Plain)):F1}");
+    ATrader_Say($"fee {double(Trade_Fee(Pear, 2)):F3} {double(Trade_Fee(Pear, 1)):F3}");
 }
 
-void ATrader_Chains(mut ATrader self, mut World purrWorld)
+void ATrader_Chains() given (mut ATrader self, mut World purrWorld)
 {
     self.Ring = FRare_Make(5, 1);
     FRare_Named(self.Ring, "ring");
@@ -416,11 +415,11 @@ void ATrader_Chains(mut ATrader self, mut World purrWorld)
     FRare_Raised(self.Ring, -1);
     self.Ring.Count++;
     FRare_Op_addadd(self.Ring);
-    ATrader_Say($"ring {self.Ring.Name} {self.Ring.Stars} of {self.Ring.Count}, {double(purrFn_Third(FRare_Worth(self.Ring))):F1}, asked {FRare_Op_of(self.Ring, 10)}", self);
+    ATrader_Say($"ring {self.Ring.Name} {self.Ring.Stars} of {self.Ring.Count}, {double(purrFn_Third(FRare_Worth(self.Ring))):F1}, asked {FRare_Op_of(self.Ring, 10)}");
     mut FRare purrOn1 = FRare_Better(self.Ring, 2);
     FRare_Named(purrOn1, "other");
     FRare Other5 = purrOn1;
-    ATrader_Say($"{Other5.Name} {Other5.Stars}, ring {self.Ring.Name}, less {FRare_Op_sub(self.Ring).Id}, fine {(FRare_IsFine(FRare_Better(self.Ring, -5)) ? 1 : 0)}", self);
+    ATrader_Say($"{Other5.Name} {Other5.Stars}, ring {self.Ring.Name}, less {FRare_Op_sub(self.Ring).Id}, fine {(FRare_IsFine(FRare_Better(self.Ring, -5)) ? 1 : 0)}");
     Entity purrAt2 = self.Other;
     mut FRare purrText3 = purrWorld.Get<ATrader>(purrAt2).Ring;
     FRare_Named(purrText3, "theirs");
@@ -428,10 +427,10 @@ void ATrader_Chains(mut ATrader self, mut World purrWorld)
     mut FRare purrText4 = purrWorld.Get<ATrader>(purrAt2).Ring;
     FRare_Raised(purrText4, 2);
     purrWorld.Edit<ATrader>(purrAt2, purrOther) { purrOther.Ring = purrText4; }
-    ATrader_Say($"{purrWorld.Get<ATrader>(self.Other).Ring.Name} {FRare_Op_of(purrWorld.Get<ATrader>(self.Other).Ring, 1)}", self);
+    ATrader_Say($"{purrWorld.Get<ATrader>(self.Other).Ring.Name} {FRare_Op_of(purrWorld.Get<ATrader>(self.Other).Ring, 1)}");
 }
 
-void ATrader_Places(mut ATrader self)
+void ATrader_Places() given (mut ATrader self)
 {
     self.Shelf.Goods = [FGood { Id = 1, Count = 4, Price = 1.0 }, FGood { Id = 2, Count = 1, Price = float(9) }, FGood { Id = 3, Count = 6, Price = 0.5 }];
     self.Shelf.Best = 1;
@@ -444,17 +443,17 @@ void ATrader_Places(mut ATrader self)
     { mut FGood purrItem4 = self.Shelf.Goods[2]; purrItem4.Name = "fig"; self.Shelf.Goods[2] = purrItem4; }
     self.Shelf.Goods[0].Count--;
     self.Shelf.Goods.Add(FGood_Make__2("date"));
-    ATrader_Say(purrFn_Listed(self.Shelf.Goods), self);
+    ATrader_Say(purrFn_Listed(self.Shelf.Goods));
     int purrAt6 = self.Shelf.Best;
-    ATrader_Say($"top {double(FGood_Worth(self.Shelf.Goods[purrAt6])):F1}, {self.Shelf.Goods[2].Name}, {FStall_Num(self.Shelf)} of {FStall_Sum(self.Shelf)}", self);
+    ATrader_Say($"top {double(FGood_Worth(self.Shelf.Goods[purrAt6])):F1}, {self.Shelf.Goods[2].Name}, {FStall_Num(self.Shelf)} of {FStall_Sum(self.Shelf)}");
     mut int Total = 0;
     purrFn_Drain(self.Shelf.Goods, Total);
     mut int A = 3;
     mut int B = 5;
     int Apart = purrFn_Swap(A, B);
-    ATrader_Say($"drained {Total}, {purrFn_Listed(self.Shelf.Goods)}, swapped {A} {B} {Apart}", self);
+    ATrader_Say($"drained {Total}, {purrFn_Listed(self.Shelf.Goods)}, swapped {A} {B} {Apart}");
     FGood Wanted = FGood { Id = 3, Count = 0, Price = 1.0 };
-    ATrader_Say($"found {FGood_FindIn(self.Shelf.Goods, Wanted)} {FGood_FindIn(self.Shelf.Goods, FGood { Id = 8, Count = 0, Price = 1.0 })}, has {((FGood_FindIn(self.Shelf.Goods, Wanted) >= 0) ? 1 : 0)}", self);
+    ATrader_Say($"found {FGood_FindIn(self.Shelf.Goods, Wanted)} {FGood_FindIn(self.Shelf.Goods, FGood { Id = 8, Count = 0, Price = 1.0 })}, has {((FGood_FindIn(self.Shelf.Goods, Wanted) >= 0) ? 1 : 0)}");
     if (FGood_FindIn(self.Shelf.Goods, Wanted) < 0) self.Shelf.Goods.Add(Wanted);
     self.Shelf.Goods.Add(Wanted);
     FGood purrWant7 = Wanted;
@@ -472,15 +471,15 @@ void ATrader_Places(mut ATrader self)
         return FGood_Op_eqeq(purrOne11, Wanted);
     };
     int Removed = purrGone10;
-    ATrader_Say($"counted {Counted}, removed {Removed}, {purrFn_Listed(self.Shelf.Goods)}", self);
+    ATrader_Say($"counted {Counted}, removed {Removed}, {purrFn_Listed(self.Shelf.Goods)}");
     self.Shelf.Goods.Sort(purrA12, purrB12)
     {
         return FGood_Op_lt(purrA12, purrB12);
     }
-    ATrader_Say(purrFn_Listed(self.Shelf.Goods), self);
+    ATrader_Say(purrFn_Listed(self.Shelf.Goods));
 }
 
-void ATrader_Others(mut ATrader self, Entity purrMe, mut World purrWorld)
+void ATrader_Others() given (mut ATrader self, Entity purrMe, mut World purrWorld)
 {
     purrWorld.Edit<ATrader>(self.Other, purrOther) { purrOther.Shelf.Goods.Add(FGood { Id = 4, Count = 4, Price = 1.0 }); }
     Entity purrAt1 = self.Other;
@@ -492,20 +491,20 @@ void ATrader_Others(mut ATrader self, Entity purrMe, mut World purrWorld)
     mut FGood purrText4 = purrWorld.Get<ATrader>(self.Other).Shelf.Goods[0];
     FGood_Add(purrText4, 1);
     purrWorld.Edit<ATrader>(self.Other, purrOther) { purrOther.Shelf.Goods[0] = purrText4; }
-    ATrader_Say(purrFn_Listed(purrWorld.Get<ATrader>(self.Other).Shelf.Goods), self);
-    UTradeLibrary_Pay(purrMe, self.Other, 30, purrWorld);
-    ATrader_Say($"coins {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}, richest {purrFn_Richest([purrMe, self.Other], purrWorld)}", self);
-    int One = ATrader_Give(5, self);
-    int Three = ATrader_Give__2(5, 3, self);
-    ATrader_Say($"{One}, {Three}, {ATrader_Give__3("all")}", self);
+    ATrader_Say(purrFn_Listed(purrWorld.Get<ATrader>(self.Other).Shelf.Goods));
+    UTradeLibrary_Pay(purrMe, self.Other, 30);
+    ATrader_Say($"coins {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}, richest {purrFn_Richest([purrMe, self.Other])}");
+    int One = ATrader_Give(5);
+    int Three = ATrader_Give__2(5, 3);
+    ATrader_Say($"{One}, {Three}, {ATrader_Give__3("all")}");
     Entity purrAt5 = self.Other;
     mut int purrText6 = purrWorld.Get<ATrader>(purrAt5).Coins;
     purrFn_Swap(self.Coins, purrText6);
     purrWorld.Edit<ATrader>(purrAt5, purrOther) { purrOther.Coins = purrText6; }
-    ATrader_Say($"after {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}", self);
+    ATrader_Say($"after {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}");
 }
 
-void ATrader_Named(mut ATrader self)
+void ATrader_Named()
 {
     List<FGood> Two = [FGood { Id = 1, Count = 1, Price = float(4) }, FGood { Id = 2, Count = 5, Price = 0.5 }];
     mut List<List<FGood>> Many = default;
@@ -522,10 +521,10 @@ void ATrader_Named(mut ATrader self)
     mut FRare Kept = FRare_Make(6, 2);
     FRare_Raised(Kept, 1);
     List<float> Each = ATrader_Prices(Many[0]);
-    ATrader_Say($"wants {Wants.count}, dearest {double(purrFn_Dearest(Each)):F1} of {Each.count}, kept {Kept.Stars}", self);
+    ATrader_Say($"wants {Wants.count}, dearest {double(purrFn_Dearest(Each)):F1} of {Each.count}, kept {Kept.Stars}");
 }
 
-void ATrader_Say(string What, mut ATrader self)
+void ATrader_Say(string What) given (mut ATrader self)
 {
     self.Said.Add(What);
 }

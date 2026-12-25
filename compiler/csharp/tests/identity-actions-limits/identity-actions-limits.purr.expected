@@ -34,7 +34,7 @@ component Rider
 [Tick]
 system Rider_InputCallbacks(mut Rider rider, UnityInput playerInput, with Owner)
 {
-    if (rider.moveCanceled && playerInput.action4) Rider_MoveCanceled(rider, PurrActionContext { canceled = true });
+    if (rider.moveCanceled && playerInput.action4) Rider_MoveCanceled(PurrActionContext { canceled = true });
 }
 
 event(Spawned) Rider_Listen(mut Rider rider)
@@ -62,7 +62,7 @@ event(PlayerJoined joined) Game_AddPlayer()
     Spawn(Lost, Owner { player = joined.player });
 }
 
-void Rider_MoveCanceled(mut Rider rider, PurrActionContext ctx)
+void Rider_MoveCanceled(PurrActionContext ctx) given (mut Rider rider)
 {
     rider.dir = (ctx.value.xy);
 }

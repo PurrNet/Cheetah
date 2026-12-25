@@ -30,32 +30,31 @@ component ATracer
 }
 
 [Tick]
-system ATracer_Think(mut ATracer self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+system ATracer_Think(with ATracer, Time purrTime)
 {
-    Entity purrMe = this;
     if (purrTime.tick == 3)
     {
-        ATracer_Lines(purrMe, purrPhysics, purrWorld);
+        ATracer_Lines();
     }
     if (purrTime.tick == 4)
     {
-        ATracer_Shapes(purrMe, purrPlace, purrPhysics, purrWorld);
+        ATracer_Shapes();
     }
     if (purrTime.tick == 5)
     {
-        ATracer_Overlaps(self, purrMe, purrPhysics, purrWorld);
+        ATracer_Overlaps();
     }
     if (purrTime.tick == 6)
     {
-        ATracer_PastSome(self, purrMe, purrPhysics, purrWorld, everyAThing);
+        ATracer_PastSome();
     }
     if (purrTime.tick == 7)
     {
-        ATracer_Kinds(purrMe, purrPhysics, purrWorld, everyAThing);
+        ATracer_Kinds();
     }
 }
 
-void ATracer_Lines(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+void ATracer_Lines() given (Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
 {
     mut FHitResult Hit = FHitResult { };
     mut bool bMet = UnrealTrace(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
@@ -68,13 +67,13 @@ void ATracer_Lines(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
     Debug.Log($"line for Vehicles {(bMet ? 1 : 0)}: {double(Hit.Location.x):F0}");
     mut List<FHitResult> Hits = default;
     bMet = UnrealTraceMulti(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
-    Debug.Log($"lines {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines {(bMet ? 1 : 0)}:{ATracer_Told(Hits)}");
     bMet = UnrealTraceMulti(purrPhysics, purrWorld, From, float3(450, 0, 0), purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
-    Debug.Log($"lines, none blocked {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines, none blocked {(bMet ? 1 : 0)}:{ATracer_Told(Hits)}");
     bMet = UnrealTraceAll(purrPhysics, purrWorld, From, To, purrMe, 231, out Hits);
-    Debug.Log($"lines for all {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines for all {(bMet ? 1 : 0)}:{ATracer_Told(Hits)}");
     bMet = UnrealTraceAll(purrPhysics, purrWorld, From, To, default, 6, out Hits);
-    Debug.Log($"lines for two {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines for two {(bMet ? 1 : 0)}:{ATracer_Told(Hits)}");
     if (!UnrealTraceAll(purrPhysics, purrWorld, From, To, default, 64, out Hits) && (Hits.count == 0))
     {
         Debug.Log($"and none for vehicles");
@@ -98,7 +97,7 @@ void ATracer_Lines(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
     }
 }
 
-void ATracer_Shapes(Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
+void ATracer_Shapes() given (Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
 {
     mut FHitResult Hit = FHitResult { };
     mut List<FHitResult> Hits = default;
@@ -116,11 +115,11 @@ void ATracer_Shapes(Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysic
     bool bOver = UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 30 }, quaternion.identity, float3(0, 0, 160), float3(2000, 0, 160), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
     Debug.Log($"a capsule stands {(bUnder ? 1 : 0)}, where a ball goes over {(bOver ? 1 : 0)}");
     UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
-    Debug.Log($"balls:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"balls:{ATracer_Told(Hits)}");
     UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, purrMe, Box3D.QueryFilter { category = 16 }, true, Box3D.QueryFilter { category = 68719476736 }, out Hits);
-    Debug.Log($"boxes on Camera:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"boxes on Camera:{ATracer_Told(Hits)}");
     UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
-    Debug.Log($"capsules:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"capsules:{ATracer_Told(Hits)}");
     UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 2 }, true, out Hit);
     Debug.Log($"ball for WorldDynamic {double(Hit.Location.x):F0}");
     UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 4 }, true, out Hit);
@@ -130,10 +129,10 @@ void ATracer_Shapes(Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysic
     UnrealTraceAll(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, 1, out Hits);
     UnrealTraceAll(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, purrMe, 4, out Hits);
     UnrealTraceAll(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, 230, out Hits);
-    Debug.Log($"capsules for what moves:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"capsules for what moves:{ATracer_Told(Hits)}");
 }
 
-void ATracer_Overlaps(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+void ATracer_Overlaps() given (mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
 {
     mut List<Entity> purrFound1 = [];
     foreach (var purrOne1 in UnrealOverlap(purrPhysics, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, float3(800, 0, 160)))
@@ -151,7 +150,7 @@ void ATracer_Overlaps(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics
     Debug.Log($"a capsule there meets {Stood}, and a ball {self.Kept.count}");
 }
 
-void ATracer_PastSome(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+void ATracer_PastSome() given (mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
 {
     mut List<Entity> Pawns = default;
     mut List<Entity> Glass = default;
@@ -185,14 +184,14 @@ void ATracer_PastSome(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics
     UnrealTracePast(purrPhysics, purrWorld, Box3D.Sphere { radius = 0 }, quaternion.identity, From, To, Pawns, Box3D.QueryFilter { category = 8 }, true, out Hit);
     Debug.Log($"a ball of nothing {double(Hit.Location.x):F0}");
     UnrealTraceMultiPast(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, Glass, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
-    Debug.Log($"boxes:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"boxes:{ATracer_Told(Hits)}");
     mut List<Entity> purrAll2 = [];
     foreach (var purrRow3 in everyAThing)
     {
         purrAll2.Add(purrRow3.entity);
     }
     UnrealTraceAllPast(purrPhysics, purrWorld, From, To, purrAll2, 231, out Hits);
-    Debug.Log($"lines for all but things:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines for all but things:{ATracer_Told(Hits)}");
     mut List<Entity> purrFound4 = [];
     foreach (var purrOne4 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 400 }, float3(450, 0, 0)))
     {
@@ -209,7 +208,7 @@ void ATracer_PastSome(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics
     Debug.Log($"a ball there meets {Near}, and {self.Kept.count} past the glass");
 }
 
-void ATracer_Kinds(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+void ATracer_Kinds() given (Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
 {
     float3 Start = float3(0, 5000, 0);
     float3 End = float3(2000, 5000, 0);
@@ -240,12 +239,12 @@ void ATracer_Kinds(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, qu
     UnrealTrace(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
     Debug.Log($"past the glass on Pawn {double(Past):F0}, and on Visibility {double(Hit.Location.x):F0}");
     UnrealTraceMulti(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 1073741888 }, false, Box3D.QueryFilter { category = 274877906944 }, out Hits);
-    Debug.Log($"lines on Vehicle:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines on Vehicle:{ATracer_Told(Hits)}");
     UnrealTraceAll(purrPhysics, purrWorld, Start, End, purrMe, 231, out Hits);
-    Debug.Log($"lines for all:{ATracer_Told(Hits, purrWorld)}");
+    Debug.Log($"lines for all:{ATracer_Told(Hits)}");
 }
 
-string ATracer_Told(List<FHitResult> Hits, World purrWorld)
+string ATracer_Told(List<FHitResult> Hits) given (World purrWorld)
 {
     mut string Said = "";
     foreach (var Hit in Hits)

@@ -1,0 +1,4 @@
+// expect: unknown component or singleton 'Unti'
+scene Main { }
+component Unit { int hp; }
+int Power() given (Unti self) { return 1; }

@@ -159,7 +159,7 @@ system Walls_Says(mut Walls walls)
     if ($"{walls.open}" == "Walls, Top") walls.texts += 40000;
     if ($"{walls.mood}" == "Both") walls.texts += 80000;
     walls.handed = Walls_Without(walls.open, Sides.Left);
-    walls.top = Walls_Has(walls, Sides.Top);
+    walls.top = Walls_Has(Sides.Top);
 }
 
 [Tick]
@@ -230,7 +230,7 @@ Sides Walls_Without(Sides from, Sides what)
     return from & ~what;
 }
 
-bool Walls_Has(Walls walls, Sides what)
+bool Walls_Has(Sides what) given (Walls walls)
 {
     return (walls.open & what) == what;
 }

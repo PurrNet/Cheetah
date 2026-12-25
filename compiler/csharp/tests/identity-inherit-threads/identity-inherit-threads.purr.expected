@@ -1,0 +1,130 @@
+settings
+{
+    title = "Threads";
+    tickRate = 50;
+    maxPlayers = 2;
+}
+
+component Bomber { }
+
+component Gear
+{
+    int power = 5;
+    int hits;
+}
+
+component Harvester
+{
+    int carried;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Unit, Transform);
+    Spawn(Harvester, Unit, Transform);
+    Spawn(Walker, Unit, Transform);
+    Spawn(Bomber, Unit, Transform);
+    Spawn(Gear);
+}
+
+component Unit
+{
+    int health = 10;
+    int seen;
+    Entity<Unit> target;
+    Entity<Gear> gear;
+}
+
+[Tick]
+system Unit_Tick(mut Unit unit, World world, without Harvester)
+{
+    Unit_Rest();
+    var other = unit.target;
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(Entity<Harvester>(other)).carried > 0) unit.seen++;
+}
+
+[Tick]
+system Harvester_Tick(mut Unit unit, World world, with Harvester)
+{
+    Harvester_Rest();
+    var other = unit.target;
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(Entity<Harvester>(other)).carried > 0) unit.seen++;
+}
+
+[Tick]
+system Unit_March(Transform transform, mut Unit unit, World world, without Walker)
+{
+    Unit_Step();
+    if (Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation)).y > 0.5) unit.seen += 10;
+}
+
+[Tick]
+system Walker_March(Transform transform, mut Unit unit, World world, with Walker)
+{
+    Walker_Step();
+    if (Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation)).y > 0.5) unit.seen += 10;
+}
+
+[Tick]
+system Unit_Look(mut Unit unit, World world, without Bomber)
+{
+    if (world.TryGet<Gear>(unit.gear, out var gear) && gear.power > 3) unit.seen += 100;
+    Unit_Hit();
+}
+
+[Tick]
+system Bomber_Look(mut Unit unit, World world, with Bomber)
+{
+    if (world.Has<Gear>(unit.gear) && world.Get<Gear>(unit.gear).power > 3) unit.seen += 100;
+    Bomber_Hit();
+}
+
+component Walker { }
+
+event(Spawned) Walker_Hang(Unit unit, World world, with Walker)
+{
+    if (world.Has<Unit>(unit.target)) this.SetParent(unit.target);
+}
+
+void Unit_Rest() given (mut Unit unit)
+{
+    unit.seen--;
+}
+
+void Harvester_Rest() given (mut Harvester harvester)
+{
+    harvester.carried--;
+}
+
+void Unit_Step() given (mut Unit unit)
+{
+    unit.seen++;
+}
+
+void Walker_Step() given (mut Transform transform)
+{
+    transform.localPosition += float3(0, 1, 0);
+}
+
+void Unit_Hit() given (mut Unit unit)
+{
+    unit.seen++;
+}
+
+void Bomber_Hit() given (Unit unit, mut World world)
+{
+    world.Edit<Gear>(Maybe(unit.gear), gear)
+    {
+        gear.hits += 1;
+    }
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

@@ -32,32 +32,23 @@ event(EarlySpawned) Kicker_Setup(with Main)
 system Kicker_Step(mut Kicker kicker, mut World world)
 {
     if (!world.Has<Ball>(kicker.Other)) return;
-    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody)
+    world.Edit<Box3D.Body>(kicker.Other, Other)
     {
-        Ball_Stop(OtherBox3DBody);
-        Ball_Kick(OtherBox3DBody, world.Get<Ball>(kicker.Other));
+        Ball_Stop() at kicker.Other;
+        Ball_Kick() at kicker.Other;
     }
     kicker.Ticks += 1;
-    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody2)
-    {
-        Ball_Kick(OtherBox3DBody2, world.Get<Ball>(kicker.Other));
-    }
+    Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
-    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody3)
-    {
-        Ball_Kick(OtherBox3DBody3, world.Get<Ball>(kicker.Other));
-    }
+    Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
-    world.Edit<Box3D.Body>(kicker.Second, SecondBox3DBody)
-    {
-        Ball_Kick(SecondBox3DBody, world.Get<Ball>(kicker.Second));
-    }
+    Ball_Kick() at kicker.Second;
     kicker.Ticks += 1;
     var hasOther = world.Has<Ball>(kicker.Other);
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), OtherBox3DBody4)
+    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
     {
-        if (hasOther) Ball_Kick(OtherBox3DBody4, world.Get<Ball>(kicker.Other));
-        if (hasOther && kicker.Ticks > 4) Ball_Kick(OtherBox3DBody4, world.Get<Ball>(kicker.Other));
+        if (hasOther) Ball_Kick() at kicker.Other;
+        if (hasOther && kicker.Ticks > 4) Ball_Kick() at kicker.Other;
     }
 }
 
@@ -65,12 +56,12 @@ system Kicker_Step(mut Kicker kicker, mut World world)
 system Kicker_Guarded(Kicker kicker, mut World world)
 {
     var OtherKicks = world.Get<Ball>(kicker.Other).Kicks;
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), OtherBox3DBody)
+    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
     {
         if (!(OtherKicks > 4))
         {
-            Ball_Kick(OtherBox3DBody, world.Get<Ball>(kicker.Other));
-            Ball_Stop(OtherBox3DBody);
+            Ball_Kick() at kicker.Other;
+            Ball_Stop() at kicker.Other;
         }
     }
 }
@@ -78,10 +69,10 @@ system Kicker_Guarded(Kicker kicker, mut World world)
 [Tick]
 system Kicker_Counted(Kicker kicker, mut World world)
 {
-    world.Edit<Ball>(Maybe(kicker.Other), Other), world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody)
+    world.Edit<Ball>(Maybe(kicker.Other), Other)
     {
-        Ball_Count(OtherBox3DBody, Other);
-        Ball_Stop(OtherBox3DBody);
+        Ball_Count() at kicker.Other with Other;
+        Ball_Stop() at kicker.Other with Other;
     }
 }
 
@@ -90,25 +81,19 @@ system Kicker_Rows(query (Ball ball) everyBall, mut World world, with Kicker)
 {
     foreach (var ball in everyBall)
     {
-        world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody)
+        world.Edit<Box3D.Body>(ball.entity, otherBall)
         {
-            Ball_Kick(otherBallBox3DBody, ball.ball);
-            Ball_Stop(otherBallBox3DBody);
+            Ball_Kick() at ball.entity;
+            Ball_Stop() at ball.entity;
         }
     }
     foreach (var ball in everyBall)
     {
-        world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody2)
-        {
-            Ball_Kick(otherBallBox3DBody2, ball.ball);
-        }
+        Ball_Kick() at ball.entity;
     }
     foreach (var ball in everyBall)
     {
-        world.Edit<Ball>(ball.entity, otherBall), world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody3)
-        {
-            Ball_Count(otherBallBox3DBody3, otherBall);
-        }
+        Ball_Count() at ball.entity;
     }
 }
 
@@ -177,40 +162,40 @@ component Sitter
 component Walker { }
 
 [Tick]
-system Runner_Tick(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, with Walker, with Runner)
+system Runner_Tick(with Walker, with Runner)
 {
-    Runner_Steer(body, character, time, physics);
+    Runner_Steer();
 }
 
 [Tick]
-system Sitter_Tick(Godot.Character3D character, mut Sitter sitter, with Walker)
+system Sitter_Tick(with Walker, with Sitter)
 {
-    Sitter_Steer(character, sitter);
+    Sitter_Steer();
 }
 
-void Ball_Stop(mut Box3D.Body body)
+void Ball_Stop() given (mut Box3D.Body body)
 {
     body.velocity = float3(0, 0, 0);
 }
 
-void Ball_Kick(mut Box3D.Body body, Ball ball)
+void Ball_Kick() given (mut Box3D.Body body, Ball ball)
 {
     body.velocity = float3(0, 1, 0) * ball.Power;
 }
 
-void Ball_Count(mut Box3D.Body body, mut Ball ball)
+void Ball_Count() given (mut Box3D.Body body, mut Ball ball)
 {
-    Ball_Kick(body, ball);
+    Ball_Kick();
     ball.Kicks += 1;
 }
 
-void Runner_Steer(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+void Runner_Steer() given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
 {
     character.velocity = float3(1, 0, 0);
     Godot.MoveAndSlide(physics, body, character, time.dt);
 }
 
-void Sitter_Steer(Godot.Character3D character, mut Sitter sitter)
+void Sitter_Steer() given (Godot.Character3D character, mut Sitter sitter)
 {
     sitter.Down = character.onFloor;
 }

@@ -48,30 +48,30 @@ system Squads_Tick(mut Squads squads)
     if (squads.units.count < 6) squads.units.Add(Unit { id = squads.ticks });
     {
         mut var taken = squads.units[0];
-        Squads_Hit(squads, taken, 3);
+        Squads_Hit(taken, 3);
         squads.units[0] = taken;
     }
     {
         mut var taken = squads.units[squads.ticks % squads.units.count];
-        Squads_Hit(squads, taken, squads.ticks % 4);
+        Squads_Hit(taken, squads.ticks % 4);
         squads.units[squads.ticks % squads.units.count] = taken;
     }
     {
         mut var taken = squads.guards[squads.ticks % 2];
-        Squads_Hit(squads, taken, 2);
+        Squads_Hit(taken, 2);
         squads.guards[squads.ticks % 2] = taken;
     }
-    Squads_Hit(squads, squads.boss, 5);
+    Squads_Hit(squads.boss, 5);
     for (int unitAt = 0; unitAt < squads.units.count; unitAt++)
     {
         mut var unit = squads.units[unitAt];
-        Squads_Hurt(squads, unit, unit.id % 3);
+        Squads_Hurt(unit, unit.id % 3);
         squads.units[unitAt] = unit;
     }
     for (int i = 0; i < squads.guards.count; i++)
     {
         mut var taken = squads.guards[i];
-        Squads_Pass(squads, taken);
+        Squads_Pass(taken);
         squads.guards[i] = taken;
     }
     mut int weakAt = -1;
@@ -84,12 +84,12 @@ system Squads_Tick(mut Squads squads)
     if (weakAt >= 0)
     {
         mut var weak = squads.units[weakAt];
-        Squads_Hit(squads, weak, 1);
+        Squads_Hit(weak, 1);
         squads.units[weakAt] = weak;
     }
     {
         mut var taken = squads.units[squads.units.count - 1];
-        Squads_Pass(squads, taken);
+        Squads_Pass(taken);
         squads.units[squads.units.count - 1] = taken;
     }
     squads.seen = (squads.seen * 5 + squads.units[0].hits.count + squads.units[0].hits[0]) % 10007;
@@ -112,35 +112,35 @@ struct Unit
     }
 }
 
-void Squads_Hit(mut Squads squads, mut Unit unit, int amount)
+void Squads_Hit(mut Unit unit, int amount) given (mut Squads squads)
 {
     mut int amount2 = amount;
     if (squads.Raging) amount2++;
-    Squads_Hurt(squads, unit, amount2);
+    Squads_Hurt(unit, amount2);
     unit.rage += squads.Alive;
 }
 
-void Squads_Hurt(mut Squads squads, mut Unit unit, int amount)
+void Squads_Hurt(mut Unit unit, int amount) given (mut Squads squads)
 {
     unit.hp -= amount;
     unit.Note(amount);
     squads.dealt += amount;
-    if (unit.hp < 0) Squads_Revive(squads, unit);
+    if (unit.hp < 0) Squads_Revive(unit);
 }
 
-void Squads_Pass(mut Squads squads, mut Unit unit)
+void Squads_Pass(mut Unit unit) given (mut Squads squads)
 {
     squads.turn++;
     unit.rage = unit.rage % 50 + squads.turn % 4;
 }
 
-void Squads_Revive(mut Squads squads, mut Unit unit)
+void Squads_Revive(mut Unit unit) given (mut Squads squads)
 {
-    unit.hp = 20 + Squads_Bonus(squads, unit);
+    unit.hp = 20 + Squads_Bonus(unit);
     squads.healed++;
 }
 
-int Squads_Bonus(Squads squads, Unit unit)
+int Squads_Bonus(Unit unit) given (Squads squads)
 {
     return unit.id % 3 + squads.turn % 2;
 }

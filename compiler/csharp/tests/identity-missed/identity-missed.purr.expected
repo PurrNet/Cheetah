@@ -54,27 +54,19 @@ system Seeker_Changes(Seeker seeker, mut World world)
 [Tick]
 system Seeker_Calls(Seeker seeker, mut World world)
 {
-    world.Edit<Health>(seeker.target, target)
-    {
-        Health_Hurt(target, 2);
-    }
+    Health_Hurt(2) at seeker.target;
 }
 
 [Tick]
 system Seeker_Gives(mut Seeker seeker, mut World world)
 {
-    mut int take = default;
-    world.Edit<Health>(seeker.target, target)
-    {
-        take = Health_Take(target, 1);
-    }
-    seeker.taken = take;
+    seeker.taken = (Health_Take(1) at seeker.target);
 }
 
 [Tick]
 system Seeker_Peeks(mut Seeker seeker, World world)
 {
-    seeker.peeked = Health_Peek(world.Get<Health>(seeker.target), 3);
+    seeker.peeked = (Health_Peek(3) at seeker.target);
 }
 
 [Tick]
@@ -119,7 +111,7 @@ system Seeker_Moved(mut Seeker seeker, World world)
 [Tick]
 system Seeker_CallsHelper(mut Seeker seeker, World world)
 {
-    Seeker_Help(seeker, world);
+    Seeker_Help();
 }
 
 [Tick]
@@ -203,7 +195,7 @@ system Seeker_GuardOr(Seeker seeker, mut World world)
     {
         if (!(target.hp <= 0))
         {
-            Health_Hurt(target, 1);
+            Health_Hurt(1) at seeker.target with target;
         }
     }
 }
@@ -214,10 +206,7 @@ system Seeker_Inside(mut Seeker seeker, mut World world)
     if (world.Has<Health>(seeker.target))
     {
         seeker.read = world.Get<Health>(seeker.target).hp;
-        world.Edit<Health>(seeker.target, target)
-        {
-            Health_Hurt(target, 1);
-        }
+        Health_Hurt(1) at seeker.target;
     }
 }
 
@@ -256,10 +245,7 @@ system Seeker_Choice(mut Seeker seeker, World world)
 system Seeker_Maybe(mut Seeker seeker, mut World world)
 {
     seeker.read = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1);
-    world.Edit<Health>(Maybe(seeker.target), target)
-    {
-        Health_Hurt(target, 1);
-    }
+    Health_Hurt(1) at Maybe(seeker.target);
 }
 
 [Tick]
@@ -302,7 +288,7 @@ system Seeker_PreviousTested(mut Seeker seeker, World world)
 [Tick]
 system Seeker_CallsTested(mut Seeker seeker, World world)
 {
-    if (world.Has<Health>(seeker.target)) Seeker_Tested(seeker, world);
+    if (world.Has<Health>(seeker.target)) Seeker_Tested();
 }
 
 scene Main { }
@@ -313,28 +299,28 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Seeker { target = prey });
 }
 
-void Health_Hurt(mut Health health, int by)
+void Health_Hurt(int by) given (mut Health health)
 {
     health.hp -= by;
 }
 
-int Health_Take(mut Health health, int by)
+int Health_Take(int by) given (mut Health health)
 {
     health.hp -= by;
     return health.hp;
 }
 
-int Health_Peek(Health health, int more)
+int Health_Peek(int more) given (Health health)
 {
     return health.hp + more;
 }
 
-void Seeker_Help(mut Seeker seeker, World world)
+void Seeker_Help() given (mut Seeker seeker, World world)
 {
     seeker.kept = world.Get<Health>(seeker.target).hp;
 }
 
-void Seeker_Tested(mut Seeker seeker, World world)
+void Seeker_Tested() given (mut Seeker seeker, World world)
 {
     seeker.kept = world.Get<Health>(seeker.target).hp;
 }

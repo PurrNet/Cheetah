@@ -27,7 +27,7 @@ event(EarlySpawned) Guard_Setup(with Main)
 [Tick]
 system Guard_Think(mut Guard guard, Time time)
 {
-    Guard_Machine_Run(guard, time, this);
+    Guard_Machine_Run();
 }
 
 [Each]
@@ -43,41 +43,41 @@ enum State
     Attack,
 }
 
-void Guard_Patrol(mut Guard guard)
+void Guard_Patrol() given (mut Guard guard)
 {
     guard.Steps += 1;
     if (guard.SeesTarget) guard.state = State.Chase;
 }
 
-void Guard_Shout(mut Guard guard)
+void Guard_Shout() given (mut Guard guard)
 {
     guard.Shouts += 1;
 }
 
-void Guard_Chase(mut Guard guard, Time time, Entity self)
+void Guard_Chase() given (mut Guard guard, Time time, Entity self)
 {
     guard.Speed += 1;
     if (guard.purrMachine_Machine.TicksIn(time.tick) >= 30) guard.state = State.Attack;
 }
 
-void Guard_Calm(mut Guard guard)
+void Guard_Calm() given (mut Guard guard)
 {
     guard.Speed = 0;
 }
 
-void Guard_Swing(mut Guard guard)
+void Guard_Swing() given (mut Guard guard)
 {
     guard.Swings += 1;
     if (guard.Swings % 10 == 0) Send(Alarm { });
     if (!guard.SeesTarget) guard.state = State.Patrol;
 }
 
-void Guard_Machine_Run(mut Guard purrSelf, Time purrTime, Entity purrEntity)
+void Guard_Machine_Run() given (mut Guard purrSelf, Time purrTime)
 {
     machine (purrSelf.purrMachine_Machine, purrSelf.state, purrTime.tick)
     {
-        case State.Patrol: simulate Guard_Patrol(purrSelf);
-        case State.Chase: enter Guard_Shout(purrSelf); simulate Guard_Chase(purrSelf, purrTime, purrEntity); exit Guard_Calm(purrSelf);
-        case State.Attack: simulate Guard_Swing(purrSelf);
+        case State.Patrol: simulate Guard_Patrol();
+        case State.Chase: enter Guard_Shout(); simulate Guard_Chase(); exit Guard_Calm();
+        case State.Attack: simulate Guard_Swing();
     }
 }

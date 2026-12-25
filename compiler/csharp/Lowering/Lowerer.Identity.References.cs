@@ -34,7 +34,7 @@ namespace PurrNet.Cheetah.CSharp
             public ISymbol Variable;            // Lookup, Edited, Found; and a FindAll row the loop changes, a reference
             public ExpressionSyntax Entity;     // Reference: the C# that names the entity. Row: `row.field`
             public bool Previous;               // As the tick started: `.Previous()`
-            public bool Beside;                 // Reference: what is changed is a Godot node's body or the like, by a method of `Type`
+            public string Beside;               // Reference: what is changed is a Godot node's body or the like, by a method of `Type`: its Purr type
             public bool OfOwn;                  // Reference: of the code's own entity, a component beside one it looked up (WeightHeld2D)
         }
 
@@ -71,15 +71,12 @@ namespace PurrNet.Cheetah.CSharp
         {
             public Held Of;
             public string Key, Name, Entity;
-            public bool Reads;                  // Nothing in the block changes `Of`'s own component: it is of the ones beside it
+            public bool Reads;                  // Nothing in the block changes `Of`'s own component: it is of the one beside it
             public bool Hoist;
 
             public bool Several;                // More than one statement: a read of another place keeps its turn
             public bool Worked;                 // A value was worked out before it, in the row
             public HashSet<ISymbol> Locals;
-            // Other components of the same entity a call in the block changes (Identity.Entities, Beyond): each an Edit
-            // listed with this one, by its Purr type and the name the block has it under
-            public readonly List<KeyValuePair<string, string>> Beside = new List<KeyValuePair<string, string>>();
             public readonly List<string> Hoists = new List<string>();
             public readonly Dictionary<string, string> Hoisted = new Dictionary<string, string>(StringComparer.Ordinal);
         }
@@ -723,14 +720,14 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The Edit a change `WriteOf` gave is made in, if one is being written
-        Editing ChangingOf(Held held) => held != null && held.Beside ? EntityEditing(held) : EditingOf(held);
+        Editing ChangingOf(Held held) => held?.Beside != null ? EntityEditing(held) : EditingOf(held);
 
         // Whether the statements change only what is beside the component of a Godot node's class (`ball.Stop();`, which
         // sets its velocity): the Edit is of that alone, and what a method reads of the class is read through the World
         bool ChangesBeside(Held held, IReadOnlyList<SyntaxNode> region) =>
-            held.Beside && !region.SelectMany(n => n.DescendantNodesAndSelf()).OfType<ExpressionSyntax>().Any(e =>
+            held.Beside != null && !region.SelectMany(n => n.DescendantNodesAndSelf()).OfType<ExpressionSyntax>().Any(e =>
                 (e is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method ? CallWrites(call, method).Select(w => w.Held) : new[] { WriteOf(e) })
-                .Any(w => w != null && !w.Beside && SameKey(w, held)));
+                .Any(w => w != null && w.Beside == null && SameKey(w, held)));
 
         string Fresh(string wanted)
         {
@@ -780,6 +777,8 @@ namespace PurrNet.Cheetah.CSharp
         string EntityText(ExpressionSyntax e)
         {
             e = Strip(e);
+            if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
+                return kept;
             if (IsSimulatedInterface(model.GetTypeInfo(e).Type))
                 return InterfaceEntity(e);
             if (PhysicsEntityText(e) is string physical)
@@ -1263,17 +1262,27 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "if (!" + TheWorld(region[0]) + ".Has<" + TypeText(held) + ">(" + entity + ")) " + leave + ";");
             foreach (var read in edit.Hoists)
                 Line(depth, read);
-            var edits = new List<string>();
             string maybe = asked && !(leave != null && edit.Worked) ? "Maybe(" + entity + ")" : entity;
-            if (!edit.Reads)
-                edits.Add(TheWorld(region[0]) + ".Edit<" + TypeText(held) + ">(" + maybe + ", " + edit.Name + ")");
-            foreach (var b in edit.Beside)
-                edits.Add(TheWorld(region[0]) + ".Edit<" + b.Key + ">(" + (edits.Count == 0 ? maybe : entity) + ", " + b.Value + ")");
-            Line(depth, string.Join(", ", edits));
+            if (lines.Count == 1 && AloneAt(lines[0].Text, edit, maybe) is string alone)
+            {
+                lines[0].Text = alone;
+                Replay(lines, 1);
+                return edit.Worked;
+            }
+            Line(depth, TheWorld(region[0]) + ".Edit<" + (edit.Reads ? held.Beside : TypeText(held)) + ">(" + maybe + ", " + edit.Name + ")");
             Line(depth, "{");
             Replay(lines, 0);
             Line(depth, "}");
             return edit.Worked;
+        }
+
+        // A block that is one call for the entity (`target.Hit(2);`) needs no Edit written: the call `at` it is one
+        static string AloneAt(string line, Editing edit, string maybe)
+        {
+            foreach (var end in new[] { " at " + edit.Entity + ";", " at " + edit.Entity + " with " + edit.Name + ";" })
+                if (line.EndsWith(end, StringComparison.Ordinal) && !NamePlaces(line.Substring(0, line.Length - end.Length), edit.Name).Any())
+                    return line.Substring(0, line.Length - end.Length) + " at " + maybe + ";";
+            return null;
         }
 
         void Replay(List<Captured> lines, int shallower)
@@ -1832,8 +1841,11 @@ namespace PurrNet.Cheetah.CSharp
             type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && !f.IsConst && (f.Type.SpecialType == SpecialType.System_String || IsShared(f.Type)
                 || IsPurr(f.Type, "Grid2") || IsPurr(f.Type, "Grid3")));
 
+        readonly HashSet<(IMethodSymbol, ITypeSymbol)> costsSaid = new HashSet<(IMethodSymbol, ITypeSymbol)>();
+
         // An Edit Purr can't put off keeps its method on one thread: said where the Edit is, with what to write.
-        void Costs(Held held, IReadOnlyList<SyntaxNode> region)
+        // For calls inside expressions (`inline`), once for all of a method's that change one type.
+        void Costs(Held held, IReadOnlyList<SyntaxNode> region, bool inline = false)
         {
             if (!Threaded)
                 return;
@@ -1851,15 +1863,16 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             string type = held.Type.Name;
-            if (code.Self != null && Same(code.Self.Type, held.Type) && code.Self.Use != Access.None)
+            bool said = inline && !costsSaid.Add((code.Method, held.Type));
+            if (!said && code.Self != null && Same(code.Self.Type, held.Type) && code.Self.Use != Access.None)
                 ReportThread(at, "PCS0906", $"Changing another entity's `{type}` from a `{type}` method keeps `{method}` on one thread. Send that entity an event (`{held.Entity}.{EntityWord}.Send(new ...)`) and change the fields in `{type}`'s own `[On<T>]` method.");
-            else if (HoldsShared(held.Type))
+            else if (!said && HoldsShared(held.Type))
                 ReportThread(at, "PCS0905", $"`{type}` holds text, a list or a grid, so changing it through a reference keeps `{method}` on one thread. Move the fields this changes into a separate identity that holds only numbers, vectors and entities.");
             foreach (var call in region.SelectMany(n => n.DescendantNodesAndSelf()).OfType<InvocationExpressionSyntax>())
             {
-                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called) || !ChangesItsOwn(called) || !(Known((called.ReducedFrom ?? called).OriginalDefinition) is Facts callee))
+                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called) || !(ChangesItsOwn(called) || OfTasks(called)) || !(Known((called.ReducedFrom ?? called).OriginalDefinition) is Facts callee))
                     continue;
-                if (callee.World != Access.None || callee.Entity)
+                if (callee.World != Access.None || callee.Entity || callee.Placed && callee.Transform == Access.Read && !OfTasks(called))
                     ReportThread(call, "PCS0904", $"`{called.Name}` does more than change its own fields, so calling it for another entity keeps `{method}` on one thread. Keep only the changes to `{type}`'s fields in it, or send the entity an event.");
             }
         }
@@ -1920,7 +1933,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether every entity the code runs for has the class: its own, or one it uses with no test.
         bool OwnHas(INamedTypeSymbol type) =>
-            code.Self != null && Same(code.Self.Type, type) || code.Components.Any(b => b.Parameter == null && Same(b.Type, type));
+            RunsAny(f => f.Self != null && Same(f.Self.Type, type) || f.Components.Any(b => b.Parameter == null && Same(b.Type, type)));
 
         // A read, through a reference, of a component the method also changes: its own entity's (another thread may
         // be changing the one it reads), or one through a reference (Purr can't put that change off). A test of
@@ -1937,8 +1950,9 @@ namespace PurrNet.Cheetah.CSharp
                 : IsBesideBody(held.Type) ? "PurrRigidbody" : (held.Of ?? held.Type).Name;
             string name = held.Variable?.Name ?? held.Entity?.ToString() ?? type;
             bool own = held.Transform
-                ? code.Transform == Access.Write
-                : code.Self != null && Same(code.Self.Type, held.Type) && code.Self.Use == Access.Write || code.Components.Any(b => Same(b.Type, held.Type) && b.Use == Access.Write);
+                ? MovesItself
+                : RunsAny(f => f.Self != null && Same(f.Self.Type, held.Type) && f.Self.Use == Access.Write
+                    || f.Components.Any(b => Same(b.Type, held.Type) && b.Use == Access.Write && (f == code || b.Parameter == null || f.Entry)));
             string what = held.Transform ? "transform" : type;
             // Whose the read is decides it. A reference that says a class the code's own entity has reads the
             // code's own kind, and one that says nothing (a GameObject, a Transform) reads any entity: the method is

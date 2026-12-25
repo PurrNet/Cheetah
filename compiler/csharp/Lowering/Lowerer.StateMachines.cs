@@ -292,9 +292,7 @@ namespace PurrNet.Cheetah.CSharp
                     info.Used = true; // only a machine that runs has a Run of its own written
                     foreach (var leaf in info.Leaves)
                         Reach(leaf);
-                    var args = new List<string> { self, code.TimeName };
-                    args.AddRange(LeafUnionArgs(StateMachineUnion(info), call));
-                    return StateMachineName(info, info.RunName) + "(" + string.Join(", ", args) + ")";
+                    return StateMachineName(info, info.RunName) + "()";
                 }
                 case "Restart":
                     return self + "." + info.MachineField + ".Restart()";
@@ -302,14 +300,6 @@ namespace PurrNet.Cheetah.CSharp
                     return self + "." + info.MachineField + ".TicksIn(" + code.TimeName + ".tick)";
             }
             return null;
-        }
-
-        // What every state's methods need, and the object's own component to change, whatever they need of it
-        BehaviorLeafUnion StateMachineUnion(StateMachineInfo info)
-        {
-            var u = ComputeLeafUnion(info.Leaves);
-            u.SelfUse = Access.None; // handed first, as `mut`
-            return u;
         }
 
         string StateMachineName(StateMachineInfo info, string name)
@@ -326,12 +316,10 @@ namespace PurrNet.Cheetah.CSharp
                 Into(SpaceOf(info.Field.ContainingType));
                 Reach(info.StateType);
                 string stateType = Reference(info.StateType);
-                var frame = LeafFrameOf(StateMachineUnion(info), info.AgentType,
-                    new List<string> { "mut " + ComponentName(info.AgentType) + " purrSelf", "Time purrTime" });
                 if (output.Length > 0) output.Append('\n');
                 var declared = info.Field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
                 From(declared);
-                Line(0, $"void {info.RunName}({string.Join(", ", frame.Params)})");
+                Line(0, $"void {info.RunName}()" + RunnerGiven(info.AgentType, info.Leaves));
                 Line(0, "{");
                 Line(1, $"machine (purrSelf.{info.MachineField}, purrSelf.{info.StateField.Name}, purrTime.tick)");
                 Line(1, "{");
@@ -339,9 +327,9 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     From(state.At);
                     string line = $"case {stateType}.{state.Member.Name}:";
-                    if (state.Enter != null) line += " enter " + LeafCall(state.Enter, frame) + ";";
-                    if (state.Simulate != null) line += " simulate " + LeafCall(state.Simulate, frame) + ";";
-                    if (state.Exit != null) line += " exit " + LeafCall(state.Exit, frame) + ";";
+                    if (state.Enter != null) line += " enter " + LeafCall(state.Enter) + ";";
+                    if (state.Simulate != null) line += " simulate " + LeafCall(state.Simulate) + ";";
+                    if (state.Exit != null) line += " exit " + LeafCall(state.Exit) + ";";
                     Line(2, line);
                 }
                 From(declared);

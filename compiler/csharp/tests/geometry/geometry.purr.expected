@@ -27,7 +27,7 @@ system ProceduralGround_ResetMesh(ProceduralGround mine, mut Box3D.MeshCollider 
 [Tick]
 system ProceduralGround_ClearNext(ProceduralGround proceduralGround, mut World world)
 {
-    if (proceduralGround.Triangles < 0 && world.Has<ProceduralGround>(proceduralGround.Next)) ProceduralGround_Flatten(world, proceduralGround.Next);
+    if (proceduralGround.Triangles < 0 && world.Has<ProceduralGround>(proceduralGround.Next)) ProceduralGround_Flatten(proceduralGround.Next);
 }
 
 event(Spawned) ProceduralGround_Build(mut ProceduralGround proceduralGround, mut Box3D.MeshCollider purrMeshCollider)
@@ -49,7 +49,7 @@ event(Spawned) ProceduralGround_Build(mut ProceduralGround proceduralGround, mut
     }
 }
 
-void ProceduralGround_Flatten(mut World world, Entity<ProceduralGround> other)
+void ProceduralGround_Flatten(Entity<ProceduralGround> other) given (mut World world)
 {
     world.Edit<Box3D.MeshCollider>(other, purrMc) { PurrClearMeshCollider(purrMc); }
 }

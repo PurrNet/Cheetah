@@ -141,8 +141,8 @@ system Sweeper_Sweep(Transform transform, mut Sweeper sweeper, Box3D.Physics phy
         sweeper.facing = ball.normal;
     }
     if (UnityBoxCast(physics, transform.position, float3(1, 1, 1) * 0.5, float3(0, 0, 1), quaternion.identity, 20.0, -5, true, out UnityRaycastHit block)) sweeper.box = block.distance;
-    Sweeper_Pill(transform, sweeper, physics);
-    Sweeper_FromInside(sweeper, physics);
+    Sweeper_Pill();
+    Sweeper_FromInside();
 }
 
 component Target
@@ -188,14 +188,14 @@ system Watcher_Watch(Transform transform, mut Watcher watcher, Box3D.Physics phy
     }
 }
 
-void Sweeper_Pill(Transform transform, mut Sweeper sweeper, Box3D.Physics physics)
+void Sweeper_Pill() given (Transform transform, mut Sweeper sweeper, Box3D.Physics physics)
 {
     var top = transform.position + float3(0, 1, 0) * 0.5;
     if (UnityCapsuleCast(physics, transform.position - float3(0, 1, 0) * 0.5, top, 0.25, float3(0, 0, 1), 20.0, -5, true, out UnityRaycastHit pill)) sweeper.capsule = pill.distance;
     sweeper.walls = UnityBoxCastAll(physics, transform.position, float3(1, 1, 1) * 0.5, float3(0, 0, 1), quaternion.identity, 20.0, -5, true).count + UnityCapsuleCastAll(physics, transform.position - float3(0, 1, 0) * 0.5, top, 0.25, float3(0, 0, 1), 20.0, -5, true).count;
 }
 
-void Sweeper_FromInside(mut Sweeper sweeper, Box3D.Physics physics)
+void Sweeper_FromInside() given (mut Sweeper sweeper, Box3D.Physics physics)
 {
     var low = float3(0, 0.75, 0);
     sweeper.passedStart = !UnitySphereCast(physics, UnityRay { origin = low, direction = UnityVector3Normalized(float3(1, 0, 0)) }, 0.5, 3.0, -5, true, out _);

@@ -1,36 +1,36 @@
 nearest ann, 10, sum 220
 best has 10, 1
-bob' 10 shield 5 marks 1 at 13.527 1.187
-dee' 4 shield 5 marks 1 at 10.000 7.000
-ann 9 shield 5 marks 1 at 11.000 0.000
-cid 9 shield 5 marks 1 at -3.000 1.000
+bob' 10 shield 4 marks 1 at 13.527 1.187
+dee' 4 shield 4 marks 1 at 10.000 7.000
+ann 9 shield 4 marks 1 at 11.000 0.000
+cid 9 shield 4 marks 1 at -3.000 1.000
 post at 6.0
 4 of 4 read the same
 ends 1111
-nearest ann, 9, sum 251
+nearest ann, 9, sum 233
 best has 9, 1
-bob'' 10 shield 2 marks 3 at 15.527 1.187
-dee'' -2 shield 2 marks 3 at 13.000 7.000
-ann' 8 shield 2 marks 3 at 12.000 0.000
-cid' 8 shield 2 marks 3 at -1.000 1.000
+bob'' 10 shield 1 marks 3 at 15.527 1.187
+dee'' -2 shield 1 marks 3 at 13.000 7.000
+ann' 8 shield 1 marks 3 at 12.000 0.000
+cid' 8 shield 1 marks 3 at -1.000 1.000
 post at 12.0
 4 of 4 read the same
 ends 1111
 cid' counts 24, 24
-nearest ann', 8, sum 255
+nearest ann', 8, sum 223
 best has 8, 1
-bob''' 10 shield -2 marks 4 at 17.527 1.187
-dee''' -8 shield -2 marks 4 at 16.000 7.000
-ann' 7 shield -2 marks 4 at 13.000 0.000
-cid' 7 shield -2 marks 4 at 1.000 1.000
+bob''' 10 shield -3 marks 4 at 17.527 1.187
+dee''' -8 shield -3 marks 4 at 16.000 7.000
+ann' 7 shield -3 marks 4 at 13.000 0.000
+cid' 7 shield -3 marks 4 at 1.000 1.000
 post at 24.0
 4 of 4 read the same
-nearest ann', 7, sum 247
+nearest ann', 7, sum 201
 best has 7, 1
-bob'''' 10 shield -6 marks 5 at 19.527 1.187
-dee'''' -14 shield -6 marks 5 at 19.000 7.000
-ann'' 6 shield -6 marks 5 at 14.000 0.000
-cid'' 6 shield -6 marks 5 at 3.000 1.000
+bob'''' 10 shield -8 marks 5 at 19.527 1.187
+dee'''' -14 shield -8 marks 5 at 19.000 7.000
+ann'' 6 shield -8 marks 5 at 14.000 0.000
+cid'' 6 shield -8 marks 5 at 3.000 1.000
 post at 48.0
 4 of 4 read the same
 bob'''' of 1 hears 7 at 19.53
@@ -40,5 +40,5 @@ cid'' of 2 hears 7 at 3.00
 rung 7, bob'''' has 10
 rung 7, dee'''' has -14
 rung 7, ann'' has 6
-rung 7, cid'' has 6
+rung 7, cid'' has -1
 4 of them

@@ -27,6 +27,8 @@ static uint64_t left(const purr_world *w)
         h = PUT_OFF_MIX(h, health.hits);
         h = PUT_OFF_MIX(h, health.last);
         h = PUT_OFF_MIX(h, health.teller);
+        h = PUT_OFF_MIX(h, health.placed);
+        h = PUT_OFF_MIX(h, health.beside);
     }
     h = PUT_OFF_MIX(h, w->Tally.value);
     h = PUT_OFF_MIX(h, w->Tally.marks);
@@ -52,6 +54,8 @@ static void did(const purr_world *w)
         PURR_CHECK(purr_entity_alive(&w->entities, health.last) && purr_has_Lead(w, health.last));
         PURR_CHECK(purr_entity_equal(purr_get_Gun(w, health.last).target, slot));
         PURR_CHECK(purr_entity_equal(health.teller, health.last));
+        PURR_CHECK(purr_entity_equal(health.placed, slot));
+        PURR_CHECK(purr_entity_equal(health.beside, w->Board.slots.at[(i + 2) % 16]));
     }
     PURR_CHECK(gone == 2 && with_health == 12);
     PURR_CHECK(purr_entity_alive(&w->entities, w->Tally.last) && purr_get_Gun(w, w->Tally.last).id == GUNS - 1);
@@ -64,9 +68,9 @@ PURR_TEST(put_off_statements_handed_a_rows_component_are_one_threads)
 {
     const uint32_t logged = put_off_fakes(&game);
 #ifndef PURR_PUT_OFF_IN_ORDER
-    // An entry for each put-off statement of each row: Owner's, Through's and Method's one, Sum's three, and one
-    // for each of the query's rows of each entity Rows runs for
-    PURR_CHECK(logged == (uint32_t)PUT_OFF_TICKS_ON_THREADS * (uint32_t)(3 * GUNS + 3 * GUNS + SCOUTS * LEADS));
+    // An entry for each put-off statement of each row: Owner's, Through's, Method's and Read's one, Sum's three, and
+    // one for each of the query's rows of each entity Rows runs for
+    PURR_CHECK(logged == (uint32_t)PUT_OFF_TICKS_ON_THREADS * (uint32_t)(4 * GUNS + 3 * GUNS + SCOUTS * LEADS));
 #else
     (void)logged;
 #endif

@@ -22,9 +22,9 @@ component Meeter
     float under;
 }
 
-event(Spawned) Meeter_OnSpawned(Transform transform, mut Meeter meeter, Box3D.Physics physics, mut World world)
+event(Spawned) Meeter_OnSpawned(Transform transform, mut Meeter meeter, mut World world)
 {
-    Meeter_Later(transform, meeter, physics, world);
+    Meeter_Later();
     this.Send(Meeter_Check_Invoked { seconds = 0.2 });
 }
 
@@ -32,7 +32,7 @@ event(Spawned) Meeter_OnSpawned(Transform transform, mut Meeter meeter, Box3D.Ph
 system Meeter_Look(Transform transform, mut Meeter meeter, Box3D.Physics physics, World world)
 {
     meeter.age++;
-    if (Meeter_Grounded(transform, physics)) meeter.grounded++;
+    if (Meeter_Grounded()) meeter.grounded++;
     meeter.near = UnityOverlapSphere(physics, transform.position, 4.0, -1, true).count;
     mut int count = 0;
     foreach (var c in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
@@ -46,7 +46,7 @@ system Meeter_Look(Transform transform, mut Meeter meeter, Box3D.Physics physics
 system Meeter_Push(Transform transform, mut Meeter meeter, Box3D.Physics physics, Devices devices, with Owner)
 {
     if (devices.keyboard.space.pressed && UnityCheckSphere(physics, transform.position, 1.0, -5, true)) meeter.pushed++;
-    Meeter_Held(transform, meeter, physics, devices);
+    Meeter_Held();
 }
 
 scene Main { }
@@ -63,7 +63,7 @@ event(PlayerJoined joined) Rules_AddPlayer()
     Spawn(Meeter, Transform { localPosition = float3(2, 3, 0) }, Owner { player = joined.player });
 }
 
-async void Meeter_Later(Transform transform, mut Meeter meeter, Box3D.Physics physics, mut World world)
+async void Meeter_Later() given (Transform transform, mut Meeter meeter, Box3D.Physics physics, mut World world)
 {
     await Wait.Seconds(0.1);
     if (UnityCheckSphere(physics, transform.position, 4.0, -5, true)) meeter.later = meeter.age;
@@ -78,7 +78,7 @@ async void Meeter_Later(Transform transform, mut Meeter meeter, Box3D.Physics ph
     }
 }
 
-void Meeter_Check(Transform transform, mut Meeter meeter, Box3D.Physics physics)
+void Meeter_Check() given (Transform transform, mut Meeter meeter, Box3D.Physics physics)
 {
     if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out UnityRaycastHit hit))
     {
@@ -87,12 +87,12 @@ void Meeter_Check(Transform transform, mut Meeter meeter, Box3D.Physics physics)
     }
 }
 
-bool Meeter_Grounded(Transform transform, Box3D.Physics physics)
+bool Meeter_Grounded() given (Transform transform, Box3D.Physics physics)
 {
     return UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out _);
 }
 
-void Meeter_Held(Transform transform, mut Meeter meeter, Box3D.Physics physics, Devices devices)
+void Meeter_Held() given (Transform transform, mut Meeter meeter, Box3D.Physics physics, Devices devices)
 {
     if (devices.keyboard.e.down && UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out _)) meeter.pushed += 10;
 }
@@ -102,10 +102,10 @@ event Meeter_Check_Invoked
     float seconds;
 }
 
-async event(Meeter_Check_Invoked invoked) Meeter_Check_Invoke(Transform transform, mut Meeter meeter, Box3D.Physics physics)
+async event(Meeter_Check_Invoked invoked) Meeter_Check_Invoke(with Meeter)
 {
     await Wait.Seconds(invoked.seconds);
-    Meeter_Check(transform, meeter, physics);
+    Meeter_Check();
 }
 
 // Unity's Physics.CheckSphere: whether a collider is in the sphere or touches it.

@@ -10,39 +10,39 @@ component Lamp
 }
 
 [Tick]
-system Lamp__look(Lamp lamp, mut World world)
+system Lamp__look(Lamp lamp)
 {
-    if (Lamp_on_two(world.Get<Godot.Layers>(lamp.other)))
+    if ((Lamp_on_two() at lamp.other))
     {
-        Godot.Call_Lamp_wave(world, lamp.other);
-        Godot.Call_Lamp_hide_from_two(world, lamp.other);
+        Lamp_wave() at lamp.other;
+        Lamp_hide_from_two() at lamp.other;
     }
 }
 
-bool Lamp_on_two(Godot.Layers layers)
+bool Lamp_on_two() given (Godot.Layers layers)
 {
     return ((layers.layer & 0x2) != 0) || int(layers.mask) == 3;
 }
 
-void Lamp_hide_from_two(mut Godot.Layers layers, mut Box3D.CollisionFilter filter)
+void Lamp_hide_from_two() given (mut Godot.Layers layers, mut Box3D.CollisionFilter filter)
 {
     layers.layer = layers.layer & ~0x2;
     Godot.SetFilter(filter, layers.layer, layers.mask, false);
 }
 
-void Lamp_wave(mut Animator.Animated anim)
+void Lamp_wave() given (mut Animator.Animated anim)
 {
     Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 2050359991), 1.0);
 }
 
-bool Lamp_waving(Animator.Animated anim)
+bool Lamp_waving() given (Animator.Animated anim)
 {
     return Animator.InTransition(anim, 0);
 }
 
-bool Lamp_both(Lamp lamp, World world)
+bool Lamp_both() given (Lamp lamp)
 {
-    return Lamp_waving(world.Get<Animator.Animated>(lamp.other));
+    return (Lamp_waving() at lamp.other);
 }
 
 component Seer
@@ -53,18 +53,18 @@ component Seer
 }
 
 [Tick]
-system Seer__look(mut Seer seer, mut World world, Chunks.Streaming chunksStreaming)
+system Seer__look(mut Seer seer)
 {
-    seer.size = Seer_chunk_size(chunksStreaming);
-    seer.hits += Godot.Call_Seer_many(world, seer.other, chunksStreaming);
+    seer.size = (Seer_chunk_size() at seer.other);
+    seer.hits += (Seer_many() at seer.other);
 }
 
-float Seer_chunk_size(Chunks.Streaming chunksStreaming)
+float Seer_chunk_size() given (Chunks.Streaming chunksStreaming)
 {
     return chunksStreaming.size;
 }
 
-int Seer_many(mut Seer seer, Chunks.Streaming chunksStreaming)
+int Seer_many() given (mut Seer seer, Chunks.Streaming chunksStreaming)
 {
     seer.hits += 1;
     return seer.hits + int(chunksStreaming.size) + Random.NextInt(0, 3 + 1);
@@ -77,33 +77,33 @@ component Walker
 }
 
 [Tick]
-system Walker__walk(mut Walker walker, mut Box3D.Body body, mut Godot.Character3D character, Time time, mut World world, Box3D.Physics physics)
+system Walker__walk(mut Walker walker, mut Box3D.Body body, mut Godot.Character3D character, Time time, World world, Box3D.Physics physics)
 {
     float _delta = time.delta;
     character.velocity.y -= 9.8 * _delta;
     Godot.MoveAndSlide(physics, body, character, time.dt);
-    if (Walker_is_falling(world.Get<Godot.Character3D>(walker.partner)))
+    if ((Walker_is_falling() at walker.partner))
     {
-        Godot.Call_Walker_stop(world, walker.partner);
+        Walker_stop() at walker.partner;
     }
     if (!world.Exists(walker.partner))
     {
         walker.pushes += 1;
     }
-    Godot.Call_Walker_go(world, walker.partner, time, physics);
+    Walker_go() at walker.partner;
 }
 
-bool Walker_is_falling(Godot.Character3D character)
+bool Walker_is_falling() given (Godot.Character3D character)
 {
     return character.velocity.y < 0.0 && !character.onFloor;
 }
 
-void Walker_stop(mut Godot.Character3D character)
+void Walker_stop() given (mut Godot.Character3D character)
 {
     character.velocity = float3(0, 0, 0);
 }
 
-bool Walker_go(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+bool Walker_go() given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
 {
     return Godot.MoveAndSlide(physics, body, character, time.dt);
 }
@@ -121,32 +121,3 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
-
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
-{
-    void Call_Lamp_wave(mut World world, Entity e)
-    {
-        world.Edit<Animator.Animated>(e, c0) { Lamp_wave(c0); }
-    }
-    void Call_Lamp_hide_from_two(mut World world, Entity e)
-    {
-        world.Edit<Godot.Layers>(e, c0), world.Edit<Box3D.CollisionFilter>(e, c1) { Lamp_hide_from_two(c0, c1); }
-    }
-    int Call_Seer_many(mut World world, Entity e, Chunks.Streaming chunksStreaming)
-    {
-        mut int r = default;
-        world.Edit<Seer>(e, c0) { r = Seer_many(c0, chunksStreaming); }
-        return r;
-    }
-    void Call_Walker_stop(mut World world, Entity e)
-    {
-        world.Edit<Godot.Character3D>(e, c0) { Walker_stop(c0); }
-    }
-    bool Call_Walker_go(mut World world, Entity e, Time time, Box3D.Physics physics)
-    {
-        mut bool r = default;
-        world.Edit<Box3D.Body>(e, c0), world.Edit<Godot.Character3D>(e, c1) { r = Walker_go(c0, c1, time, physics); }
-        return r;
-    }
-}

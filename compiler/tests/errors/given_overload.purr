@@ -1,0 +1,8 @@
+// expect: this may be another function of its name, 'Over', which needs the Aura of the entity it is of, and 'Tick' doesn't ask for one
+// expect: or write 'with Aura' in 'Tick'
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+int Over(int a) given (Unit self) { return self.hp + a; } int Over(float a) given (Aura self) { return self.a + int(a); } system Tick(mut Bank bank, with Unit) { bank.gold = Over(1); }

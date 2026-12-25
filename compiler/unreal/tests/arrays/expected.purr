@@ -24,19 +24,18 @@ component AShelf
 }
 
 [Tick]
-system AShelf_Run(mut AShelf self, Transform purrPlace, Time purrTime, mut World purrWorld, query (with AShelf) everyAShelf)
+system AShelf_Run(with AShelf, Transform purrPlace, Time purrTime)
 {
-    Entity purrMe = this;
     if ((purrPlace.position.x <= 0) || (purrTime.tick != 2))
     {
         return;
     }
-    AShelf_Change(self, purrMe);
-    AShelf_Inside(self);
-    AShelf_Reach(self, purrMe, purrWorld, everyAShelf);
+    AShelf_Change();
+    AShelf_Inside();
+    AShelf_Reach();
 }
 
-void AShelf_Change(mut AShelf self, Entity purrMe)
+void AShelf_Change() given (mut AShelf self, Entity purrMe)
 {
     mut string Is = "";
     self.Books.Add(4);
@@ -101,22 +100,22 @@ void AShelf_Change(mut AShelf self, Entity purrMe)
     Debug.Log($"near {self.Near.count} {self.Near.IndexOf(purrMe)}");
 }
 
-void AShelf_Inside(mut AShelf self)
+void AShelf_Inside() given (mut AShelf self)
 {
     self.Rows.Add(FShelfRow { });
     self.Rows.Insert(0, FShelfRow { });
     { mut FShelfRow purrItem1 = self.Rows[0]; purrItem1.Label = "first"; self.Rows[0] = purrItem1; }
-    int purrAt2 = AShelf_Next(self);
+    int purrAt2 = AShelf_Next();
     { mut FShelfRow purrItem3 = self.Rows[1]; if (!self.Rows[1].Books.Contains(purrAt2)) purrItem3.Books.Add(purrAt2); self.Rows[1] = purrItem3; }
     { mut FShelfRow purrItem4 = self.Rows[1]; if (!self.Rows[1].Books.Contains(1)) purrItem4.Books.Add(1); self.Rows[1] = purrItem4; }
-    int purrAt5 = AShelf_Next(self);
+    int purrAt5 = AShelf_Next();
     { mut FShelfRow purrItem6 = self.Rows[1]; purrItem6.Books.Insert(0, purrAt5); self.Rows[1] = purrItem6; }
     List<int> purrAt7 = [5, 5, 6];
     { mut FShelfRow purrItem8 = self.Rows[1]; foreach (var purrOne7 in purrAt7) purrItem8.Books.Add(purrOne7); self.Rows[1] = purrItem8; }
     mut int purrGone9 = 0;
     { mut FShelfRow purrItem10 = self.Rows[1]; while (purrItem10.Books.Remove(5)) purrGone9 += 1; self.Rows[1] = purrItem10; }
     int Gone = purrGone9;
-    int purrAt11 = AShelf_Next(self) - 1;
+    int purrAt11 = AShelf_Next() - 1;
     int purrAt12 = self.Rows[1].Books[0];
     { mut FShelfRow purrItem13 = self.Rows[1]; purrItem13.Books[0] = self.Rows[1].Books[purrAt11]; self.Rows[1] = purrItem13; }
     { mut FShelfRow purrItem14 = self.Rows[1]; purrItem14.Books[purrAt11] = purrAt12; self.Rows[1] = purrItem14; }
@@ -135,7 +134,7 @@ void AShelf_Inside(mut AShelf self)
     Debug.Log($"room {self.Rows[self.Rows.count - 1].Room} of {self.Rows.count}");
 }
 
-void AShelf_Reach(mut AShelf self, Entity purrMe, mut World purrWorld, query (with AShelf) everyAShelf)
+void AShelf_Reach() given (mut AShelf self, Entity purrMe, mut World purrWorld, query (with AShelf) everyAShelf)
 {
     foreach (var purrRow1 in everyAShelf)
     {
@@ -169,7 +168,7 @@ void AShelf_Reach(mut AShelf self, Entity purrMe, mut World purrWorld, query (wi
     Debug.Log($"reach {At} {Gone}: {purrWorld.Get<AShelf>(self.Other).Books.count}, {purrWorld.Get<AShelf>(self.Other).Books.IndexOf(2)} first {purrWorld.Get<AShelf>(self.Other).Books[0]}");
 }
 
-int AShelf_Next(mut AShelf self)
+int AShelf_Next() given (mut AShelf self)
 {
     self.Asked++;
     return self.Asked;

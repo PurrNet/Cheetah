@@ -46,15 +46,15 @@ component Probe
 system Probe_OnTick(mut Probe probe, World world, without UnityEngine.Inactive)
 {
     probe.ticks++;
-    probe.first = Probe_Number(world, FirstUnderWithPart(world, this));
-    probe.fromA = Probe_Number(world, FirstUnderWithPart(world, probe.a));
-    probe.fromB = world.Exists(probe.b) ? Probe_Number(world, FirstUnderWithPart(world, probe.b)) : -1;
-    probe.fromBAll = world.Exists(probe.b) ? Probe_Number(world, FirstUnderWithPartOnOrOff(world, probe.b)) : -1;
-    probe.every = Probe_Digits(world, AllUnderWithPart(world, this));
-    probe.everyAll = Probe_Digits(world, AllUnderWithPartOnOrOff(world, this));
-    probe.above = world.Has<Part>(probe.leaf) ? Probe_Digits(world, AllAboveWithPart(world, probe.leaf)) : -1;
-    probe.aboveAll = world.Has<Part>(probe.leaf) ? Probe_Digits(world, AllAboveWithPartOnOrOff(world, probe.leaf)) : -1;
-    probe.nearest = world.Exists(probe.b) ? Probe_Number(world, FirstAboveWithPartOnOrOff(world, probe.b)) : -1;
+    probe.first = Probe_Number(FirstUnderWithPart(world, this));
+    probe.fromA = Probe_Number(FirstUnderWithPart(world, probe.a));
+    probe.fromB = world.Exists(probe.b) ? Probe_Number(FirstUnderWithPart(world, probe.b)) : -1;
+    probe.fromBAll = world.Exists(probe.b) ? Probe_Number(FirstUnderWithPartOnOrOff(world, probe.b)) : -1;
+    probe.every = Probe_Digits(AllUnderWithPart(world, this));
+    probe.everyAll = Probe_Digits(AllUnderWithPartOnOrOff(world, this));
+    probe.above = world.Has<Part>(probe.leaf) ? Probe_Digits(AllAboveWithPart(world, probe.leaf)) : -1;
+    probe.aboveAll = world.Has<Part>(probe.leaf) ? Probe_Digits(AllAboveWithPartOnOrOff(world, probe.leaf)) : -1;
+    probe.nearest = world.Exists(probe.b) ? Probe_Number(FirstAboveWithPartOnOrOff(world, probe.b)) : -1;
     probe.count = AllUnderWithPartOnOrOff(world, this).count;
     if (probe.ticks == 2)
     {
@@ -78,12 +78,12 @@ system Probe_OnTick(mut Probe probe, World world, without UnityEngine.Inactive)
     if (probe.ticks == 6) UnityPlaced(Spawn(probe.twig), probe.c, false);
 }
 
-int Probe_Number(World world, Entity<Part> p)
+int Probe_Number(Entity<Part> p) given (World world)
 {
     return !world.TryGet<Part>(p, out var part) ? 0 : part.n;
 }
 
-int Probe_Digits(World world, List<Entity<Part>> parts)
+int Probe_Digits(List<Entity<Part>> parts) given (World world)
 {
     mut int v = 0;
     foreach (var p in parts) v = v * 10 + world.Get<Part>(p).n;

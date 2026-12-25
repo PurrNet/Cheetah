@@ -1,0 +1,188 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Unit
+{
+    Entity target;
+    int hp = 10;
+    int moves = 0;
+}
+
+[Tick]
+system Unit__step(Unit unit, World world)
+{
+    if (world.Exists(unit.target) && (Unit_strength_any() at unit.target) > 3)
+    {
+        Unit_heal_any(2) at unit.target;
+    }
+}
+
+async event(Spawned) Unit__begin(Unit unit, World world, without Soldier)
+{
+    await Unit_settle(true);
+    if (world.Exists(unit.target))
+    {
+        await Unit_flee_any(2) at unit.target;
+        Unit_flee_any(1) at unit.target;
+        await Unit_settle(false) at Unit_nearest();
+    }
+    Unit_flee(3);
+}
+
+void Unit_mend_run(int by, PlayerID sender) given (mut Unit unit, World world, Entity me)
+{
+    if (Godot.OwnerOf(world, me) == sender)
+    {
+        Unit_heal(by);
+    }
+    unit.moves += 1;
+}
+
+void Soldier_mend_run(int by, PlayerID sender) given (mut Unit unit, World world, Entity me)
+{
+    if (Godot.OwnerOf(world, me) == sender)
+    {
+        Soldier_heal(by);
+    }
+    unit.moves += 1;
+}
+
+command(int by) Unit_mend(PlayerID sender, with Unit)
+{
+    Unit_mend_any(by, sender);
+}
+
+void Unit_mend_any(int by, PlayerID sender) given (Entity<Unit> purrTarget) = Soldier: Soldier_mend_run, Unit_mend_run;
+
+void Unit_rest_run()
+{
+    Unit_heal(1);
+}
+
+void Soldier_rest_run()
+{
+    Soldier_heal(1);
+}
+
+command() Unit_rest(with Unit, with ownership)
+{
+    Unit_rest_any();
+}
+
+void Unit_rest_any() given (Entity<Unit> purrTarget) = Soldier: Soldier_rest_run, Unit_rest_run;
+
+void Unit_heal(int by) given (mut Unit unit)
+{
+    unit.hp += by;
+}
+
+int Unit_strength() given (Unit unit)
+{
+    return unit.hp;
+}
+
+void Unit_flee(int _by) given (mut Unit unit)
+{
+    unit.hp -= 1;
+}
+
+async void Unit_settle(bool far) given (mut Unit unit)
+{
+    if (!far)
+    {
+        unit.hp += 1;
+    }
+    else
+    {
+        await Wait.Seconds(0.5);
+    }
+    unit.hp += 2;
+}
+
+Entity Unit_nearest() given (Unit unit)
+{
+    return unit.target;
+}
+
+component Soldier
+{
+    int armor = 2;
+}
+
+async event(Spawned) Soldier__begin(with Soldier, Unit unit, World world)
+{
+    await Unit_settle(true);
+    if (world.Exists(unit.target))
+    {
+        await Unit_flee_any(2) at unit.target;
+        Unit_flee_any(1) at unit.target;
+        await Unit_settle(false) at Unit_nearest();
+    }
+    await Soldier_flee(3);
+}
+
+void Soldier_heal(int by) given (mut Soldier soldier)
+{
+    Unit_heal(by);
+    soldier.armor += 1;
+}
+
+int Soldier_strength() given (Soldier soldier, Unit unit)
+{
+    return unit.hp + soldier.armor;
+}
+
+async void Soldier_flee(int by) given (mut Unit unit)
+{
+    await Wait.Steps(1);
+    unit.hp += by;
+}
+
+[Tick]
+system Medic__care(with Unit)
+{
+    if ((Unit_strength_any() at this) < 5)
+    {
+        Unit_heal_any(1) at this;
+    }
+}
+
+int Unit_strength_any() given (Entity<Unit> purrTarget) = Soldier: Soldier_strength, Unit_strength;
+
+void Unit_heal_any(int by) given (Entity<Unit> purrTarget) = Soldier: Soldier_heal, Unit_heal;
+
+async void Unit_flee_over(int _by) { Unit_flee(_by); }
+
+Task Unit_flee_any(int _by) given (Entity<Unit> purrTarget) = Soldier: Soldier_flee, Unit_flee_over;
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    PlayerID PlayerOfInt(int id)
+    {
+        return id <= 0 ? default : PlayerID(id - 1);
+    }
+}

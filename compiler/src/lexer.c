@@ -45,11 +45,11 @@ static const struct {
 // The words that are special only before another name or a bracket, where a declaration, a parameter or a statement
 // starts: parser.c's. tools/purr_words.mjs checks that every one it reads is here.
 static const char *const leading_words[] = {
-    "asset", "async", "build", "by", "cached", "chunk", "command", "const", "data", "dev", "entity", "enum", "event",
-    "extern", "external", "extrapolate", "fails", "flags", "get", "has", "in", "input", "local", "lookup", "machine",
-    "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab", "prepare", "previous",
-    "query", "sample", "sanitize", "scene", "set", "settings", "struct", "tree", "tweak", "using", "verified", "view",
-    "virtual", "where", "worker",
+    "asset", "async", "at", "build", "by", "cached", "chunk", "command", "const", "data", "dev", "entity", "enum",
+    "event", "extern", "external", "extrapolate", "fails", "flags", "get", "given", "has", "in", "input", "local",
+    "lookup", "machine", "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab",
+    "prepare", "previous", "query", "sample", "sanitize", "scene", "set", "settings", "struct", "tree", "tweak",
+    "using", "verified", "view", "virtual", "where", "worker",
 };
 
 const char *lex_keyword_at(const int index)

@@ -218,14 +218,14 @@ component Tether
 
 [Tick]
 [FixedStep]
-system Tether_FixedUpdate(mut Tether tether, query (Post post) everyPost, mut World world)
+system Tether_FixedUpdate(mut Tether tether, mut World world)
 {
     tether.ticks += 1;
     if (tether.ticks == 1)
     {
-        tether.kept = Tether_First(world, everyPost, true);
+        tether.kept = Tether_First(true);
         mut var hingeMade = UnityJointMade { on = this };
-        hingeMade.connectedBody = Tether_First(world, everyPost, false);
+        hingeMade.connectedBody = Tether_First(false);
         hingeMade.anchor = float3(0, 1, 0);
         tether.hinge = UnityAddHingeJoint(world, hingeMade);
         return;
@@ -234,11 +234,11 @@ system Tether_FixedUpdate(mut Tether tether, query (Post post) everyPost, mut Wo
     if (tether.ticks == 2) tether.connected = world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
     if (tether.ticks == 12) UnityJointConnect(world, tether.hinge, tether.kept);
     if (tether.ticks == 13) tether.toWorld = !world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
-    if (tether.ticks == 15) UnityJointConnect(world, tether.hinge, Tether_First(world, everyPost, false));
+    if (tether.ticks == 15) UnityJointConnect(world, tether.hinge, Tether_First(false));
     if (tether.ticks == 16) tether.again = world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
 }
 
-Entity<Box3D.Body> Tether_First(World world, query (Post post) everyPost, bool second)
+Entity<Box3D.Body> Tether_First(bool second) given (World world, query (Post post) everyPost)
 {
     foreach (var post in everyPost)
     {

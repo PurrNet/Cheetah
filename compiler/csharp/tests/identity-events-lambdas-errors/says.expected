@@ -3,15 +3,13 @@
 # CheckErrors). Listener.cs subscribes a lambda for each.
 
 # A lambda that takes a local with it that something changes after: the subscription keeps a value
-PCS0580 The lambda `s => heard += later` captures `later`, which is changed after the lambda takes it (line 16). Capture a copy (`var laterNow = later;`), or keep it in a field of `Listener`.
-PCS0580 The lambda `s => heard += i` captures `i`, which is changed by the loop around the lambda (line 17). Capture a copy (`var iNow = i;`), or keep it in a field of `Listener`.
-PCS0580 The lambda `s => heard += bumped` captures `bumped`, which is changed by a lambda or a local function (line 32). Capture a copy (`var bumpedNow = bumped;`), or keep it in a field of `Listener`.
+PCS0580 The lambda `s => heard += later` captures `later`, which is changed after the lambda takes it (line 15). Capture a copy (`var laterNow = later;`), or keep it in a field of `Listener`.
+PCS0580 The lambda `s => heard += i` captures `i`, which is changed by the loop around the lambda (line 16). Capture a copy (`var iNow = i;`), or keep it in a field of `Listener`.
+PCS0580 The lambda `s => heard += bumped` captures `bumped`, which is changed by a lambda or a local function (line 30). Capture a copy (`var bumpedNow = bumped;`), or keep it in a field of `Listener`.
 
 # ...or one a component can't hold
 PCS0580 The lambda `s => heard += counts[0]` can't capture `counts` (`int[]`). Read it from a field of `Listener`, or capture a simple value, like a number, an enum or a simulated object.
 
-# A lambda a raise can't call, said as a method subscribed is, with the lambda's text
-PCS0581 The lambda `s => StartCoroutine(Fading())` starts a coroutine, which `Rang` can't start. Use a method that sends an event (`entity.Send(new RangHeard())`), and start the coroutine in its [On<T>] method.
 
 # A lambda taken off, which no subscription is: the line would take nothing off
 PCS0580 `siren.Rang -= s => heard += 1` takes nothing off: a lambda written here is a delegate of its own >> `siren.Rang += OnHeard;` and `siren.Rang -= OnHeard;`, or clear the list with `siren.Rang = null;`.

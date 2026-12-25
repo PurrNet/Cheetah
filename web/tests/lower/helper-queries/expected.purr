@@ -27,14 +27,14 @@ event(EarlySpawned) Score_start(with Main)
 }
 
 [Tick]
-system Score_tally(mut Score purrSelf, query (Gem purrGem) purrAllGem, query (with Prize) purrAllPrize)
+system Score_tally(mut Score purrSelf)
 {
-    purrSelf.points = Score_total(purrAllGem, purrAllPrize);
+    purrSelf.points = Score_total();
 }
 
-int Score_total(query (Gem purrGem) purrAllGem, query (with Prize) purrAllPrize)
+int Score_total() given (query (with Prize) purrAllPrize)
 {
-    mut int sum = Score_basePoints(purrAllGem);
+    mut int sum = Score_basePoints();
     foreach (var purrRow1 in purrAllPrize)
     {
         sum += 1;
@@ -42,7 +42,7 @@ int Score_total(query (Gem purrGem) purrAllGem, query (with Prize) purrAllPrize)
     return sum;
 }
 
-int Score_basePoints(query (Gem purrGem) purrAllGem)
+int Score_basePoints() given (query (Gem purrGem) purrAllGem)
 {
     mut int sum = 0;
     foreach (var purrRow1 in purrAllGem)

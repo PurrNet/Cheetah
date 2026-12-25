@@ -32,8 +32,12 @@ component Health
     int hits;
     Entity last;   // The last gun to mark it: the order's last
     Entity teller;
+    Entity placed; // The target itself, as its own Target says
+    Entity beside; // ...and the one two slots on, as its Health says
+
+    Entity Self() { return this; }
 }
-component Target { int slot; }
+component Target { int slot; Entity Self() { return this; } }
 component Lead { }  // A few guns, which a query of Rows' goes through
 component Scout { } // ...and a few that Rows runs for
 
@@ -153,5 +157,26 @@ system Rows(Gun gun, Time time, query (Gun gun, with Lead) leads, mut World worl
             Mark(health, row.gun);
             row.gun.Tell(health);
         }
+    }
+}
+
+// Components read of the World and handed on: a Target, which nothing changes, is read in the row and logged with the
+// entity it was read of, and a Health, which this system changes, is read where the log runs
+void Place(mut Health health, Target target, Health beside)
+{
+    health.placed = target.Self();
+    health.beside = beside.Self();
+    health.was = (health.was * 3 + target.slot + beside.value) % 100003;
+}
+[After(Rows)]
+system Read(Gun gun, Time time, Board board, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.006;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.2 + 0.6) + Math.Cos(y * 0.4);
+    Entity two = board.slots[(gun.id + 2) % 16];
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 3 + int(y * 10) + gun.id) % 100003;
+        Place(health, world.Get<Target>(gun.target), world.Get<Health>(two));
     }
 }

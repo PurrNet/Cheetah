@@ -41,7 +41,7 @@ system Bare_Give(mut Bare bare, mut World world, mut UnityEngine.PhysicsMaterial
     if ((UnityCollider2DSharedMaterial(world, own).which != bare.none.which)) bare.same += 100;
     var made = UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
     var copy = made;
-    if ((made.which == bare.ice.which) || (made.which == Bare_Made(physicsMaterial2DStatics).which) || (Bare_Made(physicsMaterial2DStatics).which == Bare_Made(physicsMaterial2DStatics).which) || (made.which != copy.which)) bare.same += 10000;
+    if ((made.which == bare.ice.which) || (made.which == Bare_Made().which) || (Bare_Made().which == Bare_Made().which) || (made.which != copy.which)) bare.same += 10000;
     bare.friction = UnityCollider2DFriction(world, own);
     bare.bounciness = UnityCollider2DBounciness(world, own);
 }
@@ -200,7 +200,7 @@ system Wild_Go(mut Wild wild, Box2D.Body rigidbody2D, mut World world, mut Unity
     wild.place = rigidbody2D.position;
 }
 
-UnityPhysicsMaterial2D Bare_Made(mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+UnityPhysicsMaterial2D Bare_Made() given (mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
 {
     return UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
 }

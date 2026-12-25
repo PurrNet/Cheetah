@@ -6,15 +6,15 @@
 // A [Local] method is this machine's handler of the same event, which [Each] isn't for: its rows are the match's as that
 // tick left it, and it changes the fields that are this machine's where they are. It's written as two declarations:
 //
-//   void Lobby_Show_Each(PlayerJoined joined, mut Lobby lobby)          the method's body, for one entity
+//   void Lobby_Show_Each(PlayerJoined joined) given (mut Lobby lobby)   the method's body, for one entity
 //   local event(PlayerJoined joined) Lobby_Show(query (mut Lobby lobby) everyLobby)
 //   {
 //       foreach (var each in everyLobby)                                 every entity that has the class,
-//           Lobby_Show_Each(joined, each.lobby);                         in the entities' order
+//           Lobby_Show_Each(joined) at each.entity;                      in the entities' order
 //   }
 //
-// Everything else it is handed (a singleton, a query, the clock, the World) the handler takes and passes on. `this` is no
-// entity in a function: the body is handed the row's. A class's [View, Native] is written so too (Identity.Views).
+// Everything else it uses (a singleton, a query, the clock, the World) purrc hands the handler. A class's [View, Native]
+// is written so too (Identity.Views).
 
 using System;
 using System.Collections.Generic;
@@ -90,9 +90,9 @@ namespace PurrNet.Cheetah.CSharp
             bool waits = native && method.IsAsync;
             var rows = new List<string>();      // What the query hands of each entity
             var filters = new List<string>();
+            var given = new List<string>();     // ...and what the function is given
             var taken = new List<string>();     // The function's parameters
-            var passed = new List<string>();    // ...and what the handler passes for each
-            var shared = new List<string>();    // What the handler is handed once, for every entity
+            var passed = new List<string>();    // ...and what the handler passes for them
             var bound = new HashSet<string>(StringComparer.Ordinal);
 
             void each(string type, string name, Access use)
@@ -102,10 +102,9 @@ namespace PurrNet.Cheetah.CSharp
                     filters.Add("with " + type);
                     return;
                 }
-                taken.Add((use == Access.Write ? "mut " : "") + type + " " + name);
+                given.Add((use == Access.Write ? "mut " : "") + type + " " + name);
                 rows.Add((use == Access.Write ? "mut " : "") + type + " " + name);
                 bound.Add(type);
-                passed.Add(row + "." + name);
             }
 
             if (handled != null && Reads(syntax, handled))
@@ -156,59 +155,22 @@ namespace PurrNet.Cheetah.CSharp
                 var binding = BindingParameter(p, "event");
                 if (binding == null)
                     return;
-                shared.Add(binding);
-                taken.Add(binding);
-                passed.Add(p.Name);
+                given.Add(binding);
             }
             foreach (var component in f.Components.Where(b => b.Parameter == null))
                 each(ComponentName(component.Type), component.Name, component.Use);
-            foreach (var query in f.Queries)
-            {
-                string binding = QueryParameter(query);
-                shared.Add(binding);
-                taken.Add(binding);
-                passed.Add(query.Name);
-            }
-            // The statics the body uses: each class's singleton, the handler's to pass on (Identity.Statics)
-            foreach (var owner in f.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
-            {
-                string binding = (f.Statics[owner] == Access.Write ? "mut " : "") + StaticsType(owner) + " " + f.StaticsNames[owner];
-                shared.Add(binding);
-                taken.Add(binding);
-                passed.Add(f.StaticsNames[owner]);
-            }
+            given.AddRange(SharedParameters(f));
             if (f.Time && f.TimeParameter == null)
-            {
-                shared.Add("Time " + f.TimeName);
-                taken.Add("Time " + f.TimeName);
-                passed.Add(f.TimeName);
-            }
+                given.Add("Time " + f.TimeName);
             if (PhysicsParameter(f) is string physics)
-            {
-                shared.Add(physics);
-                taken.Add(physics);
-                passed.Add(f.PhysicsName);
-            }
+                given.Add(physics);
             if (Physics2DParameter(f) is string physics2D)
-            {
-                shared.Add(physics2D);
-                taken.Add(physics2D);
-                passed.Add(f.Physics2DName);
-            }
+                given.Add(physics2D);
             if (f.ViewTime && f.ViewTimeParameter == null)
-            {
-                shared.Add("ViewTime " + f.ViewTimeName);
-                taken.Add("ViewTime " + f.ViewTimeName);
-                passed.Add(f.ViewTimeName);
-            }
-            PackageAddHeardShared(f, shared, taken, passed);
+                given.Add("ViewTime " + f.ViewTimeName);
+            PackageAddBindings(f, given, entry: false);
             if (f.World != Access.None || f.WorldParameter != null)
-            {
-                string binding = (f.World == Access.Write || f.WorldParameter?.RefKind == RefKind.Ref ? "mut " : "") + "World " + f.WorldName;
-                shared.Add(binding);
-                taken.Add(binding);
-                passed.Add(f.WorldName);
-            }
+                given.Add((f.World == Access.Write || f.WorldParameter?.RefKind == RefKind.Ref ? "mut " : "") + "World " + f.WorldName);
             foreach (var filter in f.Filters)
                 filters.Add((filter.With ? "with " : "without ") + ComponentName(filter.Type));
             filters.AddRange(f.BodyFilters);
@@ -231,17 +193,15 @@ namespace PurrNet.Cheetah.CSharp
             if (!method.IsStatic)
                 Line(0, $"// What `{method.ContainingType.Name}.{method.Name}` does for one entity: `{name}`, below, {(waits ? "starts" : "runs")} it for each that has a {method.ContainingType.Name}{(waits ? ", and not again until it is done" : native ? ", at once" : "")}");
             int headAt = output.Length;
-            Line(0, (waits ? "async void " : "void ") + one + "(" + string.Join(", ", taken) + ")");
+            string declared = (waits ? "async void " : "void ") + one + "(" + string.Join(", ", taken) + ")";
+            Line(0, declared + Given(given));
             int bodyAt = output.Length;
             Body(syntax, 0);
             // The entity the body runs for, where it names it: `this` is nothing in a function
-            bool named = Regex.IsMatch(output.ToString(bodyAt, output.Length - bodyAt), @"(?<![A-Za-z0-9_])" + Regex.Escape(f.EntityName) + @"(?![A-Za-z0-9_])");
-            if (named)
+            if (Regex.IsMatch(output.ToString(bodyAt, output.Length - bodyAt), @"(?<![A-Za-z0-9_])" + Regex.Escape(f.EntityName) + @"(?![A-Za-z0-9_])"))
             {
-                taken.Add("Entity " + f.EntityName);
-                passed.Add(row + ".entity");
-                string with = devWord + (waits ? "async void " : "void ") + one + "(" + string.Join(", ", taken) + ")\n";
-                WriteOver(headAt, bodyAt - headAt, with);
+                given.Add("Entity " + f.EntityName);
+                WriteOver(headAt, bodyAt - headAt, devWord + declared + Given(given) + "\n");
             }
 
             output.Append('\n');
@@ -255,23 +215,22 @@ namespace PurrNet.Cheetah.CSharp
                         + $"Keep what it needs of them in a [Local] field, set in a [View, Native] that doesn't wait.");
                     return;
                 }
-                var own = passed.Select(p => p == row + ".entity" ? "this" : p.StartsWith(row + ".", StringComparison.Ordinal) ? p.Substring(row.Length + 1) : p).ToList();
                 string kept = f.Self.Name + "." + WaitsField(method);
                 Order(method);
                 identityNames.Add(name);
-                Line(0, head + " " + name + "(" + string.Join(", ", rows.Concat(shared)) + ")");
+                Line(0, head + " " + name + "(" + string.Join(", ", rows) + ")");
                 Line(0, "{");
                 Line(1, "if (" + kept + ".isRunning) return;");
-                Line(1, kept + " = " + one + "(" + string.Join(", ", own) + ");");
+                Line(1, kept + " = " + one + "(" + string.Join(", ", passed) + ");");
                 Line(0, "}");
                 return;
             }
             Order(method);
             identityNames.Add(name);
-            Line(0, head + " " + name + "(" + string.Join(", ", new[] { "query (" + string.Join(", ", rows) + ") " + f.HeardRows }.Concat(shared)) + ")");
+            Line(0, head + " " + name + "(query (" + string.Join(", ", rows) + ") " + f.HeardRows + ")");
             Line(0, "{");
             Line(1, (native ? "parallel" : "foreach") + " (var " + row + " in " + f.HeardRows + ")");
-            Line(2, one + "(" + string.Join(", ", passed) + ");");
+            Line(2, one + "(" + string.Join(", ", passed) + ") at " + row + ".entity;");
             Line(0, "}");
         }
     }

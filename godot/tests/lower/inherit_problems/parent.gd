@@ -17,6 +17,6 @@ func heal() -> void:
 	hp += 1
 
 
-# A command reaching heal(), which Child writes again: a command isn't copied for a child
+# A command reaching heal(), which Child writes again: one command, which runs the class's own (overrides/)
 func zap(_sender: int) -> void:
 	heal()

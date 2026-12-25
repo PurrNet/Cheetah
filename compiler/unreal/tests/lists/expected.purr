@@ -31,9 +31,8 @@ component ASorter
 }
 
 [Tick]
-system ASorter_Step(mut ASorter self, mut World purrWorld)
+system ASorter_Step(mut ASorter self)
 {
-    Entity purrMe = this;
     if ((self.Said.count > 0) || self.bLent)
     {
         return;
@@ -47,63 +46,63 @@ system ASorter_Step(mut ASorter self, mut World purrWorld)
         }
         return;
     }
-    ASorter_Work(self, purrMe, purrWorld);
+    ASorter_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
     }
 }
 
-void ASorter_Work(mut ASorter self, Entity purrMe, mut World purrWorld)
+void ASorter_Work()
 {
-    ASorter_Plain(self);
-    ASorter_Asks(self);
-    ASorter_Sorts(self);
-    ASorter_Removes(self);
-    ASorter_Keeps(self);
-    ASorter_Algos(self);
-    ASorter_Maps(self);
-    ASorter_Sets(self);
-    ASorter_Walks(self);
-    ASorter_Actors(self, purrMe, purrWorld);
+    ASorter_Plain();
+    ASorter_Asks();
+    ASorter_Sorts();
+    ASorter_Removes();
+    ASorter_Keeps();
+    ASorter_Algos();
+    ASorter_Maps();
+    ASorter_Sets();
+    ASorter_Walks();
+    ASorter_Actors();
 }
 
-void ASorter_Plain(mut ASorter self)
+void ASorter_Plain() given (mut ASorter self)
 {
     self.Books = [4, 8, 15, 16, 23, 42];
     int purrAt1 = self.Books[self.Books.count - 1];
     self.Books.RemoveAt(self.Books.count - 1);
     int Last = purrAt1;
     self.Books.RemoveAt(self.Books.count - 1);
-    ASorter_Say($"pop {Last}, {self.Books.count} left, top {self.Books[self.Books.count - 1]}, last but one {self.Books[self.Books.count - (1 + 1)]}", self);
+    ASorter_Say($"pop {Last}, {self.Books.count} left, top {self.Books[self.Books.count - 1]}, last but one {self.Books[self.Books.count - (1 + 1)]}");
     self.Books.Add(5);
     List<int> purrAt2 = [6, 7];
     foreach (var purrOne2 in purrAt2) self.Books.Add(purrOne2);
     List<int> Same = self.Books;
     List<int> purrAt3 = Same;
     foreach (var purrOne3 in purrAt3) self.Books.Add(purrOne3);
-    ASorter_Show("added", self.Books, self);
+    ASorter_Show("added", self.Books);
     int purrGone4 = Math.Clamp(3, 0, Math.Max(self.Books.count - 1, 0));
     for (mut int purrI4 = 1; purrI4 < self.Books.count - purrGone4; purrI4++) self.Books[purrI4] = self.Books[purrI4 + purrGone4];
     self.Books.Resize(self.Books.count - purrGone4);
-    ASorter_Show("cut", self.Books, self);
+    ASorter_Show("cut", self.Books);
     int purrGone5 = Math.Clamp(1, 0, Math.Max(self.Books.count - 0, 0));
     int purrMoved5 = Math.Min(purrGone5, self.Books.count - 0 - purrGone5);
     for (mut int purrI5 = 0; purrI5 < purrMoved5; purrI5++) self.Books[0 + purrI5] = self.Books[self.Books.count - purrMoved5 + purrI5];
     self.Books.Resize(self.Books.count - purrGone5);
-    ASorter_Show("swapped", self.Books, self);
+    ASorter_Show("swapped", self.Books);
     int purrGone6 = Math.Clamp(2, 0, Math.Max(self.Books.count - 1, 0));
     int purrMoved6 = Math.Min(purrGone6, self.Books.count - 1 - purrGone6);
     for (mut int purrI6 = 0; purrI6 < purrMoved6; purrI6++) self.Books[1 + purrI6] = self.Books[self.Books.count - purrMoved6 + purrI6];
     self.Books.Resize(self.Books.count - purrGone6);
-    ASorter_Show("two swapped", self.Books, self);
+    ASorter_Show("two swapped", self.Books);
     List<int> purrFrom7 = [1, 2, 3];
     self.Books.Resize(self.Books.count + purrFrom7.count);
     for (mut int purrI7 = self.Books.count - 1; purrI7 >= 1 + purrFrom7.count; purrI7--) self.Books[purrI7] = self.Books[purrI7 - purrFrom7.count];
     for (mut int purrJ7 = 0; purrJ7 < purrFrom7.count; purrJ7++) self.Books[1 + purrJ7] = purrFrom7[purrJ7];
     self.Books.Insert(0, 9);
     int At = 0;
-    ASorter_Show("inserted", self.Books, self);
+    ASorter_Show("inserted", self.Books);
     mut List<int> More = default;
     More.Clear();
     for (mut int purrI8 = 0; purrI8 < 4; purrI8++) More.Add(3);
@@ -112,7 +111,7 @@ void ASorter_Plain(mut ASorter self)
     self.Books.Resize(self.Books.count + purrFrom10.count);
     for (mut int purrI10 = self.Books.count - 1; purrI10 >= 2 + purrFrom10.count; purrI10--) self.Books[purrI10] = self.Books[purrI10 - purrFrom10.count];
     for (mut int purrJ10 = 0; purrJ10 < purrFrom10.count; purrJ10++) self.Books[2 + purrJ10] = purrFrom10[purrJ10];
-    ASorter_Show("more", self.Books, self);
+    ASorter_Show("more", self.Books);
     mut int Where = -5;
     int purrAt11 = self.Books.IndexOf(3);
     Where = purrAt11;
@@ -125,7 +124,7 @@ void ASorter_Plain(mut ASorter self)
     {
         return purrOne14 == 3;
     };
-    ASorter_Say($"at {At}: {(bThere ? 1 : 0)} {Was}, {(bGone ? 1 : 0)} {Where}, last 3 at {purrAt13}", self);
+    ASorter_Say($"at {At}: {(bThere ? 1 : 0)} {Was}, {(bGone ? 1 : 0)} {Where}, last 3 at {purrAt13}");
     int purrHad15 = self.Books.count;
     for (mut int purrI16 = 0; purrI16 < self.Books.count; purrI16++)
     {
@@ -136,8 +135,8 @@ void ASorter_Plain(mut ASorter self)
         purrI16--;
     }
     int purrGone15 = purrHad15 - self.Books.count;
-    ASorter_Say($"{purrGone15} swapped", self);
-    ASorter_Show("no 3", self.Books, self);
+    ASorter_Say($"{purrGone15} swapped");
+    ASorter_Show("no 3", self.Books);
     int purrAt17 = self.Books.IndexOf(9);
     if (purrAt17 >= 0)
     {
@@ -155,15 +154,15 @@ void ASorter_Plain(mut ASorter self)
         for (mut int purrI20 = 0; purrI20 < purrMoved20; purrI20++) self.Books[purrAt19 + purrI20] = self.Books[self.Books.count - purrMoved20 + purrI20];
         self.Books.Resize(self.Books.count - purrGone20);
     }
-    ASorter_Say($"{One} and {((purrAt19 >= 0 ? 1 : 0))}", self);
-    ASorter_Show("no 9", self.Books, self);
+    ASorter_Say($"{One} and {((purrAt19 >= 0 ? 1 : 0))}");
+    ASorter_Show("no 9", self.Books);
     self.Books.Clear();
     int purrAt22 = self.Books.count;
     for (mut int purrI21 = 0; purrI21 < 3; purrI21++) self.Books.Add(0);
-    ASorter_Say($"{purrAt22}", self);
+    ASorter_Say($"{purrAt22}");
     self.Books.Resize(4);
     self.Books.Resize(5);
-    ASorter_Show("zeros", self.Books, self);
+    ASorter_Show("zeros", self.Books);
     self.Stacks.Clear();
     self.Stacks.Add(FStack { });
     int purrAt23 = self.Stacks.count - 1;
@@ -176,10 +175,10 @@ void ASorter_Plain(mut ASorter self)
     int purrAt26 = self.Stacks.count - 1;
     { mut FStack purrItem27 = self.Stacks[purrAt26]; purrItem27.Name = "dust"; self.Stacks[purrAt26] = purrItem27; }
     self.Stacks.Insert(0, ASorter_Stack("gold", 1, 9, ERank.High));
-    ASorter_ShowStacks("stacks", self);
+    ASorter_ShowStacks("stacks");
 }
 
-void ASorter_Asks(mut ASorter self)
+void ASorter_Asks() given (mut ASorter self)
 {
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     int Over = 4;
@@ -195,25 +194,25 @@ void ASorter_Asks(mut ASorter self)
     {
         return purrOne6 == Over;
     };
-    ASorter_Say($"first {purrAt1}, last {purrAt3}, none {purrAt5}", self);
+    ASorter_Say($"first {purrAt1}, last {purrAt3}, none {purrAt5}");
     int purrAt7 = self.Books.FindLastIndex(purrOne8, from: 4 - 1)
     {
         return purrOne8 > Over;
     };
-    ASorter_Say($"before 6: {purrAt7}", self);
+    ASorter_Say($"before 6: {purrAt7}");
     bool purrHas9 = self.Books.Any(purrOne10)
     {
         return purrOne10 < self.Least;
     };
     if (purrHas9)
     {
-        ASorter_Say("one is less", self);
+        ASorter_Say("one is less");
     }
     List<int> purrAll11 = self.Books.Where(purrOne12)
     {
         return purrOne12 > Over;
     };
-    ASorter_Show("over", purrAll11, self);
+    ASorter_Show("over", purrAll11);
     mut int Asked = 0;
     int purrAt13 = self.Books.FindIndex(purrOne14)
     {
@@ -222,7 +221,7 @@ void ASorter_Asks(mut ASorter self)
         return purrOne14 == 1;
     };
     int Found = purrAt13;
-    ASorter_Say($"found {Found}, asked {Asked}, {self.Hp}", self);
+    ASorter_Say($"found {Found}, asked {Asked}, {self.Hp}");
     int purrAt15 = self.Books.FindIndex(purrOne16)
     {
         if (purrOne16 < 2)
@@ -239,7 +238,7 @@ void ASorter_Asks(mut ASorter self)
         return (purrOne16 != 5) && (purrOne16 != 3);
     };
     int Prime = purrAt15;
-    ASorter_Say($"prime at {Prime}", self);
+    ASorter_Say($"prime at {Prime}");
     {
         int purrAt17 = self.Stacks.FindIndex(purrOne18)
         {
@@ -257,19 +256,19 @@ void ASorter_Asks(mut ASorter self)
         return purrOne21.Count > 1000;
     };
     bool None = (purrAt20 >= 0);
-    ASorter_Say(None ? "there" : "not there", self);
+    ASorter_Say(None ? "there" : "not there");
     int purrAt22 = self.Stacks.FindIndex(purrOne23)
     {
         return purrOne23.Marks.count > 0;
     };
     self.Stacks[purrAt22].Weight = 1.5;
-    ASorter_ShowStacks("iron", self);
+    ASorter_ShowStacks("iron");
     {
         int purrAt24 = self.Books.IndexOf(8);
         bool Eight = (purrAt24 >= 0);
         if (Eight)
         {
-            ASorter_Say($"{self.Books[purrAt24]}", self);
+            ASorter_Say($"{self.Books[purrAt24]}");
         }
     }
     int purrOne25 = 5;
@@ -310,7 +309,7 @@ void ASorter_Asks(mut ASorter self)
         purrGives35 = purrX33;
         break;
     }
-    ASorter_Say($"{(bBoth ? 1 : 0)} {purrAt28} {double(purrGives32):F2} {double(purrGives35):F2}", self);
+    ASorter_Say($"{(bBoth ? 1 : 0)} {purrAt28} {double(purrGives32):F2} {double(purrGives35):F2}");
     string purrWhat36 = "noted";
     int purrTimes37 = 1;
     mut bool purrLeft38 = false;
@@ -323,7 +322,7 @@ void ASorter_Asks(mut ASorter self)
                 purrLeft38 = true;
                 break;
             }
-            ASorter_Say($"{purrWhat36} {I} of {Over}", self);
+            ASorter_Say($"{purrWhat36} {I} of {Over}");
         }
         if (purrLeft38) break;
         break;
@@ -342,50 +341,50 @@ void ASorter_Asks(mut ASorter self)
                     purrLeft42 = true;
                     break;
                 }
-                ASorter_Say($"{purrWhat40} {I} of {Over}", self);
+                ASorter_Say($"{purrWhat40} {I} of {Over}");
             }
             if (purrLeft42) break;
             break;
         }
-        ASorter_Say($"{What}", self);
+        ASorter_Say($"{What}");
     }
 }
 
-void ASorter_Sorts(mut ASorter self)
+void ASorter_Sorts() given (mut ASorter self)
 {
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     self.Books.Sort(purrA1, purrB1)
     {
         return purrA1 < purrB1;
     }
-    ASorter_Show("sorted", self.Books, self);
+    ASorter_Show("sorted", self.Books);
     self.Books.Sort(purrA2, purrB2)
     {
         return purrB2 < purrA2;
     }
-    ASorter_Show("greatest first", self.Books, self);
+    ASorter_Show("greatest first", self.Books);
     self.Books = [5, 3, 8, 1, 9, 2, 7];
     self.Books.Sort(purrA3, purrB3)
     {
         return (purrA3 % 3) * 10 + purrA3 < (purrB3 % 3) * 10 + purrB3;
     }
-    ASorter_Show("by thirds", self.Books, self);
+    ASorter_Show("by thirds", self.Books);
     self.Books.Sort(purrA4, purrB4)
     {
         return purrA4 % 3 < purrB4 % 3;
     }
-    ASorter_Show("stable", self.Books, self);
+    ASorter_Show("stable", self.Books);
     self.Books.Sort(purrA5, purrB5)
     {
-        return ASorter_Key(purrA5, self) < ASorter_Key(purrB5, self);
+        return ASorter_Key(purrA5) < ASorter_Key(purrB5);
     }
-    ASorter_Show("by key", self.Books, self);
+    ASorter_Show("by key", self.Books);
     self.Names = ["pear", "Apple", "fig", "Banana", "cherry"];
     self.Names.Sort(purrA6, purrB6)
     {
         return purrA6.ToLower().CompareTo(purrB6.ToLower()) < 0;
     }
-    ASorter_ShowNames("names", self.Names, self);
+    ASorter_ShowNames("names", self.Names);
     self.Names.Sort(purrA7, purrB7)
     {
         return purrA7.length < purrB7.length;
@@ -400,7 +399,7 @@ void ASorter_Sorts(mut ASorter self)
         }
         return purrA8.length < purrB8.length;
     }
-    ASorter_Say($"{self.Names[0]}, {self.Names[self.Names.count - 1]}", self);
+    ASorter_Say($"{self.Names[0]}, {self.Names[self.Names.count - 1]}");
     self.Stacks.Sort(purrA9, purrB9)
     {
         if (purrA9.Rank != purrB9.Rank)
@@ -409,7 +408,7 @@ void ASorter_Sorts(mut ASorter self)
         }
         return purrA9.Name.ToLower().CompareTo(purrB9.Name.ToLower()) < 0;
     }
-    ASorter_ShowStacks("by rank", self);
+    ASorter_ShowStacks("by rank");
     { mut FStack purrItem10 = self.Stacks[0]; purrItem10.Marks = [3, 1, 2]; self.Stacks[0] = purrItem10; }
     mut List<int> purrAll11 = self.Stacks[0].Marks;
     purrAll11.Sort(purrA12, purrB12)
@@ -417,16 +416,16 @@ void ASorter_Sorts(mut ASorter self)
         return purrA12 < purrB12;
     }
     { mut FStack purrItem13 = self.Stacks[0]; purrItem13.Marks = purrAll11; self.Stacks[0] = purrItem13; }
-    ASorter_Show("marks", self.Stacks[0].Marks, self);
+    ASorter_Show("marks", self.Stacks[0].Marks);
     mut List<float> Local = [0.5, -1, 2];
     Local.Sort(purrA14, purrB14)
     {
         return purrA14 < purrB14;
     }
-    ASorter_Say($"{double(Local[0]):F1} {double(Local[2]):F1}", self);
+    ASorter_Say($"{double(Local[0]):F1} {double(Local[2]):F1}");
 }
 
-void ASorter_Removes(mut ASorter self)
+void ASorter_Removes() given (mut ASorter self)
 {
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     int purrGone1 = self.Books.RemoveAll(purrOne2)
@@ -434,8 +433,8 @@ void ASorter_Removes(mut ASorter self)
         return purrOne2 > 7;
     };
     int Gone = purrGone1;
-    ASorter_Say($"{Gone} gone", self);
-    ASorter_Show("small", self.Books, self);
+    ASorter_Say($"{Gone} gone");
+    ASorter_Show("small", self.Books);
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     for (mut int purrI4 = 0; purrI4 < self.Books.count; purrI4++)
     {
@@ -445,20 +444,20 @@ void ASorter_Removes(mut ASorter self)
         self.Books.RemoveAt(self.Books.count - 1);
         purrI4--;
     }
-    ASorter_Show("small, swapped", self.Books, self);
+    ASorter_Show("small, swapped", self.Books);
     self.Stacks.RemoveAll(purrOne6, purrI6)
     {
         self.Stacks[purrI6].Count -= self.Least;
         return self.Stacks[purrI6].Count < 1;
     };
-    ASorter_ShowStacks("used", self);
+    ASorter_ShowStacks("used");
     mut List<int> purrAll7 = self.Stacks[0].Marks;
     int purrGone8 = purrAll7.RemoveAll(purrOne9)
     {
         return purrOne9 == 1;
     };
     { mut FStack purrItem10 = self.Stacks[0]; if (purrGone8 > 0) purrItem10.Marks = purrAll7; self.Stacks[0] = purrItem10; }
-    ASorter_Show("marks", self.Stacks[0].Marks, self);
+    ASorter_Show("marks", self.Stacks[0].Marks);
     mut bool purrBoth13 = self.Books.count > 2;
     if (purrBoth13)
     {
@@ -470,7 +469,7 @@ void ASorter_Removes(mut ASorter self)
     }
     if (purrBoth13)
     {
-        ASorter_Say("the 1 is gone", self);
+        ASorter_Say("the 1 is gone");
     }
     while (true)
     {
@@ -479,11 +478,11 @@ void ASorter_Removes(mut ASorter self)
             return purrOne15 == self.Books.count;
         };
         if (!(purrGone14 > 0)) break;
-        ASorter_Show("round", self.Books, self);
+        ASorter_Show("round", self.Books);
     }
 }
 
-void ASorter_Keeps(mut ASorter self)
+void ASorter_Keeps() given (ASorter self)
 {
     mut List<int> Copy = self.Books;
     Copy.Add(1);
@@ -501,7 +500,7 @@ void ASorter_Keeps(mut ASorter self)
     {
         purrSame2 = purrA2[purrI2] == purrB2[purrI2];
     }
-    ASorter_Say($"{(purrSame1 ? 1 : 0)} {(!purrSame2 ? 1 : 0)}", self);
+    ASorter_Say($"{(purrSame1 ? 1 : 0)} {(!purrSame2 ? 1 : 0)}");
     Copy.RemoveAt(Copy.count - 1);
     List<int> purrA3 = Copy;
     List<int> purrB3 = self.Books;
@@ -517,7 +516,7 @@ void ASorter_Keeps(mut ASorter self)
     {
         purrSame4 = purrA4[purrI4] == purrB4[purrI4];
     }
-    ASorter_Say($"{(purrSame3 ? 1 : 0)} {(!purrSame4 ? 1 : 0)}", self);
+    ASorter_Say($"{(purrSame3 ? 1 : 0)} {(!purrSame4 ? 1 : 0)}");
     List<int> Made = Copy;
     mut Set<int> purrAll5 = [];
     foreach (var purrOne6 in Copy)
@@ -525,10 +524,10 @@ void ASorter_Keeps(mut ASorter self)
         purrAll5.Add(purrOne6);
     }
     Set<int> Once = purrAll5;
-    ASorter_Say($"{Made.count} {Once.count}", self);
+    ASorter_Say($"{Made.count} {Once.count}");
 }
 
-void ASorter_Algos(mut ASorter self)
+void ASorter_Algos() given (mut ASorter self)
 {
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     mut bool purrHas1 = true;
@@ -558,7 +557,7 @@ void ASorter_Algos(mut ASorter self)
             break;
         }
     }
-    ASorter_Say($"{(purrHas1 ? 1 : 0)} {(purrHas3 ? 1 : 0)} {(!purrHas5 ? 1 : 0)}", self);
+    ASorter_Say($"{(purrHas1 ? 1 : 0)} {(purrHas3 ? 1 : 0)} {(!purrHas5 ? 1 : 0)}");
     int purrWant7 = 8;
     mut int purrCount8 = 0;
     foreach (var purrOne9 in self.Books)
@@ -583,7 +582,7 @@ void ASorter_Algos(mut ASorter self)
     {
         purrSum12 = purrSum12 + purrOne13;
     }
-    ASorter_Say($"{Eights} {Odd}, {purrSum12}", self);
+    ASorter_Say($"{Eights} {Odd}, {purrSum12}");
     mut int purrAt14 = -1;
     for (mut int purrI15 = 0; purrI15 < self.Books.count; purrI15++)
     {
@@ -602,19 +601,19 @@ void ASorter_Algos(mut ASorter self)
             purrAt16 = purrI17;
         }
     }
-    ASorter_Say($"{self.Books[purrAt14]} {self.Books[purrAt16]}", self);
+    ASorter_Say($"{self.Books[purrAt14]} {self.Books[purrAt16]}");
     mut float purrSum18 = 0.0;
     foreach (var purrOne19 in self.Stacks)
     {
         purrSum18 = purrSum18 + purrOne19.Weight;
     }
-    ASorter_Say($"{double(purrSum18):0.0#####}", self);
+    ASorter_Say($"{double(purrSum18):0.0#####}");
     mut int purrSum20 = 1;
     foreach (var purrOne21 in self.Books)
     {
         purrSum20 = Math.Max(purrSum20, purrOne21 * purrOne21);
     }
-    ASorter_Say($"{purrSum20}", self);
+    ASorter_Say($"{purrSum20}");
     mut List<string> Of = default;
     foreach (var purrOne22 in self.Stacks)
     {
@@ -629,24 +628,24 @@ void ASorter_Algos(mut ASorter self)
     {
         return purrA24.ToLower().CompareTo(purrB24.ToLower()) < 0;
     }
-    ASorter_ShowNames("names", Of, self);
+    ASorter_ShowNames("names", Of);
     mut List<int> Few = default;
     foreach (var purrOne25 in self.Books)
     {
         if (!(purrOne25 < 4)) continue;
         Few.Add(purrOne25);
     }
-    ASorter_Show("few", Few, self);
+    ASorter_Show("few", Few);
     self.Stacks.Sort(purrA26, purrB26)
     {
         return purrA26.Weight < purrB26.Weight;
     }
-    ASorter_ShowStacks("by weight", self);
+    ASorter_ShowStacks("by weight");
     self.Stacks.Sort(purrA27, purrB27)
     {
         return purrB27.Name.ToLower().CompareTo(purrA27.Name.ToLower()) < 0;
     }
-    ASorter_ShowStacks("by name, last first", self);
+    ASorter_ShowStacks("by name, last first");
     {
         mut int purrAt28 = -1;
         mut float purrLeast28 = 0;
@@ -682,7 +681,7 @@ void ASorter_Algos(mut ASorter self)
         bool Light = (purrAt31 >= 0);
         if (Light)
         {
-            ASorter_Say(self.Stacks[purrAt31].Name, self);
+            ASorter_Say(self.Stacks[purrAt31].Name);
         }
     }
     {
@@ -697,7 +696,7 @@ void ASorter_Algos(mut ASorter self)
             self.Stacks[purrAt35].Count++;
         }
     }
-    ASorter_ShowStacks("counted", self);
+    ASorter_ShowStacks("counted");
     int purrWant37 = 9;
     int purrAt38 = self.Books.FindIndex(purrOne39)
     {
@@ -707,7 +706,7 @@ void ASorter_Algos(mut ASorter self)
     {
         return purrOne41.Count == 50;
     };
-    ASorter_Say($"{purrAt38} {purrAt40}", self);
+    ASorter_Say($"{purrAt38} {purrAt40}");
     for (mut int purrI42 = 0; purrI42 < self.Stacks.count; purrI42++)
     {
         self.Stacks[purrI42].Count *= 2;
@@ -718,10 +717,10 @@ void ASorter_Algos(mut ASorter self)
         self.Stacks[purrI43] = self.Stacks[self.Stacks.count - 1 - purrI43];
         self.Stacks[self.Stacks.count - 1 - purrI43] = purrOne43;
     }
-    ASorter_ShowStacks("turned", self);
+    ASorter_ShowStacks("turned");
 }
 
-void ASorter_Maps(mut ASorter self)
+void ASorter_Maps() given (mut ASorter self)
 {
     self.Scores = ["ann": 5, "bo": 9, "cy": 1, "di": 7];
     Map<string, int> purrWas1 = self.Scores;
@@ -742,7 +741,7 @@ void ASorter_Maps(mut ASorter self)
     {
         Keys.Add(purrPair3.key);
     }
-    ASorter_ShowNames("by key", Keys, self);
+    ASorter_ShowNames("by key", Keys);
     Map<string, int> purrWas4 = self.Scores;
     mut List<string> purrKeys4 = [];
     foreach (var purrOne4 in purrWas4) purrKeys4.Add(purrOne4.key);
@@ -760,7 +759,7 @@ void ASorter_Maps(mut ASorter self)
     {
         Keys.Add(purrPair5.key);
     }
-    ASorter_ShowNames("by value", Keys, self);
+    ASorter_ShowNames("by value", Keys);
     mut int Out = -1;
     bool purrWas6 = self.Scores.Has("bo");
     if (purrWas6) Out = self.Scores["bo"];
@@ -770,9 +769,9 @@ void ASorter_Maps(mut ASorter self)
     if (purrWas7) Out = self.Scores["nobody"];
     self.Scores.Remove("nobody");
     bool bNone = purrWas7;
-    ASorter_Say($"{(bThere ? 1 : 0)} {(bNone ? 1 : 0)}, {Out}, {self.Scores.count} left", self);
+    ASorter_Say($"{(bThere ? 1 : 0)} {(bNone ? 1 : 0)}, {Out}, {self.Scores.count} left");
     if (!self.Scores.Has("ed")) self.Scores["ed"] = 30;
-    ASorter_Say($"{self.Scores["ed"]} {((self.Scores.Has("nobody") ? self.Scores["nobody"] : (4)))}", self);
+    ASorter_Say($"{self.Scores["ed"]} {((self.Scores.Has("nobody") ? self.Scores["nobody"] : (4)))}");
     if (!self.Scores.Has("ed")) self.Scores["ed"] = 1;
     self.Scores["ed"] += 5;
     self.Scores["flo"] = 2;
@@ -795,7 +794,7 @@ void ASorter_Maps(mut ASorter self)
         bool Who = (purrKey9.count > 0);
         if (Who)
         {
-            ASorter_Say(purrKey9[0], self);
+            ASorter_Say(purrKey9[0]);
         }
     }
     int purrTook11 = self.Scores["flo"];
@@ -809,17 +808,17 @@ void ASorter_Maps(mut ASorter self)
             break;
         }
     }
-    ASorter_Say($"{purrTook11} {self.Scores["ann"]} {(!(purrKey12.count > 0) ? 1 : 0)}", self);
+    ASorter_Say($"{purrTook11} {self.Scores["ann"]} {(!(purrKey12.count > 0) ? 1 : 0)}");
     mut Map<string, int> purrAll14 = [];
     foreach (var purrOne15 in self.Scores)
     {
         if (purrOne15.value > 6) purrAll14[purrOne15.key] = purrOne15.value;
     }
     Map<string, int> High = purrAll14;
-    ASorter_Say($"{High.count} of {self.Scores.count}", self);
+    ASorter_Say($"{High.count} of {self.Scores.count}");
 }
 
-void ASorter_Sets(mut ASorter self)
+void ASorter_Sets() given (mut ASorter self)
 {
     self.Seen = [1, 2, 3, 4];
     Set<int> Even = [4, 2, 6];
@@ -832,7 +831,7 @@ void ASorter_Sets(mut ASorter self)
     }
     mut List<int> purrAll3 = [];
     foreach (var purrOne3 in purrAll1) purrAll3.Add(purrOne3);
-    ASorter_Show("either", purrAll3, self);
+    ASorter_Show("either", purrAll3);
     Set<int> purrA4 = self.Seen;
     Set<int> purrB4 = Even;
     mut Set<int> purrAll4 = [];
@@ -854,7 +853,7 @@ void ASorter_Sets(mut ASorter self)
     }
     mut List<int> purrAll7 = [];
     foreach (var purrOne7 in purrAll4) purrAll7.Add(purrOne7);
-    ASorter_Show("both", purrAll7, self);
+    ASorter_Show("both", purrAll7);
     Set<int> purrA8 = self.Seen;
     Set<int> purrB8 = Even;
     mut Set<int> purrAll8 = [];
@@ -865,7 +864,7 @@ void ASorter_Sets(mut ASorter self)
     }
     mut List<int> purrAll10 = [];
     foreach (var purrOne10 in purrAll8) purrAll10.Add(purrOne10);
-    ASorter_Show("first alone", purrAll10, self);
+    ASorter_Show("first alone", purrAll10);
     Set<int> purrA11 = self.Seen;
     Set<int> purrB11 = Even;
     mut Set<int> purrAll11 = [];
@@ -881,7 +880,7 @@ void ASorter_Sets(mut ASorter self)
     }
     mut List<int> purrAll14 = [];
     foreach (var purrOne14 in purrAll11) purrAll14.Add(purrOne14);
-    ASorter_Show("one of them", purrAll14, self);
+    ASorter_Show("one of them", purrAll14);
     Set<int> purrA15 = self.Seen;
     Set<int> purrB15 = Even;
     mut bool purrAll15 = purrB15.count <= purrA15.count;
@@ -898,7 +897,7 @@ void ASorter_Sets(mut ASorter self)
         if (!purrAll16) break;
         purrAll16 = purrA16.Has(purrOne16);
     }
-    ASorter_Say($"{(purrAll15 ? 1 : 0)} {(purrAll16 ? 1 : 0)}", self);
+    ASorter_Say($"{(purrAll15 ? 1 : 0)} {(purrAll16 ? 1 : 0)}");
     mut bool bThere = false;
     bThere = self.Seen.Has(3);
     self.Seen.Add(3);
@@ -927,10 +926,10 @@ void ASorter_Sets(mut ASorter self)
     {
         self.Seen.Add(purrOne19);
     }
-    ASorter_Say($"{(bHad ? 1 : 0)} {(bThere ? 1 : 0)}", self);
+    ASorter_Say($"{(bHad ? 1 : 0)} {(bThere ? 1 : 0)}");
     mut List<int> purrAll21 = [];
     foreach (var purrOne21 in self.Seen) purrAll21.Add(purrOne21);
-    ASorter_Show("greatest first", purrAll21, self);
+    ASorter_Show("greatest first", purrAll21);
     mut int purrCount22 = 0;
     foreach (var purrOne23 in self.Seen)
     {
@@ -939,10 +938,10 @@ void ASorter_Sets(mut ASorter self)
             purrCount22++;
         }
     }
-    ASorter_Say($"{purrCount22}", self);
+    ASorter_Say($"{purrCount22}");
 }
 
-void ASorter_Walks(mut ASorter self)
+void ASorter_Walks() given (mut ASorter self)
 {
     self.Books = [5, 3, 8, 1, 9, 2, 8];
     for (mut int purrI1 = 0; purrI1 < self.Books.count; purrI1++)
@@ -960,7 +959,7 @@ void ASorter_Walks(mut ASorter self)
             }
         }
     }
-    ASorter_Show("walked", self.Books, self);
+    ASorter_Show("walked", self.Books);
     for (mut int purrI2 = 0; purrI2 < self.Stacks.count; purrI2++)
     {
         self.Stacks[purrI2].Count++;
@@ -973,7 +972,7 @@ void ASorter_Walks(mut ASorter self)
             purrI2--;
         }
     }
-    ASorter_ShowStacks("walked", self);
+    ASorter_ShowStacks("walked");
     mut int Sum = 0;
     var purrAll4 = self.Scores;
     foreach (var purrOne4 in purrAll4)
@@ -985,7 +984,7 @@ void ASorter_Walks(mut ASorter self)
             self.Scores.Remove(purrOne4.key);
         }
     }
-    ASorter_Say($"{Sum}, {self.Scores.count} left", self);
+    ASorter_Say($"{Sum}, {self.Scores.count} left");
     var purrAll5 = self.Seen;
     foreach (var purrOne5 in purrAll5)
     {
@@ -994,14 +993,14 @@ void ASorter_Walks(mut ASorter self)
             self.Seen.Remove(purrOne5);
         }
     }
-    ASorter_Say($"{self.Seen.count}", self);
+    ASorter_Say($"{self.Seen.count}");
     foreach (var purrOne6 in self.Scores)
     {
-        ASorter_Say($"{purrOne6.key} {purrOne6.value}", self);
+        ASorter_Say($"{purrOne6.key} {purrOne6.value}");
     }
 }
 
-void ASorter_Actors(mut ASorter self, Entity purrMe, mut World purrWorld)
+void ASorter_Actors() given (mut ASorter self, Entity purrMe, mut World purrWorld)
 {
     for (mut int I = 0; I < self.Others.count; I++)
     {
@@ -1011,21 +1010,21 @@ void ASorter_Actors(mut ASorter self, Entity purrMe, mut World purrWorld)
     {
         return purrWorld.Get<ASorter>(purrA1).Hp < purrWorld.Get<ASorter>(purrB1).Hp;
     }
-    ASorter_Say($"weakest {purrWorld.Get<ASorter>(self.Others[0]).Hp}", self);
+    ASorter_Say($"weakest {purrWorld.Get<ASorter>(self.Others[0]).Hp}");
     mut int purrCount2 = 0;
     foreach (var purrOne3 in self.Others)
     {
-        if (ASorter_IsWeak(purrWorld.Get<ASorter>(purrOne3)))
+        if ((ASorter_IsWeak() at purrOne3))
         {
             purrCount2++;
         }
     }
-    ASorter_Say($"{purrCount2}", self);
+    ASorter_Say($"{purrCount2}");
     self.Others.Sort(purrA4, purrB4)
     {
         return purrWorld.Get<ASorter>(purrB4).Hp < purrWorld.Get<ASorter>(purrA4).Hp;
     }
-    ASorter_Say($"strongest {purrWorld.Get<ASorter>(self.Others[0]).Hp}", self);
+    ASorter_Say($"strongest {purrWorld.Get<ASorter>(self.Others[0]).Hp}");
     purrWorld.Edit<ASorter>(self.Others[0], purrOther) { purrOther.Books = [3, 1, 2]; }
     Entity purrAt5 = self.Others[0];
     mut List<int> purrAll6 = purrWorld.Get<ASorter>(purrAt5).Books;
@@ -1047,19 +1046,19 @@ void ASorter_Actors(mut ASorter self, Entity purrMe, mut World purrWorld)
     for (mut int purrI12 = purrAll13.count - 1; purrI12 >= 1 + purrFrom12.count; purrI12--) purrAll13[purrI12] = purrAll13[purrI12 - purrFrom12.count];
     for (mut int purrJ12 = 0; purrJ12 < purrFrom12.count; purrJ12++) purrAll13[1 + purrJ12] = purrFrom12[purrJ12];
     purrWorld.Edit<ASorter>(self.Others[0], purrOther) { purrOther.Books = purrAll13; }
-    ASorter_Show("its own", purrWorld.Get<ASorter>(self.Others[0]).Books, self);
+    ASorter_Show("its own", purrWorld.Get<ASorter>(self.Others[0]).Books);
     Entity purrAt14 = self.Others[0];
     int purrAt15 = purrWorld.Get<ASorter>(purrAt14).Books.FindIndex(purrOne16)
     {
         return purrOne16 > self.Least;
     };
-    ASorter_Say($"{purrAt15}", self);
+    ASorter_Say($"{purrAt15}");
     int purrGone17 = self.Others.RemoveAll(purrOne18)
     {
-        return ASorter_IsWeak(purrWorld.Get<ASorter>(purrOne18));
+        return (ASorter_IsWeak() at purrOne18);
     };
     int Weak = purrGone17;
-    ASorter_Say($"{Weak} weak, {self.Others.count} left", self);
+    ASorter_Say($"{Weak} weak, {self.Others.count} left");
     foreach (var purrOne19 in self.Others)
     {
         purrWorld.Edit<ASorter>(purrOne19, purrOther) { purrOther.Hp += Weak; }
@@ -1069,7 +1068,7 @@ void ASorter_Actors(mut ASorter self, Entity purrMe, mut World purrWorld)
     {
         All += purrWorld.Get<ASorter>(One).Hp;
     }
-    ASorter_Say($"{All}", self);
+    ASorter_Say($"{All}");
     Entity First = self.Others[0];
     List<Entity> purrAmong20 = [First, purrMe];
     foreach (var One in purrAmong20)
@@ -1085,9 +1084,9 @@ void ASorter_Actors(mut ASorter self, Entity purrMe, mut World purrWorld)
     List<string> purrAmong22 = ["a", "b"];
     foreach (var One in purrAmong22)
     {
-        ASorter_Say(One + $"{Named}", self);
+        ASorter_Say(One + $"{Named}");
     }
-    ASorter_Say($"{purrWorld.Get<ASorter>(self.Others[0]).Hp} and {self.Hp}", self);
+    ASorter_Say($"{purrWorld.Get<ASorter>(self.Others[0]).Hp} and {self.Hp}");
 }
 
 FStack ASorter_Stack(string Name, int Count, float Weight, ERank Rank)
@@ -1100,44 +1099,44 @@ FStack ASorter_Stack(string Name, int Count, float Weight, ERank Rank)
     return Made;
 }
 
-int ASorter_Key(int One, ASorter self)
+int ASorter_Key(int One) given (ASorter self)
 {
     return (One * 7) % 11 + self.Least;
 }
 
-bool ASorter_IsWeak(ASorter self)
+bool ASorter_IsWeak() given (ASorter self)
 {
     return self.Hp < 20;
 }
 
-void ASorter_Say(string What, mut ASorter self)
+void ASorter_Say(string What) given (mut ASorter self)
 {
     self.Said.Add(What);
 }
 
-void ASorter_Show(string What, List<int> All, mut ASorter self)
+void ASorter_Show(string What, List<int> All)
 {
     mut string Line = What;
     foreach (var One in All)
     {
         Line += $" {One}";
     }
-    ASorter_Say(Line, self);
+    ASorter_Say(Line);
 }
 
-void ASorter_ShowNames(string What, List<string> All, mut ASorter self)
+void ASorter_ShowNames(string What, List<string> All)
 {
-    ASorter_Say($"{What} {UnrealJoin(All, ",")}", self);
+    ASorter_Say($"{What} {UnrealJoin(All, ",")}");
 }
 
-void ASorter_ShowStacks(string What, mut ASorter self)
+void ASorter_ShowStacks(string What) given (ASorter self)
 {
     mut string Line = What;
     foreach (var One in self.Stacks)
     {
         Line += $" {One.Name}:{One.Count}";
     }
-    ASorter_Say(Line, self);
+    ASorter_Say(Line);
 }
 
 string UnrealJoin(List<string> parts, string by)

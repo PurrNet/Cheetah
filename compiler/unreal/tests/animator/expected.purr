@@ -63,7 +63,7 @@ system ASwordsman_Drive(ASwordsman self, Transform purrPlace, mut Animator.Anima
     }
     if ((Now == 61) && (Animator.StateOfHash(purrAnimator.controller, -1211729725, 0) >= 0))
     {
-        ASwordsman_Taunt_Each(purrAnimator);
+        ASwordsman_Taunt_Each();
     }
     if (Now == 80)
     {
@@ -86,7 +86,7 @@ system ASwordsman_Watch(with ASwordsman, Transform purrPlace, Animator.Animated 
     if ((Now == 2) || (Now == 12) || (Now == 30) || (Now == 31) || (Now == 45) || (Now == 62) || (Now == 80) || (Now == 100))
     {
         Animator.StateInfo State = Animator.Info(purrAnimator, 0, false);
-        Debug.Log($"{Now}: {UnrealStateNow(purrAnimator, 0)} {double(State.normalizedTime):F2} of {double(State.length):F2}, speed {double(Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, 254213878))):F1}, combo {int(Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1321455542)))}, guard {((Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1357769780)) != 0) ? 1 : 0)}, busy {(ASwordsman_Busy(purrAnimator) ? 1 : 0)}");
+        Debug.Log($"{Now}: {UnrealStateNow(purrAnimator, 0)} {double(State.normalizedTime):F2} of {double(State.length):F2}, speed {double(Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, 254213878))):F1}, combo {int(Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1321455542)))}, guard {((Animator.Value(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1357769780)) != 0) ? 1 : 0)}, busy {(ASwordsman_Busy() ? 1 : 0)}");
     }
     if (Now == 12)
     {
@@ -118,17 +118,17 @@ event(FFootstep Step) ASwordsman_Stepped(mut ASwordsman self, Time purrTime)
     Debug.Log($"{purrTime.tick}: its {Step.Foot} foot, {double(Step.Loudness):F1}, is step {self.Steps}");
 }
 
-void ASwordsman_Taunt_Each(mut Animator.Animated purrAnimator)
+void ASwordsman_Taunt_Each() given (mut Animator.Animated purrAnimator)
 {
     UnrealCrossFade(purrAnimator, -1211729725, 0.25, -1, 0, false);
 }
 
-command() ASwordsman_Taunt(with ASwordsman, mut Animator.Animated purrAnimator, with ownership)
+command() ASwordsman_Taunt(with ASwordsman, with ownership)
 {
-    ASwordsman_Taunt_Each(purrAnimator);
+    ASwordsman_Taunt_Each();
 }
 
-bool ASwordsman_Busy(Animator.Animated purrAnimator)
+bool ASwordsman_Busy() given (Animator.Animated purrAnimator)
 {
     Animator.StateInfo State = Animator.Info(purrAnimator, 0, false);
     return Animator.InTransition(purrAnimator, 0) || UnrealIsState(State, 142819818);

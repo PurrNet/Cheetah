@@ -23,12 +23,9 @@ system Kicker_Play(mut Kicker kicker, mut World world)
     kicker.ticks += 1;
     if (kicker.ticks == 1)
     {
-        world.Edit<Ball>(kicker.ball, ball), world.Edit<Box2D.Body>(kicker.ball, rigidbody2D)
-        {
-            Ball_Kick(ball, rigidbody2D, 2);
-        }
+        Ball_Kick(2) at kicker.ball;
     }
-    kicker.rising = Ball_Rising(world.Get<Box2D.Body>(kicker.ball));
+    kicker.rising = (Ball_Rising() at kicker.ball);
 }
 
 component Puck { }
@@ -54,38 +51,24 @@ system Striker_Strike(mut Striker striker, mut World world)
 {
     if (striker.strikes >= 2) return;
     striker.strikes += 1;
-    IKickable_Kick_any(striker.struck, world, 2);
+    IKickable_Kick_any(2) at striker.struck;
 }
 
-void Ball_Kick(mut Ball ball, mut Box2D.Body rb, float by)
+void Ball_Kick(float by) given (mut Ball ball, mut Box2D.Body rb)
 {
     ball.kicks += 1;
     rb.impulse += float2(0, 1) * by;
 }
 
-float Ball_Rising(Box2D.Body rb)
+float Ball_Rising() given (Box2D.Body rb)
 {
     return rb.velocity.y;
 }
 
-void Puck_Kick(mut Box2D.Body rigidbody2D, float by)
+void Puck_Kick(float by) given (mut Box2D.Body rigidbody2D)
 {
     rigidbody2D.impulse += float2(1, 0) * by;
 }
 
-// `IKickable.Kick` called through a reference: the body that runs for the entity's class
-void IKickable_Kick_any(Entity self, mut World world, float by)
-{
-    if (world.Has<Ball>(self))
-    {
-        world.Edit<Ball>(Entity<Ball>(self), ball), world.Edit<Box2D.Body>(Entity<Ball>(self), rigidbody2D)
-        {
-            Ball_Kick(ball, rigidbody2D, by);
-        }
-        return;
-    }
-    world.Edit<Box2D.Body>(Entity<Puck>(self), rigidbody2D)
-    {
-        Puck_Kick(rigidbody2D, by);
-    }
-}
+// `IKickable.Kick` called for an entity: the body that runs for its class
+void IKickable_Kick_any(float by) given (Entity self) = Ball: Ball_Kick, Puck: Puck_Kick;

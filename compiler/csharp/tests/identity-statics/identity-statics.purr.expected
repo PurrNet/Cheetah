@@ -56,7 +56,7 @@ system Bank_Count(mut BankStatics bankStatics, with Bank)
     if (bankStatics.Money > Bank_Cap) bankStatics.Money = Bank_Cap;
     bankStatics.wind.x += 0.5;
     if (bankStatics.Rounds % 4 == 0) bankStatics.payments.Add(bankStatics.Money);
-    bankStatics.over = Bank_Broke(bankStatics);
+    bankStatics.over = Bank_Broke();
 }
 
 component Camp
@@ -66,10 +66,10 @@ component Camp
 }
 
 [Tick]
-system Camp_Warm(mut Camp camp, mut CampStatics campStatics)
+system Camp_Warm(mut Camp camp, CampStatics campStatics)
 {
     camp.seen = campStatics.Fires;
-    if (camp.mark == 7) Camp_Light(campStatics);
+    if (camp.mark == 7) Camp_Light();
 }
 
 component Creep
@@ -127,16 +127,13 @@ event(Spawned) Fan_OnSpawned(World world, mut FanStatics fanStatics, with Fan)
 }
 
 [Tick]
-system Fan_OnTick(mut Fan fan, mut World world, mut FanStatics fanStatics, KeeperStatics keeperStatics)
+system Fan_OnTick(mut Fan fan, mut World world, FanStatics fanStatics, KeeperStatics keeperStatics)
 {
-    world.Edit<Keeper>(Maybe(keeperStatics.Instance), Instance)
-    {
-        Keeper_AddScore(Instance, 1);
-    }
+    Keeper_AddScore(1) at Maybe(keeperStatics.Instance);
     fan.best = (world.Has<Keeper>(keeperStatics.Instance) ? world.Get<Keeper>(keeperStatics.Instance).score : -1);
     fan.first = fanStatics.First == this;
     fan.cheers++;
-    Fan_Hail(world, fanStatics, this);
+    Fan_Hail(this);
 }
 
 scene Main { }
@@ -245,10 +242,10 @@ component Herald
 }
 
 [Tick]
-system Herald_OnTick(mut Herald herald, mut World world, mut HeraldStatics heraldStatics, ManagerStatics managerStatics)
+system Herald_OnTick(mut Herald herald, mut World world)
 {
     herald.age++;
-    if (herald.age == 2) Herald_Announce(herald, world, heraldStatics, managerStatics);
+    if (herald.age == 2) Herald_Announce();
 }
 
 component Hub
@@ -354,9 +351,9 @@ event(EarlySpawned) Node_Init(mut Node node)
 }
 
 [Tick]
-system Node_Rank(mut Node node, query (Node node) everyNode)
+system Node_Rank(mut Node node)
 {
-    node.rank = Node_Richest(everyNode) == this ? 1 : 2;
+    node.rank = Node_Richest() == this ? 1 : 2;
 }
 
 component Scorer
@@ -376,18 +373,12 @@ system Scorer_Read(mut Scorer scorer, World world, ManagerStatics managerStatics
 [Tick]
 system Scorer_Score(mut World world, ManagerStatics managerStatics, with Scorer)
 {
-    world.Edit<Manager>(managerStatics.Instance, Instance)
-    {
-        Manager_AddScore(Instance, 1);
-    }
+    Manager_AddScore(1) at managerStatics.Instance;
 }
 
-event(Paid) Scorer_Paid(Scorer scorer, mut World world, mut BankStatics bankStatics)
+event(Paid) Scorer_Paid(Scorer scorer, mut World world)
 {
-    world.Edit<Creep>(Maybe(scorer.marked), marked)
-    {
-        Creep_Reward(marked, bankStatics);
-    }
+    Creep_Reward() at Maybe(scorer.marked);
 }
 
 [Each]
@@ -436,7 +427,7 @@ system Tower_Scan(Transform transform, mut Tower tower, query (Creep creep) ever
     tower.inRange = 0;
     foreach (var creep in everyCreep)
     {
-        if (!Creep_IsDead(creep.creep) && Math.Distance(creep.creep.at, transform.localPosition) < tower.range) tower.inRange += 1;
+        if (!(Creep_IsDead() at creep.entity) && Math.Distance(creep.creep.at, transform.localPosition) < tower.range) tower.inRange += 1;
     }
 }
 
@@ -452,7 +443,7 @@ system Tower_Alive(mut Tower tower, query (Creep creep) everyCreep)
     tower.alive = 0;
     foreach (var creep in everyCreep)
     {
-        if (Creep_IsDead(creep.creep)) continue;
+        if ((Creep_IsDead() at creep.entity)) continue;
         tower.alive++;
     }
 }
@@ -468,9 +459,9 @@ system Tower_Strongest(mut Tower tower, query (Creep creep) everyCreep)
 }
 
 [Tick]
-system Tower_Aim(Transform transform, mut Tower tower, query (Creep creep) everyCreep)
+system Tower_Aim(Transform transform, mut Tower tower)
 {
-    tower.target = Tower_Nearest(transform, tower, everyCreep);
+    tower.target = Tower_Nearest();
 }
 
 component ViaGuard
@@ -516,37 +507,37 @@ event(Destroyed) Wisp_OnDestroyed(mut WispStatics wispStatics, with Wisp)
 }
 
 [Tick]
-system Wisp_OnTick(mut Wisp wisp, query (with Wisp) everyWisp, World world, mut WispStatics wispStatics)
+system Wisp_OnTick(mut Wisp wisp, query (with Wisp) everyWisp, World world, WispStatics wispStatics)
 {
     wisp.seen = CountOfWisp(everyWisp);
     wisp.ever = (CountOfWisp(everyWisp) + wispStatics.Gone);
     wisp.thin = (CountOfWisp(everyWisp) < 2 && wispStatics.Gone > 0);
-    Wisp_Crown(world, wispStatics, this);
+    Wisp_Crown(this);
     wisp.life--;
     if (wisp.life == 0) this.Destroy();
 }
 
-void Alarm_Ring(mut Alarm alarm, mut AlarmStatics alarmStatics)
+void Alarm_Ring() given (mut Alarm alarm, mut AlarmStatics alarmStatics)
 {
     alarmStatics.Rung += 1;
     alarm.rangAt = alarm.age;
 }
 
-void Alarm_Face(Transform transform, mut Alarm alarm, float4x4 parents)
+void Alarm_Face() given (Transform transform, mut Alarm alarm, World world, Entity self)
 {
-    alarm.ahead = Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation));
+    alarm.ahead = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation));
     alarm.facedAt = alarm.age;
 }
 
-void Alarm_Both(Transform transform, mut Alarm alarm, float4x4 parents, mut AlarmStatics alarmStatics)
+void Alarm_Both() given (Transform transform, mut Alarm alarm, World world, Entity self, mut AlarmStatics alarmStatics)
 {
     alarmStatics.Rung += 10;
     alarm.heard = alarmStatics.Rung;
-    alarm.ahead += Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation));
+    alarm.ahead += Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation));
     alarm.bothAt = alarm.age;
 }
 
-void Alarm_Stock(mut Alarm alarm, query (Node node) everyNode)
+void Alarm_Stock() given (mut Alarm alarm, query (Node node) everyNode)
 {
     foreach (var node in everyNode) alarm.stock += node.node.amount;
 }
@@ -555,27 +546,27 @@ const int Bank_Least = 1;
 
 const int Bank_Cap = 99;
 
-bool Bank_Broke(BankStatics bankStatics)
+bool Bank_Broke() given (BankStatics bankStatics)
 {
     return bankStatics.Money <= 0 && bankStatics.payments.count > 2;
 }
 
-void Camp_Light(mut CampStatics campStatics)
+void Camp_Light() given (mut CampStatics campStatics)
 {
     campStatics.Fires++;
 }
 
-void Keeper_AddScore(mut Keeper keeper, int amount)
+void Keeper_AddScore(int amount) given (mut Keeper keeper)
 {
     keeper.score += amount;
 }
 
-void Fan_Hail(World world, mut FanStatics fanStatics, Entity<Fan> fan)
+void Fan_Hail(Entity<Fan> fan) given (World world, mut FanStatics fanStatics)
 {
     if (!world.Has<Fan>(fanStatics.First)) fanStatics.First = Entity<Fan>(fan);
 }
 
-async void Herald_Announce(mut Herald herald, mut World world, mut HeraldStatics heraldStatics, ManagerStatics managerStatics)
+async void Herald_Announce() given (mut Herald herald, mut World world, mut HeraldStatics heraldStatics, ManagerStatics managerStatics)
 {
     world.Edit<Manager>(managerStatics.Instance, Instance)
     {
@@ -595,7 +586,7 @@ async void Herald_Announce(mut Herald herald, mut World world, mut HeraldStatics
     herald.after = herald.age;
 }
 
-Entity<Node> Node_Richest(query (Node node) everyNode)
+Entity<Node> Node_Richest() given (query (Node node) everyNode)
 {
     mut Entity<Node> best = default;
     mut int most = 0;
@@ -608,24 +599,24 @@ Entity<Node> Node_Richest(query (Node node) everyNode)
     return best;
 }
 
-void Manager_AddScore(mut Manager manager, int amount)
+void Manager_AddScore(int amount) given (mut Manager manager)
 {
     if (manager.over) return;
     manager.score += amount;
 }
 
-void Creep_Reward(mut Creep creep, mut BankStatics bankStatics)
+void Creep_Reward() given (mut Creep creep)
 {
-    Bank_Pay(bankStatics, creep.bounty);
+    Bank_Pay(creep.bounty);
     creep.health = 0;
 }
 
-bool Creep_IsDead(Creep creep)
+bool Creep_IsDead() given (Creep creep)
 {
     return creep.health <= 0;
 }
 
-Entity<Creep> Tower_Nearest(Transform transform, Tower tower, query (Creep creep) everyCreep)
+Entity<Creep> Tower_Nearest() given (Transform transform, Tower tower, query (Creep creep) everyCreep)
 {
     mut Entity<Creep> best = default;
     mut float least = tower.range;
@@ -641,12 +632,12 @@ Entity<Creep> Tower_Nearest(Transform transform, Tower tower, query (Creep creep
     return best;
 }
 
-void Wisp_Crown(World world, mut WispStatics wispStatics, Entity<Wisp> wisp)
+void Wisp_Crown(Entity<Wisp> wisp) given (World world, mut WispStatics wispStatics)
 {
     if (!world.TryGet<Wisp>(wispStatics.Brightest, out var Brightest) || world.Get<Wisp>(wisp).glow > Brightest.glow) wispStatics.Brightest = Entity<Wisp>(wisp);
 }
 
-void Bank_Pay(mut BankStatics bankStatics, int amount)
+void Bank_Pay(int amount) given (mut BankStatics bankStatics)
 {
     bankStatics.Money += amount;
 }
@@ -656,10 +647,10 @@ event Alarm_Ring_Invoked
     float seconds;
 }
 
-async event(Alarm_Ring_Invoked invoked) Alarm_Ring_Invoke(mut Alarm alarm, mut AlarmStatics alarmStatics)
+async event(Alarm_Ring_Invoked invoked) Alarm_Ring_Invoke(with Alarm)
 {
     await Wait.Seconds(invoked.seconds);
-    Alarm_Ring(alarm, alarmStatics);
+    Alarm_Ring();
 }
 
 event Alarm_Face_Invoked
@@ -667,10 +658,10 @@ event Alarm_Face_Invoked
     float seconds;
 }
 
-async event(Alarm_Face_Invoked invoked) Alarm_Face_Invoke(Transform transform, mut Alarm alarm, World world)
+async event(Alarm_Face_Invoked invoked) Alarm_Face_Invoke(with Alarm)
 {
     await Wait.Seconds(invoked.seconds);
-    Alarm_Face(transform, alarm, world.ParentToWorld(this));
+    Alarm_Face();
 }
 
 event Alarm_Both_Invoked
@@ -678,10 +669,10 @@ event Alarm_Both_Invoked
     float seconds;
 }
 
-async event(Alarm_Both_Invoked invoked) Alarm_Both_Invoke(Transform transform, mut Alarm alarm, World world, mut AlarmStatics alarmStatics)
+async event(Alarm_Both_Invoked invoked) Alarm_Both_Invoke(with Alarm)
 {
     await Wait.Seconds(invoked.seconds);
-    Alarm_Both(transform, alarm, world.ParentToWorld(this), alarmStatics);
+    Alarm_Both();
 }
 
 event Alarm_Stock_Invoked
@@ -689,10 +680,10 @@ event Alarm_Stock_Invoked
     float seconds;
 }
 
-async event(Alarm_Stock_Invoked invoked) Alarm_Stock_Invoke(mut Alarm alarm, query (Node node) everyNode)
+async event(Alarm_Stock_Invoked invoked) Alarm_Stock_Invoke(with Alarm)
 {
     await Wait.Seconds(invoked.seconds);
-    Alarm_Stock(alarm, everyNode);
+    Alarm_Stock();
 }
 
 // The statics of `Alarm` that the simulation's code reads or writes: one value each for the match

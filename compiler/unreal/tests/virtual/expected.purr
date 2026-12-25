@@ -69,36 +69,35 @@ component ABarracks
 {
 }
 
-void AMule_Take(int More, mut AMule self)
+void AMule_Take(int More) given (mut AMule self)
 {
     self.Load += More;
 }
 
-int AMule_Drop(int Less, mut AMule self)
+int AMule_Drop(int Less) given (mut AMule self)
 {
     self.Load -= Less;
     return self.Load;
 }
 
-int AMule_Weighs(AMule self)
+int AMule_Weighs() given (AMule self)
 {
     return self.Load;
 }
 
-float AMule_Reaches(Transform purrPlace)
+float AMule_Reaches() given (Transform purrPlace)
 {
     return purrPlace.localPosition.x;
 }
 
-void AMule_Step(mut Transform purrPlace)
+void AMule_Step() given (mut Transform purrPlace)
 {
     purrPlace.position = purrPlace.position + (float3(1, 0, 0));
 }
 
 [Tick]
-system AMule_Go(mut AMule self, mut Transform purrPlace, mut World purrWorld)
+system AMule_Go(mut AMule self, mut Transform purrPlace, without AOldMule)
 {
-    Entity purrMe = this;
     int purrWas1 = self.Trips;
     self.Trips++;
     if (purrWas1 > 0)
@@ -106,71 +105,70 @@ system AMule_Go(mut AMule self, mut Transform purrPlace, mut World purrWorld)
         return;
     }
     self.Load = 5;
-    if (purrWorld.Has<AOldMule>(purrMe))
-    {
-        purrWorld.Edit<AOldMule>(purrMe, purrOtherAOldMule) { AOldMule_Take(1, purrOtherAOldMule, self); }
-    }
-    else
-    {
-        AMule_Take(1, self);
-    }
+    AMule_Take(1);
     int Took = self.Load;
     purrPlace.position = float3(100, 0, 0);
-    float From = (purrWorld.Has<AOldMule>(purrMe) ? AOldMule_Reaches(purrWorld.Get<AOldMule>(purrMe), purrPlace) : AMule_Reaches(purrPlace));
-    if (purrWorld.Has<AOldMule>(purrMe))
-    {
-        AOldMule_Step(purrPlace);
-    }
-    else
-    {
-        AMule_Step(purrPlace);
-    }
+    float From = AMule_Reaches();
+    AMule_Step();
     self.Load += 2;
-    int Had = (purrWorld.Has<AOldMule>(purrMe) ? AOldMule_Weighs(purrWorld.Get<AOldMule>(purrMe), self) : AMule_Weighs(self));
-    mut int purrSaid2 = 0;
-    if (purrWorld.Has<AOldMule>(purrMe))
-    {
-        purrWorld.Edit<AOldMule>(purrMe, purrOtherAOldMule) { purrSaid2 = AOldMule_Drop(3, purrOtherAOldMule, self); }
-    }
-    else
-    {
-        purrSaid2 = AMule_Drop(3, self);
-    }
-    int Left = purrSaid2 + 1000;
+    int Had = AMule_Weighs();
+    int Left = AMule_Drop(3) + 1000;
     Debug.Log($"takes {Took}, weighs {Had}, keeps {Left} ({self.Load}), from {double(From):F0} to {double(purrPlace.position.x):F0}");
 }
 
-void AOldMule_Take(int More, mut AOldMule self, mut AMule self_AMule)
+[Tick]
+system AOldMule_Go(mut AMule self, with AOldMule, mut Transform purrPlace)
+{
+    int purrWas1 = self.Trips;
+    self.Trips++;
+    if (purrWas1 > 0)
+    {
+        return;
+    }
+    self.Load = 5;
+    AOldMule_Take(1);
+    int Took = self.Load;
+    purrPlace.position = float3(100, 0, 0);
+    float From = AOldMule_Reaches();
+    AOldMule_Step();
+    self.Load += 2;
+    int Had = AOldMule_Weighs();
+    int Left = AOldMule_Drop(3) + 1000;
+    Debug.Log($"takes {Took}, weighs {Had}, keeps {Left} ({self.Load}), from {double(From):F0} to {double(purrPlace.position.x):F0}");
+}
+
+void AOldMule_Take(int More) given (mut AOldMule self, mut AMule self_AMule)
 {
     self_AMule.Load += More * 2;
     self.Rests++;
 }
 
-int AOldMule_Drop(int Less, mut AOldMule self, mut AMule self_AMule)
+int AOldMule_Drop(int Less) given (mut AOldMule self, mut AMule self_AMule)
 {
     self_AMule.Load -= Less * 2;
     self.Rests += 10;
     return self_AMule.Load;
 }
 
-int AOldMule_Weighs(AOldMule self, AMule self_AMule)
+int AOldMule_Weighs() given (AOldMule self, AMule self_AMule)
 {
     return self_AMule.Load * 100 + self.Rests;
 }
 
-float AOldMule_Reaches(AOldMule self, Transform purrPlace)
+float AOldMule_Reaches() given (AOldMule self)
 {
-    return AMule_Reaches(purrPlace) + 0.4 + self.Rests;
+    return AMule_Reaches() + 0.4 + self.Rests;
 }
 
-void AOldMule_Step(mut Transform purrPlace)
+void AOldMule_Step() given (mut Transform purrPlace)
 {
     purrPlace.position = purrPlace.position + (float3(0.6, 0, 0));
 }
 
 [Tick]
 [After(AMule_Go)]
-system AStable_Asks(with AStable, Time purrTime, World purrWorld, query (with AMule, Transform purrWhere) everyAMule)
+[After(AOldMule_Go)]
+system AStable_Asks(with AStable, Time purrTime, query (with AMule, with Transform) everyAMule)
 {
     if (purrTime.tick != 5)
     {
@@ -178,24 +176,17 @@ system AStable_Asks(with AStable, Time purrTime, World purrWorld, query (with AM
     }
     foreach (var purrRow1 in everyAMule)
     {
-        Debug.Log($"one reaches {double((purrWorld.Has<AOldMule>(purrRow1.entity) ? AOldMule_Reaches(purrWorld.Get<AOldMule>(purrRow1.entity), purrRow1.purrWhere) : AMule_Reaches(purrRow1.purrWhere))):F0}");
+        Debug.Log($"one reaches {double((AMule_Reaches_any() at purrRow1.entity)):F0}");
     }
 }
 
-void AUnit_Work_Each(mut AUnit self, Entity purrMe, Transform purrPlace, mut World purrWorld)
+void AUnit_Work_Each_AHarvester() given (mut AUnit self, Entity purrMe, Transform purrPlace, World purrWorld)
 {
     self.Ticks++;
-    self.Cap = (purrWorld.Has<AHarvester>(purrMe) ? AHarvester_MaxHealth() : AUnit_MaxHealth());
+    self.Cap = AHarvester_MaxHealth();
     if ((purrWorld.Has<AUnit>(self.Foe)) && (self.Ticks % 3 == 0))
     {
-        if (purrWorld.Has<AHarvester>(self.Foe))
-        {
-            purrWorld.Edit<AHarvester>(self.Foe, purrOtherAHarvester) { purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { AHarvester_Hurt(4, purrMe, purrOtherAHarvester, purrOtherAUnit, self.Foe, purrWorld); } }
-        }
-        else
-        {
-            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { AUnit_Hurt(4, purrMe, purrOtherAUnit, self.Foe, purrWorld); }
-        }
+        AUnit_Hurt_any(4, purrMe) at self.Foe;
     }
     if (self.Ticks == 5)
     {
@@ -207,87 +198,158 @@ void AUnit_Work_Each(mut AUnit self, Entity purrMe, Transform purrPlace, mut Wor
     }
     if ((self.Ticks == 9) && (purrWorld.Has<AUnit>(self.Foe)))
     {
-        mut int purrSaid1 = 0;
-        if (purrWorld.Has<AHarvester>(self.Foe))
-        {
-            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid1 = AHarvester_Pay(1, purrOtherAUnit); }
-        }
-        else
-        {
-            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid1 = AUnit_Pay(1, purrOtherAUnit); }
-        }
-        mut int purrSaid2 = 0;
-        if (purrWorld.Has<AHarvester>(self.Foe))
-        {
-            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid2 = AHarvester_Pay(2, purrOtherAUnit); }
-        }
-        else
-        {
-            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid2 = AUnit_Pay(2, purrOtherAUnit); }
-        }
-        int Total = purrSaid1 + purrSaid2;
-        Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))} makes {((purrWorld.Has<AElite>(self.Foe) ? AElite_Name() : purrWorld.Has<AHarvester>(self.Foe) ? AHarvester_Name() : AUnit_Name()))} pay, {Total}");
+        int Total = (AUnit_Pay_any(1) at self.Foe) + (AUnit_Pay_any(2) at self.Foe);
+        Debug.Log($"{AHarvester_Name()} makes {(AUnit_Name_any() at self.Foe)} pay, {Total}");
     }
     if (self.Ticks == 10)
     {
-        Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))}: {self.Health} of {self.Cap}, {self.Alarms} alarms, {self.Shoves} shoves, at {double(purrPlace.position.x):F0}");
+        Debug.Log($"{AHarvester_Name()}: {self.Health} of {self.Cap}, {self.Alarms} alarms, {self.Shoves} shoves, at {double(purrPlace.localPosition.x):F0}");
+    }
+}
+
+void AUnit_Work_Each() given (mut AUnit self, Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    self.Ticks++;
+    self.Cap = AUnit_MaxHealth();
+    if ((purrWorld.Has<AUnit>(self.Foe)) && (self.Ticks % 3 == 0))
+    {
+        AUnit_Hurt_any(4, purrMe) at self.Foe;
+    }
+    if (self.Ticks == 5)
+    {
+        purrMe.Send(FShove { By = 2 });
+    }
+    if ((self.Ticks == 8) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        Send(FAlarm { Loud = 3 });
+    }
+    if ((self.Ticks == 9) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        int Total = (AUnit_Pay_any(1) at self.Foe) + (AUnit_Pay_any(2) at self.Foe);
+        Debug.Log($"{AUnit_Name()} makes {(AUnit_Name_any() at self.Foe)} pay, {Total}");
+    }
+    if (self.Ticks == 10)
+    {
+        Debug.Log($"{AUnit_Name()}: {self.Health} of {self.Cap}, {self.Alarms} alarms, {self.Shoves} shoves, at {double(purrPlace.localPosition.x):F0}");
+    }
+}
+
+void AUnit_Work_Each_AElite() given (mut AUnit self, Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    self.Ticks++;
+    self.Cap = AHarvester_MaxHealth();
+    if ((purrWorld.Has<AUnit>(self.Foe)) && (self.Ticks % 3 == 0))
+    {
+        AUnit_Hurt_any(4, purrMe) at self.Foe;
+    }
+    if (self.Ticks == 5)
+    {
+        purrMe.Send(FShove { By = 2 });
+    }
+    if ((self.Ticks == 8) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        Send(FAlarm { Loud = 3 });
+    }
+    if ((self.Ticks == 9) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        int Total = (AUnit_Pay_any(1) at self.Foe) + (AUnit_Pay_any(2) at self.Foe);
+        Debug.Log($"{AElite_Name()} makes {(AUnit_Name_any() at self.Foe)} pay, {Total}");
+    }
+    if (self.Ticks == 10)
+    {
+        Debug.Log($"{AElite_Name()}: {self.Health} of {self.Cap}, {self.Alarms} alarms, {self.Shoves} shoves, at {double(purrPlace.localPosition.x):F0}");
     }
 }
 
 [Tick]
-system AUnit_Work(mut AUnit self, Transform purrPlace, mut World purrWorld, without AHarvester)
+system AUnit_Work(with AUnit, without AHarvester)
 {
-    Entity purrMe = this;
-    AUnit_Work_Each(self, purrMe, purrPlace, purrWorld);
+    AUnit_Work_Each();
 }
 
-void AUnit_Wake_Each(Entity purrMe, World purrWorld)
+void AUnit_Wake_Each_AHarvester()
 {
-    Debug.Log($"a unit wakes, {((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))}");
+    Debug.Log($"a unit wakes, {AHarvester_Name()}");
 }
 
-event(Spawned) AUnit_Wake(with AUnit, World purrWorld, without AHarvester)
+void AUnit_Wake_Each()
 {
-    Entity purrMe = this;
-    AUnit_Wake_Each(purrMe, purrWorld);
+    Debug.Log($"a unit wakes, {AUnit_Name()}");
 }
 
-void AUnit_Hear_Each(FAlarm Alarm, mut AUnit self)
+void AUnit_Wake_Each_AElite()
+{
+    Debug.Log($"a unit wakes, {AElite_Name()}");
+}
+
+event(Spawned) AUnit_Wake(with AUnit, without AHarvester)
+{
+    AUnit_Wake_Each();
+}
+
+void AUnit_Hear_Each(FAlarm Alarm) given (mut AUnit self)
 {
     self.Alarms += Alarm.Loud;
 }
 
 [Each]
-event(FAlarm Alarm) AUnit_Hear(mut AUnit self, without AHarvester)
+event(FAlarm Alarm) AUnit_Hear(with AUnit, without AHarvester)
 {
-    AUnit_Hear_Each(Alarm, self);
+    AUnit_Hear_Each(Alarm);
 }
 
-void AUnit_Shove_Each(FShove By, mut AUnit self)
+void AUnit_Shove_Each(FShove By) given (mut AUnit self)
 {
     self.Shoves += By.By;
 }
 
-event(FShove By) AUnit_Shove(mut AUnit self, without AHarvester)
+event(FShove By) AUnit_Shove(with AUnit, without AHarvester)
 {
-    AUnit_Shove_Each(By, self);
+    AUnit_Shove_Each(By);
 }
 
-void AUnit_Greet_Each(PlayerID Player, Entity purrMe, World purrWorld)
+void AUnit_Greet_Each_AHarvester(PlayerID Player) given (Entity purrMe, World purrWorld)
 {
-    Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))} greets, {((Player == UnrealOwnerOf(purrWorld, purrMe)) ? 1 : 0)}");
+    Debug.Log($"{AHarvester_Name()} greets, {((Player == UnrealOwnerOf(purrWorld, purrMe)) ? 1 : 0)}");
+}
+
+void AUnit_Greet_Each(PlayerID Player) given (Entity purrMe, World purrWorld)
+{
+    Debug.Log($"{AUnit_Name()} greets, {((Player == UnrealOwnerOf(purrWorld, purrMe)) ? 1 : 0)}");
+}
+
+void AUnit_Greet_Each_AElite(PlayerID Player) given (Entity purrMe, World purrWorld)
+{
+    Debug.Log($"{AElite_Name()} greets, {((Player == UnrealOwnerOf(purrWorld, purrMe)) ? 1 : 0)}");
 }
 
 [Each]
-event(PlayerJoined purrHeard) AUnit_Greet(with AUnit, World purrWorld, without AHarvester)
+event(PlayerJoined purrHeard) AUnit_Greet(with AUnit, without AHarvester)
 {
-    Entity purrMe = this;
-    AUnit_Greet_Each(purrHeard.player, purrMe, purrWorld);
+    AUnit_Greet_Each(purrHeard.player);
 }
 
-void AUnit_Hurt(int Amount, Entity From, mut AUnit self, Entity purrMe, mut World purrWorld)
+void AUnit_Hurt(int Amount, Entity From) given (mut AUnit self, mut World purrWorld)
 {
-    self.Health -= Amount - (purrWorld.Has<AElite>(purrMe) ? AElite_Armor() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Armor() : AUnit_Armor());
+    self.Health -= Amount - AUnit_Armor();
+    if (purrWorld.Get<AUnit>(From).Health > 1)
+    {
+        purrWorld.Edit<AUnit>(From, purrOther) { purrOther.Health--; }
+    }
+}
+
+void AUnit_Hurt_AHarvester(int Amount, Entity From) given (mut AUnit self, mut World purrWorld)
+{
+    self.Health -= Amount - AHarvester_Armor();
+    if (purrWorld.Get<AUnit>(From).Health > 1)
+    {
+        purrWorld.Edit<AUnit>(From, purrOther) { purrOther.Health--; }
+    }
+}
+
+void AUnit_Hurt_AElite(int Amount, Entity From) given (mut AUnit self, mut World purrWorld)
+{
+    self.Health -= Amount - AElite_Armor();
     if (purrWorld.Get<AUnit>(From).Health > 1)
     {
         purrWorld.Edit<AUnit>(From, purrOther) { purrOther.Health--; }
@@ -309,55 +371,83 @@ string AUnit_Name()
     return "unit";
 }
 
-int AUnit_Pay(int Cost, mut AUnit self)
+int AUnit_Pay(int Cost) given (mut AUnit self)
 {
     self.Paid += Cost;
     return self.Paid;
 }
 
 [Tick]
-system AHarvester_Work(mut AHarvester self, mut AUnit self_AUnit, Transform purrPlace, mut World purrWorld)
+system AHarvester_Work(mut AHarvester self, AUnit self_AUnit, without AElite)
 {
-    Entity purrMe = this;
-    AUnit_Work_Each(self_AUnit, purrMe, purrPlace, purrWorld);
-    self.Carried += (purrWorld.Has<AElite>(purrMe) ? AElite_Armor() : AHarvester_Armor());
+    AUnit_Work_Each_AHarvester();
+    self.Carried += AHarvester_Armor();
     if (self_AUnit.Ticks == 10)
     {
         Debug.Log($"...carries {self.Carried}, hit {self.Hits} times");
     }
 }
 
-event(Spawned) AHarvester_Wake(with AHarvester, mut Transform purrPlace, World purrWorld)
+[Tick]
+system AElite_Work(mut AHarvester self, AUnit self_AUnit, with AElite)
 {
-    Entity purrMe = this;
-    AUnit_Wake_Each(purrMe, purrWorld);
+    AUnit_Work_Each_AElite();
+    self.Carried += AElite_Armor();
+    if (self_AUnit.Ticks == 10)
+    {
+        Debug.Log($"...carries {self.Carried}, hit {self.Hits} times");
+    }
+}
+
+event(Spawned) AHarvester_Wake(with AHarvester, mut Transform purrPlace, without AElite)
+{
+    AUnit_Wake_Each_AHarvester();
+    purrPlace.position = float3(5, 0, 0);
+}
+
+event(Spawned) AElite_Wake(with AElite, mut Transform purrPlace)
+{
+    AUnit_Wake_Each_AElite();
     purrPlace.position = float3(5, 0, 0);
 }
 
 [Each]
 event(FAlarm Alarm) AHarvester_Hear(mut AUnit self_AUnit, with AHarvester)
 {
-    AUnit_Hear_Each(Alarm, self_AUnit);
+    AUnit_Hear_Each(Alarm);
     self_AUnit.Alarms += 100;
 }
 
 event(FShove By) AHarvester_Shove(mut AUnit self_AUnit, with AHarvester)
 {
-    AUnit_Shove_Each(By, self_AUnit);
+    AUnit_Shove_Each(By);
     self_AUnit.Shoves *= 10;
 }
 
 [Each]
-event(PlayerJoined purrHeard) AHarvester_Greet(mut AHarvester self, World purrWorld)
+event(PlayerJoined purrHeard) AHarvester_Greet(mut AHarvester self, without AElite)
 {
-    Entity purrMe = this;
-    AUnit_Greet_Each(purrHeard.player, purrMe, purrWorld);
+    AUnit_Greet_Each_AHarvester(purrHeard.player);
     self.Hits = 0;
 }
 
-void AHarvester_Hurt(int Amount, Entity From, mut AHarvester self, mut AUnit self_AUnit, Entity purrMe, mut World purrWorld)
+[Each]
+event(PlayerJoined purrHeard) AElite_Greet(mut AHarvester self, with AElite)
 {
-    AUnit_Hurt(Amount, From, self_AUnit, purrMe, purrWorld);
+    AUnit_Greet_Each_AElite(purrHeard.player);
+    self.Hits = 0;
+}
+
+void AHarvester_Hurt(int Amount, Entity From) given (mut AHarvester self)
+{
+    AUnit_Hurt_AHarvester(Amount, From);
+    self.Hits++;
+    self.Carried = 0;
+}
+
+void AHarvester_Hurt_AElite(int Amount, Entity From) given (mut AHarvester self)
+{
+    AUnit_Hurt_AElite(Amount, From);
     self.Hits++;
     self.Carried = 0;
 }
@@ -377,7 +467,7 @@ string AHarvester_Name()
     return "harvester";
 }
 
-int AHarvester_Pay(int Cost, mut AUnit self_AUnit)
+int AHarvester_Pay(int Cost) given (mut AUnit self_AUnit)
 {
     self_AUnit.Paid += Cost * 10;
     return self_AUnit.Paid;
@@ -396,27 +486,36 @@ string AElite_Name()
 [Tick]
 [After(AUnit_Work)]
 [After(AHarvester_Work)]
-system ABuilding_Run(mut ABuilding self, Time purrTime, World purrWorld)
+[After(AElite_Work)]
+system ASaltMine_Run(ABuilding self, with ASaltMine, Time purrTime)
 {
-    Entity purrMe = this;
     if (purrTime.tick < 4)
     {
-        if (purrWorld.Has<ASaltMine>(purrMe))
-        {
-            ASaltMine_Make(self);
-        }
-        else if (purrWorld.Has<ABarracks>(purrMe))
-        {
-            ABarracks_Make(self);
-        }
+        ASaltMine_Make();
     }
     if (purrTime.tick == 8)
     {
-        Debug.Log($"made {self.Made} at {((purrWorld.Has<ASaltMine>(purrMe) ? ASaltMine_Cost() : purrWorld.Has<ABarracks>(purrMe) ? ABarracks_Cost() : default))} each");
+        Debug.Log($"made {self.Made} at {ASaltMine_Cost()} each");
     }
 }
 
-void ASaltMine_Make(mut ABuilding self_ABuilding)
+[Tick]
+[After(AUnit_Work)]
+[After(AHarvester_Work)]
+[After(AElite_Work)]
+system ABarracks_Run(ABuilding self, with ABarracks, Time purrTime)
+{
+    if (purrTime.tick < 4)
+    {
+        ABarracks_Make();
+    }
+    if (purrTime.tick == 8)
+    {
+        Debug.Log($"made {self.Made} at {ABarracks_Cost()} each");
+    }
+}
+
+void ASaltMine_Make() given (mut ABuilding self_ABuilding)
 {
     self_ABuilding.Made += 100 * ASaltMine_Cost();
 }
@@ -426,7 +525,7 @@ int ASaltMine_Cost()
     return 3;
 }
 
-void ABarracks_Make(mut ABuilding self_ABuilding)
+void ABarracks_Make() given (mut ABuilding self_ABuilding)
 {
     self_ABuilding.Made += ABarracks_Cost();
 }
@@ -435,6 +534,14 @@ int ABarracks_Cost()
 {
     return 5;
 }
+
+float AMule_Reaches_any() given (Entity<AMule> purrTarget) = AOldMule: AOldMule_Reaches, AMule_Reaches;
+
+void AUnit_Hurt_any(int Amount, Entity From) given (Entity<AUnit> purrTarget) = AElite: AHarvester_Hurt_AElite, AHarvester: AHarvester_Hurt, AUnit_Hurt;
+
+int AUnit_Pay_any(int Cost) given (Entity<AUnit> purrTarget) = AHarvester: AHarvester_Pay, AUnit_Pay;
+
+string AUnit_Name_any() given (Entity<AUnit> purrTarget) = AElite: AElite_Name, AHarvester: AHarvester_Name, AUnit_Name;
 
 PlayerID UnrealOwnerOf(World world, Entity e)
 {

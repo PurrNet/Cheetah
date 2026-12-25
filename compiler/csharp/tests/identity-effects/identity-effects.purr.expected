@@ -16,7 +16,7 @@ system Barrel_Burn(mut Transform transform, mut Barrel barrel)
 {
     transform.position += float3(1, 0, 0);
     barrel.fuse -= 1;
-    if (barrel.fuse == 0) Barrel_Explode(transform, barrel, this);
+    if (barrel.fuse == 0) Barrel_Explode();
 }
 
 component Breakable
@@ -34,7 +34,7 @@ component Bullet
 system Bullet_Fly(mut Transform transform, mut Bullet bullet)
 {
     transform.position += float3(1, 0, 0) * bullet.speed;
-    if (transform.position.x >= 6) Bullet_Hit(transform, bullet, this);
+    if (transform.position.x >= 6) Bullet_Hit();
 }
 
 component Crate { }
@@ -74,14 +74,14 @@ system Turret_Fire(Transform transform, mut Turret turret, World world)
     Send(PurrShown_Game_float3_int { self = this, line = 1676773029, a0 = transform.position, a1 = turret.shots });
 }
 
-void Barrel_Explode(Transform transform, mut Barrel barrel, Entity self)
+void Barrel_Explode() given (Transform transform, mut Barrel barrel, Entity self)
 {
     barrel.blasts += 1;
     Send(PurrShown_Game_float3_int { self = self, line = 647159002, a0 = transform.position, a1 = barrel.blasts });
     self.Destroy();
 }
 
-void Bullet_Hit(Transform transform, mut Bullet bullet, Entity self)
+void Bullet_Hit() given (Transform transform, mut Bullet bullet, Entity self)
 {
     bullet.hits += 1;
     Send(PurrShown_Game_float3 { self = self, line = 776759271, a0 = transform.position });

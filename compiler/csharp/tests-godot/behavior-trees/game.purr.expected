@@ -28,47 +28,47 @@ event(EarlySpawned) Guard_Setup(with Main)
 [Tick]
 system Guard_Think(mut Guard guard, Time time)
 {
-    guard.LastStatus = Guard_Tree_Run(guard, time);
+    guard.LastStatus = Guard_Tree_Run();
 }
 
 [Each]
 event(RoundReset reset) Guard_Restart(mut Guard guard)
 {
     guard.Patrols = reset.Count;
-    Guard_ClearTarget(guard, this);
+    Guard_ClearTarget();
     this.Snap();
 }
 
-BehaviorTrees.Status Guard_See(Guard guard)
+BehaviorTrees.Status Guard_See() given (Guard guard)
 {
     return guard.SeesTarget ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
 }
 
-BehaviorTrees.Status Guard_Attack(mut Guard guard)
+BehaviorTrees.Status Guard_Attack() given (mut Guard guard)
 {
     guard.Attacks += 1;
     return BehaviorTrees.Status.Running;
 }
 
-BehaviorTrees.Status Guard_Patrol(mut Guard guard)
+BehaviorTrees.Status Guard_Patrol() given (mut Guard guard)
 {
     guard.Patrols += 1;
-    Guard_Announce(guard);
+    Guard_Announce();
     return BehaviorTrees.Status.Success;
 }
 
-void Guard_ClearTarget(mut Guard guard, Entity self)
+void Guard_ClearTarget() given (mut Guard guard, Entity self)
 {
     guard.SeesTarget = false;
     guard.purrTree_Tree.Reset();
 }
 
-void Guard_Announce(Guard guard)
+void Guard_Announce() given (Guard guard)
 {
     Send(RoundReset { Count = guard.Patrols });
 }
 
-BehaviorTrees.Status Guard_Tree_Run(mut Guard purrSelf, Time purrTime)
+BehaviorTrees.Status Guard_Tree_Run() given (mut Guard purrSelf, Time purrTime)
 {
     tree (purrSelf.purrTree_Tree, purrTime.tick)
     {
@@ -76,12 +76,12 @@ BehaviorTrees.Status Guard_Tree_Run(mut Guard purrSelf, Time purrTime)
         {
             Sequence
             {
-                Guard_See(purrSelf);
-                Guard_Attack(purrSelf);
+                Guard_See();
+                Guard_Attack();
             }
             Sequence
             {
-                Guard_Patrol(purrSelf);
+                Guard_Patrol();
                 Wait (3);
             }
         }

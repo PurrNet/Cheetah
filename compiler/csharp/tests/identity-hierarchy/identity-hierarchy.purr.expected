@@ -72,7 +72,7 @@ system Climber_Pushes(Climber climber, mut World world)
 [Tick]
 system Climber_Calls(Climber climber, World world)
 {
-    if (Climber_Rooted(world, this)) Climber_Adopt(climber, this);
+    if (Climber_Rooted()) Climber_Adopt();
 }
 
 [Tick]
@@ -100,12 +100,12 @@ system Mark_Count(mut Mark mark)
     mark.ticks++;
 }
 
-bool Climber_Rooted(World world, Entity self)
+bool Climber_Rooted() given (World world, Entity self)
 {
     return world.Parent(self) == default;
 }
 
-void Climber_Adopt(Climber climber, Entity self)
+void Climber_Adopt() given (Climber climber, Entity self)
 {
     Entity<Climber>(self).SetParent(climber.target);
 }

@@ -90,16 +90,15 @@ component UPurrCharacterMovement
 }
 
 [Tick]
-system AWalker_Think(mut AWalker self, mut UPurrCharacterMovement self_UPurrCharacterMovement, Transform purrPlace, Time purrTime)
+system AWalker_Think(mut AWalker self, UPurrCharacterMovement self_UPurrCharacterMovement, Transform purrPlace, Time purrTime)
 {
-    Entity purrMe = this;
     if ((purrTime.tick >= 10) && (purrTime.tick < self.StopAt))
     {
-        UPurrCharacterMovement_AddMovementInput(self.Way, 1, self_UPurrCharacterMovement);
+        UPurrCharacterMovement_AddMovementInput(self.Way, 1);
     }
     if ((purrTime.tick == self.JumpAt) || ((purrTime.tick > self.JumpAt) && (purrTime.tick <= self.HoldUntil)) || (purrTime.tick == self.JumpAgainAt))
     {
-        UPurrCharacterMovement_Jump(self_UPurrCharacterMovement);
+        UPurrCharacterMovement_Jump();
     }
     if ((self.JumpAt >= 0) && (purrTime.tick >= self.JumpAt))
     {
@@ -111,20 +110,20 @@ system AWalker_Think(mut AWalker self, mut UPurrCharacterMovement self_UPurrChar
     }
     if (purrTime.tick == self.CrouchAt)
     {
-        UPurrCharacterMovement_Crouch(self_UPurrCharacterMovement);
+        UPurrCharacterMovement_Crouch();
     }
     if (purrTime.tick == self.StandAt)
     {
-        UPurrCharacterMovement_UnCrouch(self_UPurrCharacterMovement);
+        UPurrCharacterMovement_UnCrouch();
     }
-    if (UPurrCharacterMovement_IsCrouching(self_UPurrCharacterMovement) != self.bLow)
+    if (UPurrCharacterMovement_IsCrouching() != self.bLow)
     {
-        self.bLow = UPurrCharacterMovement_IsCrouching(self_UPurrCharacterMovement);
+        self.bLow = UPurrCharacterMovement_IsCrouching();
         Debug.Log($"{self.Lane} {(self.bLow ? "crouches" : "stands")} at {double(purrPlace.position.x):F0}, at tick {purrTime.tick}");
     }
     if (purrTime.tick % 30 == 0)
     {
-        AWalker_Say(self, self_UPurrCharacterMovement, purrMe, purrPlace);
+        AWalker_Say();
     }
 }
 
@@ -137,10 +136,10 @@ event(FLanded Landed) AWalker_Land(AWalker self, UPurrCharacterMovement self_UPu
     }
 }
 
-void AWalker_Say(AWalker self, UPurrCharacterMovement self_UPurrCharacterMovement, Entity purrMe, Transform purrPlace)
+void AWalker_Say() given (AWalker self, UPurrCharacterMovement self_UPurrCharacterMovement, Entity purrMe, Transform purrPlace)
 {
-    float3 At = purrPlace.position;
-    Debug.Log($"{self.Lane}: {double(At.x):F0} {double(At.y):F0} {double(At.z):F1}, {double(Math.Length(self_UPurrCharacterMovement.Velocity.xy)):F0} a second, {(UPurrCharacterMovement_IsMovingOnGround(self_UPurrCharacterMovement) ? 1 : 0)}");
+    float3 At = purrPlace.localPosition;
+    Debug.Log($"{self.Lane}: {double(At.x):F0} {double(At.y):F0} {double(At.z):F1}, {double(Math.Length(self_UPurrCharacterMovement.Velocity.xy)):F0} a second, {(UPurrCharacterMovement_IsMovingOnGround() ? 1 : 0)}");
 }
 
 [Tick]
@@ -170,32 +169,32 @@ system ARide_Go(ARide self, mut Transform purrPlace, Time purrTime, World purrWo
     }
 }
 
-void UPurrCharacterMovement_AddMovementInput(float3 Direction, float Scale, mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_AddMovementInput(float3 Direction, float Scale) given (mut UPurrCharacterMovement self)
 {
     self.Told += float3(Direction.x, Direction.y, 0) * Scale;
 }
 
-void UPurrCharacterMovement_Jump(mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_Jump() given (mut UPurrCharacterMovement self)
 {
     self.bJumps = true;
 }
 
-void UPurrCharacterMovement_Crouch(mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_Crouch() given (mut UPurrCharacterMovement self)
 {
     self.bWantsToCrouch = true;
 }
 
-void UPurrCharacterMovement_UnCrouch(mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_UnCrouch() given (mut UPurrCharacterMovement self)
 {
     self.bWantsToCrouch = false;
 }
 
-bool UPurrCharacterMovement_IsMovingOnGround(UPurrCharacterMovement self)
+bool UPurrCharacterMovement_IsMovingOnGround() given (UPurrCharacterMovement self)
 {
     return self.bOnGround;
 }
 
-bool UPurrCharacterMovement_IsCrouching(UPurrCharacterMovement self)
+bool UPurrCharacterMovement_IsCrouching() given (UPurrCharacterMovement self)
 {
     return self.StandingHalfHeight > 0;
 }
@@ -214,7 +213,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     float Length = Math.Length(self.Told);
     float3 Way = (Length > 1) ? self.Told / Length : self.Told;
     float3 Acceleration = Way * self.MaxAcceleration;
-    if (self.bWantsToCrouch && self.bOnGround && !UPurrCharacterMovement_IsCrouching(self))
+    if (self.bWantsToCrouch && self.bOnGround && !UPurrCharacterMovement_IsCrouching())
     {
         float Stands = UnrealCapsuleHalfHeight(purrWorld, purrMe);
         if ((self.CrouchedHalfHeight < Stands) && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.CrouchedHalfHeight))
@@ -224,13 +223,13 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     }
     else
     {
-        if (!self.bWantsToCrouch && UPurrCharacterMovement_IsCrouching(self) && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.StandingHalfHeight))
+        if (!self.bWantsToCrouch && UPurrCharacterMovement_IsCrouching() && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.StandingHalfHeight))
         {
             self.StandingHalfHeight = 0;
         }
     }
-    float MaxSpeed = ((UPurrCharacterMovement_IsCrouching(self) && self.bOnGround) ? self.MaxWalkSpeedCrouched : self.MaxWalkSpeed) * (((Length > 0) && (Length < 1)) ? Length : 1.0);
-    if (self.bJumps && !self.bJumpHeld && !UPurrCharacterMovement_IsCrouching(self))
+    float MaxSpeed = ((UPurrCharacterMovement_IsCrouching() && self.bOnGround) ? self.MaxWalkSpeedCrouched : self.MaxWalkSpeed) * (((Length > 0) && (Length < 1)) ? Length : 1.0);
+    if (self.bJumps && !self.bJumpHeld && !UPurrCharacterMovement_IsCrouching())
     {
         if (!self.bOnGround && (self.JumpCurrentCount == 0))
         {
@@ -271,7 +270,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     float3 Flat = float3(self.Velocity.x, self.Velocity.y, 0);
     if (self.bOnGround)
     {
-        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration, MaxSpeed, self.GroundFriction, self.BrakingDecelerationWalking, purrTime);
+        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration, MaxSpeed, self.GroundFriction, self.BrakingDecelerationWalking);
         FCapsuleMove purrMoved1 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, -self.MaxStepHeight), self.MaxStepHeight, self.WalkableFloorAngle, purrTime.delta);
         mut FCapsuleMove Met = purrMoved1;
         if (!Met.bFloor)
@@ -283,7 +282,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
         }
         self.Velocity = Next;
         float3 Went = (purrPlace.position - From) / Delta;
-        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next, self, purrMe, purrPlace, purrTime, purrPhysics, purrWorld);
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
         if (Met.bSide)
         {
             self.Velocity = float3(Went.x, Went.y, 0);
@@ -307,12 +306,12 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     }
     else
     {
-        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling, purrTime);
+        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
         float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
         FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, (self.Velocity.z + Fall) * 0.5 * Delta), 0, self.WalkableFloorAngle, purrTime.delta);
         FCapsuleMove Met = purrMoved3;
         float3 Went = (purrPlace.position - From) / Delta;
-        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next, self, purrMe, purrPlace, purrTime, purrPhysics, purrWorld);
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
         self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
         if (Met.bCeiling && (Fall > 0))
         {
@@ -336,7 +335,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     }
 }
 
-float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, float MaxSpeed, float Friction, float Braking, Time purrTime)
+float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, float MaxSpeed, float Friction, float Braking) given (Time purrTime)
 {
     float Delta = purrTime.delta;
     float Speed = Math.Length(Now);
@@ -373,7 +372,7 @@ float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, floa
     return Next;
 }
 
-void UPurrCharacterMovement_Push(bool bBody, float3 Speed, mut UPurrCharacterMovement self, Entity purrMe, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
+void UPurrCharacterMovement_Push(bool bBody, float3 Speed) given (mut UPurrCharacterMovement self, Entity purrMe, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
 {
     if (!bBody || !self.bEnablePhysicsInteraction)
     {

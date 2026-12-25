@@ -1,0 +1,23 @@
+// expect: 'Two' takes the Pad, which here is the owner's of this code's own entity, not of the one it's 'at'
+// expect: read it where the system runs for that entity, or pass the value
+// expect: 'Seen' takes the ViewTime, which here is the owner's of this code's own entity
+// expect: 'Held_any' takes the Pad
+// expect: 'Held_row' takes the Pad
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Tank { int n; }
+input Pad { int a; Sample(Devices devices) { a = devices.keyboard.space.down ? 1 : 0; } }
+int Held() given (Pad pad) { return pad.a; }
+int Two() given (Unit self) { return Held() + self.hp; }
+int Seen() given (ViewTime viewTime, Unit self) { return int(viewTime.tick) + self.hp; }
+int Held_any() given (Entity<Unit> of) = Tank: Two, Held;
+int Held_row() given (Entity<Unit> of) = Tank: Two, Held;
+[Tick] system Go(mut Unit self, with Owner, query (with Unit) every)
+{
+    self.hp += Two() + Seen();
+    self.hp += Two() at self.next;
+    self.hp += Seen() at self.next;
+    self.hp += Held_any() at self.next;
+    foreach (var row in every) self.hp += Held_row() at row.entity;
+}
+event(EarlySpawned) Start(with Main) { Spawn(Unit, Owner); Spawn(Unit, Tank); }

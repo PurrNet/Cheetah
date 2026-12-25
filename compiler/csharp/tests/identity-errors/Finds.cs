@@ -10,12 +10,6 @@ public struct ShieldOnly : IRow
     public Shield shield;
 }
 
-public struct ShieldRow : IRow
-{
-    public Entity entity;
-    public Shield shield;
-}
-
 public struct ShieldStat : IComponent
 {
     public int value;
@@ -82,13 +76,6 @@ public static class Rows
         {
             if (row.shield == finds.nearest) score.points += 1; // expect: PCS0527
         }
-    }
-
-    // A method that changes its fields, called on a query's row, which is read
-    [Simulate]
-    static void Changes(Query<ShieldRow> shields)
-    {
-        foreach (var row in shields) row.shield.Take(1); // expect: PCS0522
     }
 
     // The component an Edit's block changes names no entity: the Edit was given it

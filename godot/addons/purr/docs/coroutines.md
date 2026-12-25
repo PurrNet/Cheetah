@@ -36,7 +36,8 @@ A simulated function waits with Godot's own `await`:
 - `await get_tree().create_timer(seconds, true, false, true).timeout` ignores the time scale, as in Godot, and goes on
   through a pause;
 - `await get_tree().physics_frame` waits for the next physics step, a tick away at full speed;
-- `await` on a function of this script that waits runs it and goes on when it ends.
+- `await` on a function that waits, this script's or another simulated node's (`await door.close()`), runs it and goes on
+  when it ends. Where a script under writes the function again, the node's own runs.
 
 A function that waits, called without `await`, runs on by itself while the caller goes on, as `arm_and_detonate()`
 does above. Any other `await` is refused (PGD0062).

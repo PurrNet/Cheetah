@@ -22,19 +22,12 @@ component AMarshal
 }
 
 [Tick]
-system AGuard_Watch(mut AGuard self, World purrWorld)
+system AGuard_Watch(mut AGuard self, without ASentry)
 {
     Entity purrMe = this;
     self.Ticks++;
-    if (purrWorld.Has<ASentry>(purrMe))
-    {
-        ASentry_Keep(self.Ticks, self);
-    }
-    else
-    {
-        AGuard_Keep(self.Ticks, self);
-    }
-    self.Worn = (purrWorld.Has<AMarshal>(purrMe) ? AMarshal_Armor() : purrWorld.Has<ASentry>(purrMe) ? ASentry_Armor() : AGuard_Armor());
+    AGuard_Keep(self.Ticks);
+    self.Worn = AGuard_Armor();
     if (self.Ticks == 2)
     {
         Send(PurrShown_AGuard_Salute { self = purrMe, line = 0, a0 = self.Ticks + 1 });
@@ -42,7 +35,43 @@ system AGuard_Watch(mut AGuard self, World purrWorld)
     }
     if (self.Ticks == 4)
     {
-        Debug.Log($"{((purrWorld.Has<ASentry>(purrMe) ? ASentry_Name() : AGuard_Name()))}: armor {((purrWorld.Has<AMarshal>(purrMe) ? AMarshal_Armor() : purrWorld.Has<ASentry>(purrMe) ? ASentry_Armor() : AGuard_Armor()))}, kept {self.Kept}");
+        Debug.Log($"{AGuard_Name()}: armor {AGuard_Armor()}, kept {self.Kept}");
+    }
+}
+
+[Tick]
+system ASentry_Watch(mut AGuard self, with ASentry, without AMarshal)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    ASentry_Keep(self.Ticks);
+    self.Worn = ASentry_Armor();
+    if (self.Ticks == 2)
+    {
+        Send(PurrShown_AGuard_Salute { self = purrMe, line = 0, a0 = self.Ticks + 1 });
+        Send(PurrShown_AGuard_Cheer { self = purrMe, line = 1, a0 = "hail", a1 = 0.5 });
+    }
+    if (self.Ticks == 4)
+    {
+        Debug.Log($"{ASentry_Name()}: armor {ASentry_Armor()}, kept {self.Kept}");
+    }
+}
+
+[Tick]
+system AMarshal_Watch(mut AGuard self, with AMarshal)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    ASentry_Keep(self.Ticks);
+    self.Worn = AMarshal_Armor();
+    if (self.Ticks == 2)
+    {
+        Send(PurrShown_AGuard_Salute { self = purrMe, line = 0, a0 = self.Ticks + 1 });
+        Send(PurrShown_AGuard_Cheer { self = purrMe, line = 1, a0 = "hail", a1 = 0.5 });
+    }
+    if (self.Ticks == 4)
+    {
+        Debug.Log($"{ASentry_Name()}: armor {AMarshal_Armor()}, kept {self.Kept}");
     }
 }
 
@@ -51,7 +80,7 @@ int AGuard_Armor()
     return 1;
 }
 
-void AGuard_Keep(int Coins, mut AGuard self)
+void AGuard_Keep(int Coins) given (mut AGuard self)
 {
     self.Kept += Coins;
 }
@@ -70,9 +99,9 @@ int ASentry_Armor()
     return AGuard_Armor() + 4;
 }
 
-void ASentry_Keep(int Coins, mut AGuard self_AGuard)
+void ASentry_Keep(int Coins)
 {
-    AGuard_Keep(Coins * 10, self_AGuard);
+    AGuard_Keep(Coins * 10);
 }
 
 string ASentry_Name()

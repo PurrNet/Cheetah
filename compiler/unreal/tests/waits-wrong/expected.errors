@@ -4,10 +4,6 @@ Wrong.h:17:24: error: PUE0003: a SIMULATE method can't wait itself: make it void
 Wrong.cpp:20:2: error: PUE0002: Match::Wait waits by co_await, on a line of its own: co_await Match::Wait(1.5f);
    20 | 	Match::Wait(1);
       | 	^
-Wrong.cpp:21:16: error: PUE0002: Fine can be started here, and not kept or waited for: its task is the other Actor's
-   21 | 	Kept = Other->Fine();
-      | 	              ^
-      = note: start it on a line of its own: Other->Fine(...);
 Wrong.cpp:22:12: error: PUE0005: this is FMatchTask, and int32 goes here
    22 | 	int32 N = Fine();
       | 	          ^
@@ -36,10 +32,6 @@ Wrong.cpp:52:2: error: PUE0002: co_await can't wait for this
    52 | 	co_await Hp;
       | 	^
       = note: it waits for Match::Wait(Seconds), Match::NextTick(), Match::WaitUntil([this] { return bReady; }), Match::WaitWhile and an FMatchTask
-Wrong.cpp:53:18: error: PUE0002: Fine can be started here, and not kept or waited for: its task is the other Actor's
-   53 | 	co_await Other->Fine();
-      | 	                ^
-      = note: start it on a line of its own: Other->Fine(...);
 Wrong.cpp:54:14: error: PUE0002: co_await gives nothing in simulated code: write it on a line of its own
    54 | 	int32 Got = co_await Fine();
       | 	            ^

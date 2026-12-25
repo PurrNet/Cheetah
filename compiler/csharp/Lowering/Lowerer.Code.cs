@@ -523,7 +523,7 @@ namespace PurrNet.Cheetah.CSharp
             Body(syntax, 0);
         }
 
-        // `[async ]Type Name<T>(parameters)[ fails E][ where ...]`
+        // `[async ]Type Name<T>(parameters)[ given (needs)][ fails E][ where ...]`
         string Signature(IMethodSymbol method, SyntaxNode at)
         {
             var text = new StringBuilder();
@@ -543,15 +543,22 @@ namespace PurrNet.Cheetah.CSharp
                 returns = value;
             }
             text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method))).Append(TypeParameters(method.TypeParameters, at));
-            // What the code is handed with no parameter written comes first, then its own parameters
-            var hidden = HiddenParameters(facts.TryGetValue(method.OriginalDefinition, out var known) ? known : null);
+            // What its code needs with no parameter written: said after its own, where its callers pass nothing for it, and
+            // before them in a struct's method, which is passed it (Identity.Given)
+            var needs = HiddenParameters(facts.TryGetValue(method.OriginalDefinition, out var known) ? known : null);
+            bool member = IsMember(method);
+            var parameters = new List<string>();
             // A ScriptableObject's method is handed its row (ScriptableObjects)
             if (RowParameter(method) is string self)
-                hidden.Insert(0, self);
+                parameters.Add(self);
+            if (member)
+                parameters.AddRange(needs);
             string own = Parameters(method.Parameters, at);
             if (own.Length > 0)
-                hidden.Add(own);
-            text.Append('(').Append(string.Join(", ", hidden)).Append(')');
+                parameters.Add(own);
+            text.Append('(').Append(string.Join(", ", parameters)).Append(')');
+            if (!member)
+                text.Append(Given(needs));
             if (fails != null)
                 text.Append(" fails ").Append(fails);
             text.Append(Constraints(method.TypeParameters, at));

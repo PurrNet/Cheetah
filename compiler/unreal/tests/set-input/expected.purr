@@ -67,9 +67,9 @@ float FAimInput_Sideways(FAimInput self)
 }
 
 [Tick]
-system AAimer_Walk(mut AAimer self, mut Transform purrPlace, Time purrTime, FAimInput purrInput, mut World purrWorld, with Owner)
+system AAimer_Walk(mut AAimer self, mut Transform purrPlace, Time purrTime, FAimInput purrInput, World purrWorld, with Owner)
 {
-    AAimer_Turn(purrInput, 90, self);
+    AAimer_Turn(purrInput, 90);
     purrPlace.position = purrPlace.position + (float3(purrInput.Move.x, purrInput.Move.y, 0) * purrTime.delta);
     if (purrInput.bFire && purrInput.AAimer_JumpAction_held.down)
     {
@@ -77,7 +77,7 @@ system AAimer_Walk(mut AAimer self, mut Transform purrPlace, Time purrTime, FAim
     }
     if (purrWorld.Has<AAimer>(purrInput.Target))
     {
-        purrWorld.Edit<AAimer>(purrInput.Target, purrOtherAAimer) { AAimer_Follow(purrInput, purrOtherAAimer); }
+        AAimer_Follow(purrInput) at purrInput.Target;
         self.Mark = purrInput.Target;
     }
 }
@@ -94,15 +94,15 @@ system AAimer_Look(mut AAimer self, FAimInput purrInput, with Owner)
     }
 }
 
-void AAimer_Act_Each(FAimInput In, mut AAimer self, FAimInput purrInput)
+void AAimer_Act_Each(FAimInput In) given (mut AAimer self, FAimInput purrInput)
 {
     self.Facing += In.Lean.Right;
 }
 
 [Tick]
-system AAimer_Act(mut AAimer self, FAimInput purrInput, without AQuickAimer)
+system AAimer_Act(with AAimer, FAimInput purrInput, without AQuickAimer)
 {
-    AAimer_Act_Each(purrInput, self, purrInput);
+    AAimer_Act_Each(purrInput);
 }
 
 [Each]
@@ -122,12 +122,12 @@ event(FPushed E) AAimer_Push(mut AAimer self, FAimInput purrInput)
     self.Facing += E.By * purrInput.Yaw;
 }
 
-void AAimer_Turn(FAimInput In, float Speed, mut AAimer self)
+void AAimer_Turn(FAimInput In, float Speed) given (mut AAimer self)
 {
     self.Facing = In.Yaw * Speed;
 }
 
-void AAimer_Follow(FAimInput In, mut AAimer self)
+void AAimer_Follow(FAimInput In) given (mut AAimer self)
 {
     self.Facing = In.Yaw;
 }
@@ -140,7 +140,7 @@ float AAimer_Wish(FAimInput In)
 [Tick]
 system AQuickAimer_Act(mut AAimer self_AAimer, with AQuickAimer, FAimInput purrInput)
 {
-    AAimer_Act_Each(purrInput, self_AAimer, purrInput);
+    AAimer_Act_Each(purrInput);
     self_AAimer.Facing *= 2;
 }
 

@@ -53,10 +53,10 @@ system APilot_Fly(mut APilot self, Time purrTime, Devices purrDevices, UnrealInp
     {
         self.Held++;
     }
-    APilot_Climb(self, purrInput);
+    APilot_Climb();
 }
 
-void APilot_Climb(mut APilot self, UnrealInput purrInput)
+void APilot_Climb() given (mut APilot self, UnrealInput purrInput)
 {
     self.Lift += purrInput.Asset_IA_Lift_81b5b076.x;
     self.Went += purrInput.APilot_MoveAction;

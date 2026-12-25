@@ -94,7 +94,7 @@ system Turns_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Turn
         turns.TheirWorld = Math.Rotate(world.LocalToWorld(turns.Other), float3(1, 0, 0));
     }
     if (world.Has<Template3D>(turns.Hero)) turns.Heros = Math.Rotate(world.Get<Box3D.Body>(turns.Hero).rotation, float3(1, 0, 0));
-    Turns_Fall(character, time, physics);
+    Turns_Fall();
     Godot.MoveAndSlide(physics, body, character, time.dt);
 }
 
@@ -102,7 +102,7 @@ const float Template3D_JumpVelocity = 4.5;
 
 const float Template3D_Speed = 5.0;
 
-void Turns_Fall(mut Godot.Character3D character, Time time, Box3D.Physics physics)
+void Turns_Fall() given (mut Godot.Character3D character, Time time, Box3D.Physics physics)
 {
     character.velocity += physics.gravity * time.delta;
 }

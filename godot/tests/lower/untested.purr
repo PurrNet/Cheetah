@@ -10,12 +10,12 @@ component Health
     float hp = 100.0;
 }
 
-void Health_hurt(float by, mut Health health)
+void Health_hurt(float by) given (mut Health health)
 {
     health.hp -= by;
 }
 
-bool Health_lives(Health health)
+bool Health_lives() given (Health health)
 {
     return health.hp > 0.0;
 }
@@ -51,15 +51,15 @@ system Seeker__changes(Seeker seeker, mut World world)
 }
 
 [Tick]
-system Seeker__calls(Seeker seeker, mut World world)
+system Seeker__calls(Seeker seeker)
 {
-    Godot.Call_Health_hurt(world, seeker.target, 1.0);
+    Health_hurt(1.0) at seeker.target;
 }
 
 [Tick]
-system Seeker__asks(mut Seeker seeker, World world)
+system Seeker__asks(mut Seeker seeker)
 {
-    if (Health_lives(world.Get<Health>(seeker.target)))
+    if ((Health_lives() at seeker.target))
     {
         seeker.read = 1.0;
     }
@@ -179,30 +179,30 @@ system Seeker__if(mut Seeker seeker, mut World world)
 }
 
 [Tick]
-system Seeker__valid(Seeker seeker, mut World world)
+system Seeker__valid(Seeker seeker, World world)
 {
     if (world.Exists(seeker.target))
     {
-        Godot.Call_Health_hurt(world, seeker.target, 1.0);
+        Health_hurt(1.0) at seeker.target;
     }
     if (!world.Exists(seeker.spare))
     {
         return;
     }
-    Godot.Call_Health_hurt(world, seeker.spare, 1.0);
+    Health_hurt(1.0) at seeker.spare;
 }
 
 [Tick]
-system Seeker__returns(mut Seeker seeker, mut World world)
+system Seeker__returns(mut Seeker seeker, World world)
 {
     if (!world.Exists(seeker.target))
     {
         return;
     }
     seeker.read = world.Get<Health>(seeker.target).hp;
-    if (Health_lives(world.Get<Health>(seeker.target)))
+    if ((Health_lives() at seeker.target))
     {
-        Godot.Call_Health_hurt(world, seeker.target, 1.0);
+        Health_hurt(1.0) at seeker.target;
     }
 }
 
@@ -276,7 +276,7 @@ system Seeker__walks(mut Seeker seeker, World world)
 }
 
 [Tick]
-system Seeker__finds(with Seeker, mut World world, query (Health health) everyHealth)
+system Seeker__finds(with Seeker, World world, query (Health health) everyHealth)
 {
     mut Entity best = default;
     foreach (var each in everyHealth)
@@ -288,14 +288,14 @@ system Seeker__finds(with Seeker, mut World world, query (Health health) everyHe
     }
     if (world.Exists(best))
     {
-        Godot.Call_Health_hurt(world, best, 1.0);
+        Health_hurt(1.0) at best;
     }
 }
 
 [Tick]
 system Seeker__helped(mut Seeker seeker, World world)
 {
-    if (Seeker_has_target(seeker, world))
+    if (Seeker_has_target())
     {
         seeker.read = world.Get<Health>(seeker.target).hp;
     }
@@ -353,7 +353,7 @@ system Seeker__filters(mut Seeker seeker, World world)
     }
 }
 
-bool Seeker_has_target(Seeker seeker, World world)
+bool Seeker_has_target() given (Seeker seeker, World world)
 {
     return world.Exists(seeker.target);
 }
@@ -456,10 +456,6 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localRotation = v; }
-    }
-    void Call_Health_hurt(mut World world, Entity e, float a0)
-    {
-        world.Edit<Health>(e, c0) { Health_hurt(a0, c0); }
     }
     void Impulse(mut World world, Entity e, float3 impulse)
     {

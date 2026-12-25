@@ -31,7 +31,7 @@ component AWarden
     List<Entity> All;
 }
 
-void ABP_Soldier_C_Rest(int By, mut ABP_Soldier_C self)
+void ABP_Soldier_C_Rest(int By) given (mut ABP_Soldier_C self)
 {
     self.Rested = (self.Rested + By);
 }
@@ -47,71 +47,71 @@ void ABP_Soldier_C_Finish()
 }
 
 [Tick]
-system AMonster_Groan(mut AMonster self, Time purrTime, mut World purrWorld)
+system AOrc_Groan(mut AMonster self, with AOrc, Time purrTime)
 {
-    Entity purrMe = this;
-    if ((purrTime.tick == 2) && ((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default) < 10))
+    if ((purrTime.tick == 2) && (AOrc_Health() < 10))
     {
         self.Groans++;
-        if (purrWorld.Has<AOrc>(purrMe))
-        {
-            purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit(1, purrOtherAOrc); }
-        }
-        else if (purrWorld.Has<ATroll>(purrMe))
-        {
-            purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit(1, purrOtherATroll); }
-        }
-        if (purrWorld.Has<AOrc>(purrMe))
-        {
-            purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit(1, purrOtherAOrc); }
-        }
-        else if (purrWorld.Has<ATroll>(purrMe))
-        {
-            purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit(1, purrOtherATroll); }
-        }
+        AOrc_Hit(1);
+        AOrc_Hit(1);
     }
 }
 
-bool AMonster_IsDown(Entity purrMe, World purrWorld)
+[Tick]
+system ATroll_Groan(mut AMonster self, with ATroll, Time purrTime)
 {
-    return (purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default) <= 0;
+    if ((purrTime.tick == 2) && (ATroll_Health() < 10))
+    {
+        self.Groans++;
+        ATroll_Hit(1);
+        ATroll_Hit(1);
+    }
 }
 
-void AMonster_Finish(Entity purrMe, mut World purrWorld)
+bool AMonster_IsDown_AOrc()
 {
-    if (purrWorld.Has<AOrc>(purrMe))
-    {
-        purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrOtherAOrc) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default), purrOtherAOrc); }
-    }
-    else if (purrWorld.Has<ATroll>(purrMe))
-    {
-        purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrOtherATroll) : default), purrOtherATroll); }
-    }
-    Debug.Log($"left with {((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default))}");
+    return AOrc_Health() <= 0;
 }
 
-int AOrc_Health(AOrc self)
+bool AMonster_IsDown_ATroll()
+{
+    return ATroll_Health() <= 0;
+}
+
+void AMonster_Finish_AOrc()
+{
+    AOrc_Hit(AOrc_Health());
+    Debug.Log($"left with {AOrc_Health()}");
+}
+
+void AMonster_Finish_ATroll()
+{
+    ATroll_Hit(ATroll_Health());
+    Debug.Log($"left with {ATroll_Health()}");
+}
+
+int AOrc_Health() given (AOrc self)
 {
     return self.Hp;
 }
 
-void AOrc_Hit(int By, mut AOrc self)
+void AOrc_Hit(int By) given (mut AOrc self)
 {
     self.Hp -= By;
 }
 
-int ATroll_Health(ATroll self)
+int ATroll_Health() given (ATroll self)
 {
     return int(self.Hide);
 }
 
-void ATroll_Hit(int By, mut ATroll self)
+void ATroll_Hit(int By) given (mut ATroll self)
 {
     self.Hide -= By * 0.5;
 }
 
 [Tick]
-system AWarden_Watch(AWarden self, Time purrTime, mut World purrWorld)
+system AWarden_Watch(AWarden self, Time purrTime, World purrWorld)
 {
     if (purrTime.tick != 4)
     {
@@ -123,27 +123,10 @@ system AWarden_Watch(AWarden self, Time purrTime, mut World purrWorld)
             Entity It = UnrealAs_IHurt(purrWorld, One);
             if (It != default)
             {
-                if (purrWorld.Has<AOrc>(It))
-                {
-                    purrWorld.Edit<AOrc>(It, purrOtherAOrc) { AOrc_Hit(3, purrOtherAOrc); }
-                }
-                else if (purrWorld.Has<ATroll>(It))
-                {
-                    purrWorld.Edit<ATroll>(It, purrOtherATroll) { ATroll_Hit(3, purrOtherATroll); }
-                }
-                Debug.Log($"{((purrWorld.Has<AOrc>(It) ? AOrc_Health(purrWorld.Get<AOrc>(It)) : purrWorld.Has<ATroll>(It) ? ATroll_Health(purrWorld.Get<ATroll>(It)) : default))}, {((purrWorld.Has<ABP_Soldier_C>(It) ? ABP_Soldier_C_IsDown() : AMonster_IsDown(It, purrWorld)) ? "down" : "up")}");
-                if (purrWorld.Has<ABP_Soldier_C>(It))
-                {
-                    ABP_Soldier_C_Finish();
-                }
-                else
-                {
-                    AMonster_Finish(It, purrWorld);
-                }
-                if (purrWorld.Has<ABP_Soldier_C>(One))
-                {
-                    purrWorld.Edit<ABP_Soldier_C>(One, purrOtherABP_Soldier_C) { ABP_Soldier_C_Rest(2, purrOtherABP_Soldier_C); }
-                }
+                IHurt_Hit_any(3) at It;
+                Debug.Log($"{(IHurt_Health_any() at It)}, {((IHurt_IsDown_any() at It) ? "down" : "up")}");
+                IHurt_Finish_any() at It;
+                IHurt_Rest_any(2) at One;
             }
         }
         {
@@ -155,6 +138,22 @@ system AWarden_Watch(AWarden self, Time purrTime, mut World purrWorld)
         }
     }
 }
+
+void IHurt_Hit_any_none(int By) { }
+
+void IHurt_Hit_any(int By) given (Entity purrTarget) = AOrc: AOrc_Hit, ATroll: ATroll_Hit, IHurt_Hit_any_none;
+
+int IHurt_Health_any_none() { return 0; }
+
+int IHurt_Health_any() given (Entity purrTarget) = AOrc: AOrc_Health, ATroll: ATroll_Health, IHurt_Health_any_none;
+
+bool IHurt_IsDown_any() given (Entity purrTarget) = AOrc: AMonster_IsDown_AOrc, ATroll: AMonster_IsDown_ATroll, ABP_Soldier_C: ABP_Soldier_C_IsDown;
+
+void IHurt_Finish_any() given (Entity purrTarget) = AOrc: AMonster_Finish_AOrc, ATroll: AMonster_Finish_ATroll, ABP_Soldier_C: ABP_Soldier_C_Finish;
+
+void IHurt_Rest_any_none(int By) { }
+
+void IHurt_Rest_any(int By) given (Entity purrTarget) = ABP_Soldier_C: ABP_Soldier_C_Rest, IHurt_Rest_any_none;
 
 bool UnrealIs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e); }
 Entity UnrealAs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e) ? e : default; }

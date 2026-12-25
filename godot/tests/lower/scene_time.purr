@@ -14,14 +14,14 @@ component Waves
 system Waves__step(mut Waves waves, SceneLoads.Scenes sceneLoads, Time time)
 {
     waves.since = (time.now - sceneLoads.loadedAt);
-    waves.wave = 1 + Waves_wave_of(sceneLoads, time);
+    waves.wave = 1 + Waves_wave_of();
     if (waves.wave > 3)
     {
         Send(Godot.Views.V0 { self = this, line = 20, a0 = (time.now - sceneLoads.loadedAt) });
     }
 }
 
-int Waves_wave_of(SceneLoads.Scenes sceneLoads, Time time)
+int Waves_wave_of() given (SceneLoads.Scenes sceneLoads, Time time)
 {
     return int((time.now - sceneLoads.loadedAt) / 30.0);
 }

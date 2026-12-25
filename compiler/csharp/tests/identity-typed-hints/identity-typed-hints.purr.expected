@@ -66,10 +66,10 @@ component Mortar
 }
 
 [Tick]
-system Mortar_Lob(mut Transform transform, Mortar mortar, Time time, World world)
+system Mortar_Lob(mut Transform transform, Mortar mortar, World world)
 {
     if (!world.Exists(mortar.target)) return;
-    Mortar_Toward(transform, time, world, mortar.target);
+    Mortar_Toward(mortar.target);
 }
 
 [Tick]
@@ -144,7 +144,7 @@ system Typed_Face(mut Transform transform, Typed typed, World world)
     transform.localRotation = quaternion.LookRotation(world.Get<Transform>(typed.target).localPosition - transform.localPosition, float3(0, 1, 0));
 }
 
-void Mortar_Toward(mut Transform transform, Time time, World world, Entity at)
+void Mortar_Toward(Entity at) given (mut Transform transform, Time time, World world)
 {
     transform.localPosition += (world.Get<Transform>(at).localPosition - transform.localPosition) * time.delta;
 }

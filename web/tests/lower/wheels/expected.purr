@@ -190,7 +190,7 @@ system Tuning_brakeAll(Physics purrPhysics, query (with Car) purrAllCar, mut Wor
         List<Entity<Box3D.Wheel>> wheels = [purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of, purrWorld.Get<PurrWheel_frontRight>(purrRow1.entity).of, purrWorld.Get<PurrWheel_rearLeft>(purrRow1.entity).of, purrWorld.Get<PurrWheel_rearRight>(purrRow1.entity).of];
         foreach (var wheel in wheels)
         {
-            float purrValue2 = Tuning_isUp(purrPhysics, purrWorld, wheel) ? 100.0 : 0.0;
+            float purrValue2 = Tuning_isUp(wheel) ? 100.0 : 0.0;
             purrWorld.Edit<Box3D.Wheel>(wheel, purrEdit2)
             {
                 purrEdit2.brakeTorque = purrValue2;
@@ -200,7 +200,7 @@ system Tuning_brakeAll(Physics purrPhysics, query (with Car) purrAllCar, mut Wor
         {
             purrEdit3.sidewaysFriction.stiffness = 1.0;
         }
-        Entity<Box3D.Wheel> best = Tuning_fastest(purrWorld, wheels);
+        Entity<Box3D.Wheel> best = Tuning_fastest(wheels);
         if (best != default && best != purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of)
         {
             purrWorld.Edit<Box3D.Wheel>(best, purrEdit4)
@@ -231,12 +231,12 @@ system Tuning_idle(Tuning purrSelf, mut World purrWorld)
     }
 }
 
-bool Tuning_isUp(Physics purrPhysics, World purrWorld, Entity<Box3D.Wheel> wheel)
+bool Tuning_isUp(Entity<Box3D.Wheel> wheel) given (Physics purrPhysics, World purrWorld)
 {
     return purrWheelPose(purrWorld.Get<Box3D.Wheel>(wheel), purrWorld.Get<Body>(purrWorld.Get<Part>(wheel).of)).position.y > 1.0 || purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(wheel)).entity == default;
 }
 
-Entity<Box3D.Wheel> Tuning_fastest(World purrWorld, List<Entity<Box3D.Wheel>> wheels)
+Entity<Box3D.Wheel> Tuning_fastest(List<Entity<Box3D.Wheel>> wheels) given (World purrWorld)
 {
     mut Entity<Box3D.Wheel> best = default;
     mut float rpm = 0.0;
@@ -252,12 +252,12 @@ Entity<Box3D.Wheel> Tuning_fastest(World purrWorld, List<Entity<Box3D.Wheel>> wh
     return best;
 }
 
-command() Tuning_pop(with Tuning, PurrWheel_rearLeft rearLeft, mut World purrWorld, PlayerID _sender)
+command() Tuning_pop(with Tuning, PurrWheel_rearLeft rearLeft, PlayerID _sender)
 {
-    Tuning_flatten(purrWorld, rearLeft.of);
+    Tuning_flatten(rearLeft.of);
 }
 
-void Tuning_flatten(mut World purrWorld, Entity<Box3D.Wheel> wheel)
+void Tuning_flatten(Entity<Box3D.Wheel> wheel) given (mut World purrWorld)
 {
     purrWorld.Edit<Box3D.Wheel>(wheel, purrEdit1)
     {

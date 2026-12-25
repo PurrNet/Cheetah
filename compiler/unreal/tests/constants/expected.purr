@@ -117,32 +117,32 @@ FWare FWare_Make__2(string InName)
 }
 
 [Tick]
-system AShop_Step(mut AShop self)
+system AShop_Step(AShop self)
 {
     if (self.Said.count > 0)
     {
         return;
     }
-    AShop_Work(self);
+    AShop_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
     }
 }
 
-void AShop_Work(mut AShop self)
+void AShop_Work()
 {
-    AShop_Constants(self);
-    AShop_Texts(self);
-    AShop_Changes(self);
-    AShop_Numbers(self);
+    AShop_Constants();
+    AShop_Texts();
+    AShop_Changes();
+    AShop_Numbers();
 }
 
-void AShop_Constants(mut AShop self)
+void AShop_Constants() given (AShop self)
 {
     float3 Lifted = Up * 3 + Side + AShop_Door;
-    AShop_Say($"up {double(Lifted.x):F0} {double(Lifted.y):F0} {double(Lifted.z):F0}, yaw {double(Turned.y):F0}", self);
-    AShop_Say($"most {Most}, reach {double(Reach):F1}, slots {AShop_Slots}", self);
+    AShop_Say($"up {double(Lifted.x):F0} {double(Lifted.y):F0} {double(Lifted.z):F0}, yaw {double(Turned.y):F0}");
+    AShop_Say($"most {Most}, reach {double(Reach):F1}, slots {AShop_Slots}");
     mut int Sum = 0;
     mut float All = 0;
     foreach (var One in Primes)
@@ -157,34 +157,34 @@ void AShop_Constants(mut AShop self)
     {
         Sum += Sizes[I] * 10;
     }
-    AShop_Say($"sum {Sum}, rates {double(All):F1}, costs {purrFn_Listed(AShop_Costs)}, has {(Primes.Contains(3) ? 1 : 0)}", self);
-    AShop_Say($"wares {Wares_At(0).Cost} {double(Wares_At(1).Weight):F1}, {double(Wares_At(2).Weight):F1}, {double(Wares_At(2).Where.x):F0}", self);
-    AShop_Say($"strong {self.Strong.Cost} {double(self.Strong.Weight):F1} {double(self.Strong.Where.x):F0}, light {self.Light.Cost} {double(self.Light.Weight):F2}", self);
+    AShop_Say($"sum {Sum}, rates {double(All):F1}, costs {purrFn_Listed(AShop_Costs)}, has {(Primes.Contains(3) ? 1 : 0)}");
+    AShop_Say($"wares {Wares_At(0).Cost} {double(Wares_At(1).Weight):F1}, {double(Wares_At(2).Weight):F1}, {double(Wares_At(2).Where.x):F0}");
+    AShop_Say($"strong {self.Strong.Cost} {double(self.Strong.Weight):F1} {double(self.Strong.Where.x):F0}, light {self.Light.Cost} {double(self.Light.Weight):F2}");
     FWare Plain = FWare { };
     FWare Named = FWare_Make__2("rope");
-    AShop_Say($"plain {Plain.Cost} {double(Plain.Weight):F1} {double(Plain.Where.z):F0}, named {Named.Name} {Named.Cost}", self);
-    AShop_Say($"places {Places.count}, {double(Places[2].y):F0}, spots {Spots[1].Row} {double(Spots[0].Height):F1}", self);
+    AShop_Say($"plain {Plain.Cost} {double(Plain.Weight):F1} {double(Plain.Where.z):F0}, named {Named.Name} {Named.Cost}");
+    AShop_Say($"places {Places.count}, {double(Places[2].y):F0}, spots {Spots[1].Row} {double(Spots[0].Height):F1}");
 }
 
-void AShop_Texts(mut AShop self)
+void AShop_Texts()
 {
-    AShop_Say($"{Greeting} {AShop_Title} {purrKept_Own} {purrKept_Steps[1]}", self);
+    AShop_Say($"{Greeting} {AShop_Title} {purrKept_Own} {purrKept_Steps[1]}");
     foreach (var One in Names_All())
     {
-        AShop_Say(One + Words_At(One.length % 2), self);
+        AShop_Say(One + Words_At(One.length % 2));
     }
     List<string> purrAll1 = Names_All();
     int At = UnrealFindText(purrAll1, "bob");
-    AShop_Say($"{Names_At(At)} is {At} of {Names_Num}, last {Names_At(Names_Num - 1)}, {((3 >= 0 && 3 < Names_Num) ? 1 : 0)}", self);
+    AShop_Say($"{Names_At(At)} is {At} of {Names_Num}, last {Names_At(Names_Num - 1)}, {((3 >= 0 && 3 < Names_Num) ? 1 : 0)}");
 }
 
-void AShop_Changes(mut AShop self)
+void AShop_Changes() given (mut AShop self)
 {
     int purrWas1 = self.Count;
     self.Count++;
     int First = purrWas1;
-    int Second = AShop_Next(self);
-    AShop_Say($"first {First}, second {Second}, now {self.Count}", self);
+    int Second = AShop_Next();
+    AShop_Say($"first {First}, second {Second}, now {self.Count}");
     mut int A = 0;
     mut int B = 0;
     B = 3;
@@ -200,7 +200,7 @@ void AShop_Changes(mut AShop self)
     {
         A++;
     }
-    AShop_Say($"a {A}, b {B}", self);
+    AShop_Say($"a {A}, b {B}");
     while (true)
     {
         int purrWas3 = A;
@@ -217,7 +217,7 @@ void AShop_Changes(mut AShop self)
     I++;
     self.Kept[purrWas6] = purrRight5;
     self.Kept[I] += 100;
-    AShop_Say($"a {A}, kept {purrFn_Listed(self.Kept)}, i {I}", self);
+    AShop_Say($"a {A}, kept {purrFn_Listed(self.Kept)}, i {I}");
     mut int Asked = 0;
     mut bool purrBoth8 = false;
     if (!purrBoth8)
@@ -247,7 +247,7 @@ void AShop_Changes(mut AShop self)
         purrOne12 = purrWas11;
     }
     int Side1 = purrOne12;
-    AShop_Say($"either {(bEither ? 1 : 0)}, side {Side1}, asked {Asked}", self);
+    AShop_Say($"either {(bEither ? 1 : 0)}, side {Side1}, asked {Asked}");
     mut float Part = 0;
     mut int Whole = 0;
     Whole = int(2.75);
@@ -265,10 +265,10 @@ void AShop_Changes(mut AShop self)
             Whole += 2;
         }
     }
-    AShop_Say($"part {double(Part):F2}, whole {Whole}, asked {Asked}", self);
+    AShop_Say($"part {double(Part):F2}, whole {Whole}, asked {Asked}");
 }
 
-void AShop_Numbers(mut AShop self)
+void AShop_Numbers() given (mut AShop self)
 {
     List<float> Reached = [3, 1.5, 7];
     mut List<int> Order = [5, 4];
@@ -276,7 +276,7 @@ void AShop_Numbers(mut AShop self)
     Order[0] = Order[1];
     Order[1] = purrWas1;
     self.Kept = [1, 2, 3];
-    int purrAt2 = AShop_Next(self) % 3;
+    int purrAt2 = AShop_Next() % 3;
     int purrWas3 = self.Kept[purrAt2];
     self.Kept[purrAt2] = self.Count;
     self.Count = purrWas3;
@@ -287,7 +287,7 @@ void AShop_Numbers(mut AShop self)
     List<int> purrWas5 = self.Kept;
     self.Kept = default;
     List<int> Taken = purrWas5;
-    AShop_Say($"{Was}, {purrFn_Listed(Taken)}, has {self.Kept.count}", self);
+    AShop_Say($"{Was}, {purrFn_Listed(Taken)}, has {self.Kept.count}");
     mut float Least = 3.4028235e38;
     mut float Most = -3.4028235e38;
     mut int First = 2147483647;
@@ -300,18 +300,18 @@ void AShop_Numbers(mut AShop self)
     {
         First = Math.Min(First, One);
     }
-    AShop_Say($"least {double(Least):F1}, most {double(Most):F1}, first {First}, ordered {Order[0]} {Order[1]}", self);
-    AShop_Say($"pi {double(3.1415927):F4}, half {double(1.5707964):F4}, two {double(6.2831855):F4}, double {3.141592653589793d:F6}, near {((Math.Abs(0.00001) < 0.0001) ? 1 : 0)}", self);
-    AShop_Say($"ints {2147483647} {(-2147483648)}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}", self);
-    AShop_Say($"slanted {double(Slanted.x):F3} {double(Slanted.y):F0} {double(Slanted.z):F0}, ahead {double(Ahead.x):F0}", self);
+    AShop_Say($"least {double(Least):F1}, most {double(Most):F1}, first {First}, ordered {Order[0]} {Order[1]}");
+    AShop_Say($"pi {double(3.1415927):F4}, half {double(1.5707964):F4}, two {double(6.2831855):F4}, double {3.141592653589793d:F6}, near {((Math.Abs(0.00001) < 0.0001) ? 1 : 0)}");
+    AShop_Say($"ints {2147483647} {(-2147483648)}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}");
+    AShop_Say($"slanted {double(Slanted.x):F3} {double(Slanted.y):F0} {double(Slanted.z):F0}, ahead {double(Ahead.x):F0}");
 }
 
-void AShop_Say(string What, mut AShop self)
+void AShop_Say(string What) given (mut AShop self)
 {
     self.Said.Add(What);
 }
 
-int AShop_Next(mut AShop self)
+int AShop_Next() given (mut AShop self)
 {
     self.Count++;
     return self.Count;

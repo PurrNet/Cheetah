@@ -1,5 +1,6 @@
-// A method with type parameters of a simulated class, which the simulation reaches: refused at its call and at the
-// change its body makes, each saying what to write for the type it is called with
+// A method with type parameters is called for another entity as any is (tests/identity-given). What its `where` asks of a
+// type is what Purr's can, and one the simulation never calls runs on this machine alone, so
+// it can't change the match.
 
 using PurrNet.Cheetah;
 
@@ -19,7 +20,13 @@ public class Pool : SimulatedIdentity
         handed++;
     }
 
-    public T Hand<T>(T kept) where T : SimulatedIdentity
+    public T Hand<T>(T kept) where T : SimulatedIdentity // expect: PCS0035
+    {
+        Count();
+        return kept;
+    }
+
+    public T Never<T>(T kept)
     {
         Count(); // expect: PCS0506
         return kept;

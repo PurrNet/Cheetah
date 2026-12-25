@@ -1,0 +1,14 @@
+// expect: 'Down' takes Devices, which is a tick's, and 'Begin' is a task, which goes on after it
+// expect: 'Seen' takes ViewTime, which is a tick's, and 'Look' is a task, which goes on after it
+// expect: 'Down' takes Devices, which is one player's, and 'Joined' runs for every entity at once
+// expect: read it in a tick's system, and keep what's needed in a component
+scene Main { }
+settings { maxRewind = 0.5; }
+component Unit { int hp; }
+bool Down() given (Devices devices) { return devices.keyboard.f.down; }
+int Seen() given (ViewTime viewTime) { return int(viewTime.tick); }
+async event(Spawned) Begin(mut Unit self, with Owner) { await Wait.Ticks(1); if (Down()) self.hp += 1; }
+async void Look() given (mut Unit self) { await Wait.Ticks(1); self.hp += Seen(); }
+[Tick] system Go(mut Unit self, with Owner) { if (Down()) self.hp += Seen(); Look(); }
+[Each] event(PlayerJoined) Joined(mut Unit self, with Owner) { if (Down()) self.hp += 1; }
+event(EarlySpawned) Start(with Main) { Spawn(Unit, Owner); }

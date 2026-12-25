@@ -45,12 +45,12 @@ system UnrealLoose(Box3D.Body body, World world)
     this.SetParent(default);
 }
 
-void AHealth_Hurt(float By, mut AHealth self)
+void AHealth_Hurt(float By) given (mut AHealth self)
 {
     self.Hp -= By;
 }
 
-bool AHealth_IsAlive(AHealth self)
+bool AHealth_IsAlive() given (AHealth self)
 {
     return self.Hp > 0;
 }
@@ -69,15 +69,15 @@ system ASeeker_Changes(ASeeker self, mut World purrWorld)
 }
 
 [Tick]
-system ASeeker_Calls(ASeeker self, mut World purrWorld)
+system ASeeker_Calls(ASeeker self)
 {
-    purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+    AHealth_Hurt(1) at self.Target;
 }
 
 [Tick]
-system ASeeker_Asks(mut ASeeker self, World purrWorld)
+system ASeeker_Asks(mut ASeeker self)
 {
-    if (AHealth_IsAlive(purrWorld.Get<AHealth>(self.Target)))
+    if ((AHealth_IsAlive() at self.Target))
     {
         self.Read = 1;
     }
@@ -192,30 +192,30 @@ system ASeeker_If(mut ASeeker self, mut World purrWorld)
 }
 
 [Tick]
-system ASeeker_Valid(ASeeker self, mut World purrWorld)
+system ASeeker_Valid(ASeeker self, World purrWorld)
 {
     if (purrWorld.Has<AHealth>(self.Target))
     {
-        purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+        AHealth_Hurt(1) at self.Target;
     }
     if (!purrWorld.Has<AHealth>(self.Spare))
     {
         return;
     }
-    purrWorld.Edit<AHealth>(self.Spare, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+    AHealth_Hurt(1) at self.Spare;
 }
 
 [Tick]
-system ASeeker_Returns(mut ASeeker self, mut World purrWorld)
+system ASeeker_Returns(mut ASeeker self, World purrWorld)
 {
     if (!purrWorld.Has<AHealth>(self.Target))
     {
         return;
     }
     self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
-    if (AHealth_IsAlive(purrWorld.Get<AHealth>(self.Target)))
+    if ((AHealth_IsAlive() at self.Target))
     {
-        purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+        AHealth_Hurt(1) at self.Target;
     }
 }
 
@@ -337,7 +337,7 @@ system ASeeker_Walks(mut ASeeker self, World purrWorld)
 }
 
 [Tick]
-system ASeeker_Finds(with ASeeker, mut World purrWorld, query (AHealth purrAHealth) everyAHealth)
+system ASeeker_Finds(with ASeeker, World purrWorld, query (AHealth purrAHealth) everyAHealth)
 {
     mut Entity Best = default;
     foreach (var purrRow1 in everyAHealth)
@@ -349,14 +349,14 @@ system ASeeker_Finds(with ASeeker, mut World purrWorld, query (AHealth purrAHeal
     }
     if (purrWorld.Has<AHealth>(Best))
     {
-        purrWorld.Edit<AHealth>(Best, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+        AHealth_Hurt(1) at Best;
     }
 }
 
 [Tick]
 system ASeeker_Helper(mut ASeeker self, World purrWorld)
 {
-    if (ASeeker_HasTarget(self, purrWorld))
+    if (ASeeker_HasTarget())
     {
         self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
     }
@@ -429,19 +429,19 @@ system ASeeker_Filters(mut ASeeker self, World purrWorld)
     }
 }
 
-event(FTouched Touch) ASeeker_Struck(mut ASeeker self, mut World purrWorld)
+event(FTouched Touch) ASeeker_Struck(mut ASeeker self, World purrWorld)
 {
     self.Read = purrWorld.LocalToWorld(Touch.Other).c3.xyz.x;
     {
         Entity It = (purrWorld.Has<AHealth>(Touch.Other) ? Touch.Other : default);
         if (It != default)
         {
-            purrWorld.Edit<AHealth>(It, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+            AHealth_Hurt(1) at It;
         }
     }
 }
 
-bool ASeeker_HasTarget(ASeeker self, World purrWorld)
+bool ASeeker_HasTarget() given (ASeeker self, World purrWorld)
 {
     return purrWorld.Has<AHealth>(self.Target);
 }

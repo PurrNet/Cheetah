@@ -38,8 +38,8 @@ component Camp
 system Camp_Tick(mut Camp camp)
 {
     camp.ticks += 1;
-    camp.hurt = Camp_Hurt(camp, 5);
-    camp.hurtLess = Camp_Hurt(camp, amount: 1);
+    camp.hurt = Camp_Hurt(5);
+    camp.hurtLess = Camp_Hurt(amount: 1);
     camp.wrapped = int(Camp_Wrap(540.0));
     var up = float3(1, 2, 3);
     camp.flat = Camp_Flat(up);
@@ -90,7 +90,7 @@ struct Reload
     int left;
 }
 
-int Camp_Hurt(mut Camp camp, int amount)
+int Camp_Hurt(int amount) given (mut Camp camp)
 {
     mut int amount2 = amount;
     amount2 -= camp.armor;

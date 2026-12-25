@@ -44,7 +44,7 @@ event(Damage d) Knight_Hurt(Transform transform, mut Knight knight, World world)
     knight.hp -= d.amount;
     Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a0 = d.amount, a1 = Blow.Light });
     if (d.amount > 2) Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a1 = Blow.Heavy, a0 = d.amount * 2 });
-    if (d.amount > 4) Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a1 = Knight_Worse(knight), a0 = Knight_Counted(knight) });
+    if (d.amount > 4) Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a1 = Knight_Worse(), a0 = Knight_Counted() });
     if (world.Has<Knight>(knight.rival)) Send(PurrShown_Game_float_float3 { self = knight.rival, line = 1469555314, a0 = 1, a1 = transform.position });
     Send(PurrShown_Game_int_Color { line = 1138487012, a0 = knight.hp, a1 = Color(1, 0, 0, 1) });
     Send(PurrShown_Game { self = this, line = 1379789854 });
@@ -66,13 +66,13 @@ enum Blow
     Heavy,
 }
 
-Blow Knight_Worse(mut Knight knight)
+Blow Knight_Worse() given (mut Knight knight)
 {
     knight.hp -= 1;
     return knight.hp < 5 ? Blow.Heavy : Blow.Light;
 }
 
-int Knight_Counted(mut Knight knight)
+int Knight_Counted() given (mut Knight knight)
 {
     knight.hp *= 2;
     return knight.hp;

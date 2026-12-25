@@ -30,10 +30,7 @@ system Pickup_OnTick(Transform transform, Pickup pickup, mut World world)
 {
     if (world.Has<Mover>(pickup.walker) && world.Get<Transform>(pickup.walker).localPosition.x >= transform.localPosition.x)
     {
-        world.Edit<Score>(pickup.score, score)
-        {
-            Score_Add(score, pickup.worth);
-        }
+        Score_Add(pickup.worth) at pickup.score;
         this.Destroy();
     }
 }
@@ -62,7 +59,7 @@ event(EarlySpawned) Support_Setup(with Main)
     Spawn(Pickup { walker = walker, score = score }, Transform { localPosition = float3(1, 0, 0) });
 }
 
-void Score_Add(mut Score score, int amount)
+void Score_Add(int amount) given (mut Score score)
 {
     score.points += amount;
 }

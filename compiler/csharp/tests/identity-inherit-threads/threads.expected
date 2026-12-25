@@ -1,0 +1,6 @@
+Bomber_Look (per entity): on one thread: it edits Gear through its World, on any entity, and what it reads of Gear reaches code that changes more than what it edits
+Harvester_Tick (per entity): on one thread: it changes Harvester and reads other entities' through its World or a query
+Unit_Look (per entity): across threads
+Unit_March (per entity): across threads
+Unit_Tick (per entity): across threads
+Walker_March (per entity): on one thread: it changes Transform, and its entities can be under one another, where world.ParentToWorld(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Unit, Walker, Transform) can be under a (Unit, Walker, Transform), by the parent given here

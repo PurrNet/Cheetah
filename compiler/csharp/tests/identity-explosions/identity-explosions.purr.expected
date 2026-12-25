@@ -41,10 +41,10 @@ component Charge
 }
 
 [Tick]
-system Charge_Fuse(mut Charge charge, Time time, Box3D.Physics physics, mut World world)
+system Charge_Fuse(mut Charge charge, mut World world)
 {
     charge.ticks += 1;
-    if (charge.ticks == 20) Charge_Explode(charge, time, physics, world);
+    if (charge.ticks == 20) Charge_Explode();
 }
 
 scene Main { }
@@ -105,7 +105,7 @@ system Weigher_Weigh(mut Weigher weigher, Box3D.Body rb, Box3D.Physics physics)
     weigher.nearest = UnityClosestPointOnBounds(rb, physics, rb.position + float3(3, 0.2, 0));
 }
 
-void Charge_Explode(Charge charge, Time time, Box3D.Physics physics, mut World world)
+void Charge_Explode() given (Charge charge, Time time, Box3D.Physics physics, mut World world)
 {
     float3 at = float3(100, 0, 0);
     List<Entity> hits = UnityOverlapSphere(physics, at, charge.radius, -1, true);

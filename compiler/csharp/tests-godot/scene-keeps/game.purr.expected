@@ -33,15 +33,15 @@ event(EarlySpawned) Score_Setup(mut Score score, query (Score score) everyScore)
 system Score_Tick(mut Score score, SceneLoads.Scenes loadedScenes)
 {
     if (Godot.Levels.ScenePath(loadedScenes) == "res://main.tscn") score.ArenaTicks++;
-    score.LastScene = Score_SceneName(loadedScenes);
+    score.LastScene = Score_SceneName();
     score.ScenePath = Godot.Levels.ScenePath(loadedScenes);
 }
 
 [Each]
 event(PlayerJoined) Score_Joined(mut Score score)
 {
-    Score_Celebrate(score);
-    Score_Wave(score);
+    Score_Celebrate();
+    Score_Wave();
 }
 
 event(EarlySpawned) Score_Begin(with Main)
@@ -49,18 +49,18 @@ event(EarlySpawned) Score_Begin(with Main)
     Spawn(Score);
 }
 
-string Score_SceneName(SceneLoads.Scenes loadedScenes)
+string Score_SceneName() given (SceneLoads.Scenes loadedScenes)
 {
     return Godot.Levels.SceneName(loadedScenes);
 }
 
-async void Score_Celebrate(mut Score score)
+async void Score_Celebrate() given (mut Score score)
 {
     await Wait.Seconds(2.0);
     score.Points++;
 }
 
-async void Score_Wave(Score score)
+async void Score_Wave() given (Score score)
 {
     await Wait.Seconds(1.0);
 }

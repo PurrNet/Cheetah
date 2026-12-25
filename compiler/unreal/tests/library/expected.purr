@@ -773,111 +773,111 @@ int UKismetMathLibrary_Convert3DTo1D(int3 Index3D, int XSize, int YSize)
 }
 
 [Tick]
-system AAbacus_Step(mut AAbacus self)
+system AAbacus_Step(AAbacus self)
 {
     if (self.Said.count > 0)
     {
         return;
     }
-    AAbacus_Work(self);
+    AAbacus_Work();
     foreach (var One in self.Said)
     {
         Debug.Log($"{One}");
     }
 }
 
-void AAbacus_Work(mut AAbacus self)
+void AAbacus_Work()
 {
-    AAbacus_Numbers(self);
-    AAbacus_Eases(self);
-    AAbacus_Averages(self);
-    AAbacus_Lists(self);
-    AAbacus_Ways(self);
-    AAbacus_Boxes(self);
-    AAbacus_Vectors(self);
-    AAbacus_Pairs(self);
-    AAbacus_Quats(self);
-    AAbacus_Edges(self);
-    AAbacus_Sides(self);
+    AAbacus_Numbers();
+    AAbacus_Eases();
+    AAbacus_Averages();
+    AAbacus_Lists();
+    AAbacus_Ways();
+    AAbacus_Boxes();
+    AAbacus_Vectors();
+    AAbacus_Pairs();
+    AAbacus_Quats();
+    AAbacus_Edges();
+    AAbacus_Sides();
 }
 
-void AAbacus_Numbers(mut AAbacus self)
+void AAbacus_Numbers() given (mut AAbacus self)
 {
-    AAbacus_Say("lerp", UKismetMathLibrary_Lerp(2, 6, 0.25d), self);
-    AAbacus_Say("divided", UKismetMathLibrary_SafeDivide(7, 2), self);
-    AAbacus_Say("by nothing", UKismetMathLibrary_SafeDivide(7, 0), self);
-    AAbacus_Say("left", UKismetMathLibrary_GenericPercent_FloatFloat(-7.5d, 2), self);
-    AAbacus_Say("long side", UKismetMathLibrary_Hypotenuse(3, 4), self);
-    AAbacus_Say("log", UKismetMathLibrary_Log(9, 3), self);
+    AAbacus_Say("lerp", UKismetMathLibrary_Lerp(2, 6, 0.25d));
+    AAbacus_Say("divided", UKismetMathLibrary_SafeDivide(7, 2));
+    AAbacus_Say("by nothing", UKismetMathLibrary_SafeDivide(7, 0));
+    AAbacus_Say("left", UKismetMathLibrary_GenericPercent_FloatFloat(-7.5d, 2));
+    AAbacus_Say("long side", UKismetMathLibrary_Hypotenuse(3, 4));
+    AAbacus_Say("log", UKismetMathLibrary_Log(9, 3));
     mut double Left = 0;
-    AAbacus_Say__7("times", UKismetMathLibrary_FMod(-7.5d, 2, Left), self);
-    AAbacus_Say("and", Left, self);
-    AAbacus_Say__7("times", int(UKismetMathLibrary_FMod64(20.5d, 3, Left)), self);
-    AAbacus_Say("and", Left, self);
+    AAbacus_Say__7("times", UKismetMathLibrary_FMod(-7.5d, 2, Left));
+    AAbacus_Say("and", Left);
+    AAbacus_Say__7("times", int(UKismetMathLibrary_FMod64(20.5d, 3, Left)));
+    AAbacus_Say("and", Left);
     self.Said.Add($"{UKismetMathLibrary_FFloor64(-2.5d)} {UKismetMathLibrary_FCeil64(-2.5d)} {UKismetMathLibrary_Round64(-2.5d)} {UKismetMathLibrary_Round64(5000000000.5d)}");
     self.Said.Add($"{UKismetMathLibrary_Wrap(7, 0, 5)} {UKismetMathLibrary_Wrap(-1, 0, 5)} {UKismetMathLibrary_Wrap(3, 0, 5)} {UKismetMathLibrary_Wrap(10, 0, 5)}");
-    AAbacus_Say("sin", UKismetMathLibrary_DegSin(30), self);
-    AAbacus_Say("cos", UKismetMathLibrary_DegCos(60), self);
-    AAbacus_Say("tan", UKismetMathLibrary_DegTan(45), self);
-    AAbacus_Say("asin", UKismetMathLibrary_DegAsin(0.5d), self);
-    AAbacus_Say("acos", UKismetMathLibrary_DegAcos(0.5d), self);
-    AAbacus_Say("atan", UKismetMathLibrary_DegAtan(1), self);
-    AAbacus_Say("atan2", UKismetMathLibrary_DegAtan2(1, -1), self);
-    AAbacus_Say__8("in range", UKismetMathLibrary_InRange_FloatFloat(5, 5, 7, true, true), self);
-    AAbacus_Say__8("not in it", UKismetMathLibrary_InRange_FloatFloat(5, 5, 7, false, true), self);
-    AAbacus_Say("of its range", UKismetMathLibrary_NormalizeToRange(3, 1, 9), self);
-    AAbacus_Say("mapped", UKismetMathLibrary_MapRangeClamped(3, 0, 2, 10, 20), self);
-    AAbacus_Say("mapped past", UKismetMathLibrary_MapRangeUnclamped(3, 0, 2, 10, 20), self);
-    AAbacus_Say("to", UKismetMathLibrary_FInterpTo(1, 5, 0.1d, 2), self);
-    AAbacus_Say("steady", UKismetMathLibrary_FInterpTo_Constant(1, 5, 0.1d, 2), self);
-    AAbacus_Say("base 3", (Math.Log(81.0) / Math.Log(3.0)), self);
-    AAbacus_Say("base 2", (Math.Log(8.0) * 1.442695), self);
-    AAbacus_Say("pulse", (0.5 + 0.5 * Math.Sin((0.25 + 0.2) * 6.2831855 + 0.3 * 6.2831855 * 1.5)), self);
-    AAbacus_Say("turned", UnrealFixedTurn(350, 20, 15), self);
-    AAbacus_Say("turned back", UnrealFixedTurn(20, 350, 15), self);
-    AAbacus_Say("turned there", UnrealFixedTurn(100, 120, 45), self);
-    AAbacus_Say("beads", AAbacus_Beads(EBead.Green), self);
+    AAbacus_Say("sin", UKismetMathLibrary_DegSin(30));
+    AAbacus_Say("cos", UKismetMathLibrary_DegCos(60));
+    AAbacus_Say("tan", UKismetMathLibrary_DegTan(45));
+    AAbacus_Say("asin", UKismetMathLibrary_DegAsin(0.5d));
+    AAbacus_Say("acos", UKismetMathLibrary_DegAcos(0.5d));
+    AAbacus_Say("atan", UKismetMathLibrary_DegAtan(1));
+    AAbacus_Say("atan2", UKismetMathLibrary_DegAtan2(1, -1));
+    AAbacus_Say__8("in range", UKismetMathLibrary_InRange_FloatFloat(5, 5, 7, true, true));
+    AAbacus_Say__8("not in it", UKismetMathLibrary_InRange_FloatFloat(5, 5, 7, false, true));
+    AAbacus_Say("of its range", UKismetMathLibrary_NormalizeToRange(3, 1, 9));
+    AAbacus_Say("mapped", UKismetMathLibrary_MapRangeClamped(3, 0, 2, 10, 20));
+    AAbacus_Say("mapped past", UKismetMathLibrary_MapRangeUnclamped(3, 0, 2, 10, 20));
+    AAbacus_Say("to", UKismetMathLibrary_FInterpTo(1, 5, 0.1d, 2));
+    AAbacus_Say("steady", UKismetMathLibrary_FInterpTo_Constant(1, 5, 0.1d, 2));
+    AAbacus_Say("base 3", (Math.Log(81.0) / Math.Log(3.0)));
+    AAbacus_Say("base 2", (Math.Log(8.0) * 1.442695));
+    AAbacus_Say("pulse", (0.5 + 0.5 * Math.Sin((0.25 + 0.2) * 6.2831855 + 0.3 * 6.2831855 * 1.5)));
+    AAbacus_Say("turned", UnrealFixedTurn(350, 20, 15));
+    AAbacus_Say("turned back", UnrealFixedTurn(20, 350, 15));
+    AAbacus_Say("turned there", UnrealFixedTurn(100, 120, 45));
+    AAbacus_Say("beads", AAbacus_Beads(EBead.Green));
     self.Said.Add($"{UKismetMathLibrary_Convert2DTo1D(int2(3, 2), 5)} {UKismetMathLibrary_Convert3DTo1D(int3(1, 2, 3), 4, 5)}");
     self.Said.Add($"{UnrealText(UKismetMathLibrary_Convert1DTo2D(13, 5))}, {UnrealText(UKismetMathLibrary_Convert1DTo3D(69, 4, 5))}");
 }
 
-void AAbacus_Eases(mut AAbacus self)
+void AAbacus_Eases() given (mut AAbacus self)
 {
     List<EEasingFunc> All = [EEasingFunc.Linear, EEasingFunc.Step, EEasingFunc.SinusoidalIn, EEasingFunc.SinusoidalOut, EEasingFunc.SinusoidalInOut, EEasingFunc.EaseIn, EEasingFunc.EaseOut, EEasingFunc.EaseInOut, EEasingFunc.ExpoIn, EEasingFunc.ExpoOut, EEasingFunc.ExpoInOut, EEasingFunc.CircularIn, EEasingFunc.CircularOut, EEasingFunc.CircularInOut];
     foreach (var Each in All)
     {
-        AAbacus_Say("eased", UKismetMathLibrary_Ease(0, 100, 0.3d, Each, 3, 5), self);
-        AAbacus_Say("  and", UKismetMathLibrary_Ease(0, 100, 0.8d, Each, 3, 5), self);
+        AAbacus_Say("eased", UKismetMathLibrary_Ease(0, 100, 0.3d, Each, 3, 5));
+        AAbacus_Say("  and", UKismetMathLibrary_Ease(0, 100, 0.8d, Each, 3, 5));
     }
-    AAbacus_Say__2("a place", UKismetMathLibrary_VEase(float3(1, 2, 3), float3(5, 6, 9), 0.3, self.Easing, 2, 2), self);
-    AAbacus_Say__4("a turn", UKismetMathLibrary_REase(float3(0, 10, 0), float3(0, 90, 0), 0.3, true, EEasingFunc.EaseIn, 2, 2), self);
+    AAbacus_Say__2("a place", UKismetMathLibrary_VEase(float3(1, 2, 3), float3(5, 6, 9), 0.3, self.Easing, 2, 2));
+    AAbacus_Say__4("a turn", UKismetMathLibrary_REase(float3(0, 10, 0), float3(0, 90, 0), 0.3, true, EEasingFunc.EaseIn, 2, 2));
     float3 purrGiven1 = float3(1, 2, 3);
     float3 purrGiven2 = float3(0, 90, 0);
     float3 purrGiven3 = float3(5, 6, 9);
     float3 purrGiven4 = float3(1);
-    AAbacus_Say__6("both", UKismetMathLibrary_TEase(FTransform { Translation = purrGiven1 }, FTransform { Rotation = UnrealRotator(purrGiven2), Translation = purrGiven3, Scale3D = purrGiven4 }, 0.3, EEasingFunc.EaseOut, 2, 2), self);
-    AAbacus_Say("in and out", UKismetMathLibrary_FInterpEaseInOut(0, 10, 0.3d, 2), self);
-    AAbacus_Say__2("a sine of places", Math.Lerp(float3(1, 2, 3), float3(5, 6, 9), UnrealSinInOut(0.7)), self);
-    AAbacus_Say__2("a line of places", UKismetMathLibrary_VLerp(float3(1, 2, 3), float3(5, 6, 9), 0.7), self);
+    AAbacus_Say__6("both", UKismetMathLibrary_TEase(FTransform { Translation = purrGiven1 }, FTransform { Rotation = UnrealRotator(purrGiven2), Translation = purrGiven3, Scale3D = purrGiven4 }, 0.3, EEasingFunc.EaseOut, 2, 2));
+    AAbacus_Say("in and out", UKismetMathLibrary_FInterpEaseInOut(0, 10, 0.3d, 2));
+    AAbacus_Say__2("a sine of places", Math.Lerp(float3(1, 2, 3), float3(5, 6, 9), UnrealSinInOut(0.7)));
+    AAbacus_Say__2("a line of places", UKismetMathLibrary_VLerp(float3(1, 2, 3), float3(5, 6, 9), 0.7));
     self.Eased = float(UKismetMathLibrary_Ease(0, 1, 0.25d, self.Easing, 2, 2));
-    AAbacus_Say("kept", self.Eased, self);
+    AAbacus_Say("kept", self.Eased);
 }
 
-void AAbacus_Averages(mut AAbacus self)
+void AAbacus_Averages()
 {
-    AAbacus_Say("near", UKismetMathLibrary_WeightedMovingAverage_Float(10, 2, 0.25), self);
-    AAbacus_Say__2("near it", UKismetMathLibrary_WeightedMovingAverage_FVector(float3(10, 0, 4), float3(2, 2, 2), 0.25), self);
-    AAbacus_Say__4("nearly so", UKismetMathLibrary_WeightedMovingAverage_FRotator(float3(10, 170, 0), float3(0, 10, 0), 0.5), self);
-    AAbacus_Say("by how far", UKismetMathLibrary_DynamicWeightedMovingAverage_Float(10, 2, 16, 0.1, 0.9), self);
-    AAbacus_Say__2("each by how far", UKismetMathLibrary_DynamicWeightedMovingAverage_FVector(float3(10, 0, 4), float3(2, 2, 2), 16, 0.1, 0.9), self);
-    AAbacus_Say__4("each angle", UKismetMathLibrary_DynamicWeightedMovingAverage_FRotator(float3(10, 0, 4), float3(2, 2, 2), 16, 0.1, 0.9), self);
-    AAbacus_Say__2("a place later", UKismetMathLibrary_VInterpTo(float3(1, 2, 3), float3(5, 6, 9), 0.1, 2), self);
-    AAbacus_Say__2("a place steadily", UKismetMathLibrary_VInterpTo_Constant(float3(1, 2, 3), float3(5, 6, 9), 0.1, 2), self);
-    AAbacus_Say__4("a turn later", UKismetMathLibrary_RInterpTo(float3(0, 10, 0), float3(0, 90, 0), 0.1, 2), self);
-    AAbacus_Say__4("a turn steadily", UKismetMathLibrary_RInterpTo_Constant(float3(0, 10, 0), float3(0, 90, 0), 0.1, 20), self);
+    AAbacus_Say("near", UKismetMathLibrary_WeightedMovingAverage_Float(10, 2, 0.25));
+    AAbacus_Say__2("near it", UKismetMathLibrary_WeightedMovingAverage_FVector(float3(10, 0, 4), float3(2, 2, 2), 0.25));
+    AAbacus_Say__4("nearly so", UKismetMathLibrary_WeightedMovingAverage_FRotator(float3(10, 170, 0), float3(0, 10, 0), 0.5));
+    AAbacus_Say("by how far", UKismetMathLibrary_DynamicWeightedMovingAverage_Float(10, 2, 16, 0.1, 0.9));
+    AAbacus_Say__2("each by how far", UKismetMathLibrary_DynamicWeightedMovingAverage_FVector(float3(10, 0, 4), float3(2, 2, 2), 16, 0.1, 0.9));
+    AAbacus_Say__4("each angle", UKismetMathLibrary_DynamicWeightedMovingAverage_FRotator(float3(10, 0, 4), float3(2, 2, 2), 16, 0.1, 0.9));
+    AAbacus_Say__2("a place later", UKismetMathLibrary_VInterpTo(float3(1, 2, 3), float3(5, 6, 9), 0.1, 2));
+    AAbacus_Say__2("a place steadily", UKismetMathLibrary_VInterpTo_Constant(float3(1, 2, 3), float3(5, 6, 9), 0.1, 2));
+    AAbacus_Say__4("a turn later", UKismetMathLibrary_RInterpTo(float3(0, 10, 0), float3(0, 90, 0), 0.1, 2));
+    AAbacus_Say__4("a turn steadily", UKismetMathLibrary_RInterpTo_Constant(float3(0, 10, 0), float3(0, 90, 0), 0.1, 20));
 }
 
-void AAbacus_Lists(mut AAbacus self)
+void AAbacus_Lists() given (mut AAbacus self)
 {
     List<int> Whole = [4, -2, 9, 9, 1, 3];
     List<float> Parts = [4.5, -2.5, 9.5];
@@ -899,161 +899,161 @@ void AAbacus_Lists(mut AAbacus self)
     UKismetMathLibrary_MinOfByteArray(Bytes, At, Byte);
     self.Said.Add($"least {Byte} at {At}");
     UKismetMathLibrary_MedianOfIntArray(Whole, Part);
-    AAbacus_Say("middle", Part, self);
+    AAbacus_Say("middle", Part);
     UKismetMathLibrary_AverageOfIntArray(Whole, Part);
-    AAbacus_Say("average", Part, self);
+    AAbacus_Say("average", Part);
     List<float3> Points = [float3(0), float3(10, 0, 0), float3(0, 10, 0), float3(10, 10, 0)];
-    AAbacus_Say__2("middle of them", UKismetMathLibrary_GetVectorArrayAverage(Points), self);
-    AAbacus_Say__8("flat", UKismetMathLibrary_PointsAreCoplanar(Points, 0.1), self);
+    AAbacus_Say__2("middle of them", UKismetMathLibrary_GetVectorArrayAverage(Points));
+    AAbacus_Say__8("flat", UKismetMathLibrary_PointsAreCoplanar(Points, 0.1));
     List<int> None = default;
     UKismetMathLibrary_MaxOfIntArray(None, At, Most);
     self.Said.Add($"none {Most} at {At}");
 }
 
-void AAbacus_Ways(mut AAbacus self)
+void AAbacus_Ways()
 {
-    AAbacus_Say__2("way", UKismetMathLibrary_CreateVectorFromYawPitch(30, 60, 10), self);
+    AAbacus_Say__2("way", UKismetMathLibrary_CreateVectorFromYawPitch(30, 60, 10));
     mut float Yaw = 0;
     mut float Pitch = 0;
     UKismetMathLibrary_GetYawPitchFromVector(float3(1, 2, 3), Yaw, Pitch);
-    AAbacus_Say("its yaw", Yaw, self);
-    AAbacus_Say("its pitch", Pitch, self);
+    AAbacus_Say("its yaw", Yaw);
+    AAbacus_Say("its pitch", Pitch);
     float3 purrGiven1 = float3(10, 20, 30);
     UKismetMathLibrary_GetAzimuthAndElevation(float3(1, -2, 3), FTransform { Rotation = UnrealRotator(purrGiven1) }, Yaw, Pitch);
-    AAbacus_Say("beside", Yaw, self);
-    AAbacus_Say("above", Pitch, self);
+    AAbacus_Say("beside", Yaw);
+    AAbacus_Say("above", Pitch);
     mut float3 X = default;
     mut float3 Y = default;
     mut float3 Z = default;
     UKismetMathLibrary_GetAxes(float3(10, 20, 30), X, Y, Z);
-    AAbacus_Say__2("x", X, self);
-    AAbacus_Say__2("y", Y, self);
+    AAbacus_Say__2("x", X);
+    AAbacus_Say__2("y", Y);
     UKismetMathLibrary_BreakRotIntoAxes(float3(-10, 120, 30), X, Y, Z);
-    AAbacus_Say__2("z", Z, self);
-    AAbacus_Say__2("rotated", UKismetMathLibrary_GreaterGreater_VectorRotator(float3(1, 2, 3), float3(10, 20, 30)), self);
-    AAbacus_Say__2("unrotated", UKismetMathLibrary_LessLess_VectorRotator(float3(1, 2, 3), float3(10, 20, 30)), self);
-    AAbacus_Say__2("about", UKismetMathLibrary_RotateAngleAxis(float3(1, 2, 3), 90, float3(0, 0, 1)), self);
-    AAbacus_Say__2("on the line", UKismetMathLibrary_FindClosestPointOnLine(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)), self);
-    AAbacus_Say__2("on the segment", UKismetMathLibrary_FindClosestPointOnSegment(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)), self);
-    AAbacus_Say("from the segment", UKismetMathLibrary_GetPointDistanceToSegment(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)), self);
-    AAbacus_Say("from the line", UKismetMathLibrary_GetPointDistanceToLine(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)), self);
-    AAbacus_Say__2("bounced", UKismetMathLibrary_GetReflectionVector(float3(1, 2, -3), float3(0, 0, 2)), self);
-    AAbacus_Say__2("mirrored", UKismetMathLibrary_MirrorVectorByNormal(float3(1, 2, -3), float3(1, 1, 0)), self);
-    AAbacus_Say__2("on the floor", UKismetMathLibrary_ProjectPointOnToPlane(float3(1, 2, 8), float3(0, 0, 3), float3(0, 0, 1)), self);
+    AAbacus_Say__2("z", Z);
+    AAbacus_Say__2("rotated", UKismetMathLibrary_GreaterGreater_VectorRotator(float3(1, 2, 3), float3(10, 20, 30)));
+    AAbacus_Say__2("unrotated", UKismetMathLibrary_LessLess_VectorRotator(float3(1, 2, 3), float3(10, 20, 30)));
+    AAbacus_Say__2("about", UKismetMathLibrary_RotateAngleAxis(float3(1, 2, 3), 90, float3(0, 0, 1)));
+    AAbacus_Say__2("on the line", UKismetMathLibrary_FindClosestPointOnLine(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)));
+    AAbacus_Say__2("on the segment", UKismetMathLibrary_FindClosestPointOnSegment(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)));
+    AAbacus_Say("from the segment", UKismetMathLibrary_GetPointDistanceToSegment(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)));
+    AAbacus_Say("from the line", UKismetMathLibrary_GetPointDistanceToLine(float3(5, 5, 0), float3(1, 0, 0), float3(3, 0, 0)));
+    AAbacus_Say__2("bounced", UKismetMathLibrary_GetReflectionVector(float3(1, 2, -3), float3(0, 0, 2)));
+    AAbacus_Say__2("mirrored", UKismetMathLibrary_MirrorVectorByNormal(float3(1, 2, -3), float3(1, 1, 0)));
+    AAbacus_Say__2("on the floor", UKismetMathLibrary_ProjectPointOnToPlane(float3(1, 2, 8), float3(0, 0, 3), float3(0, 0, 1)));
     UKismetMathLibrary_GetSlopeDegreeAngles(float3(0, 1, 0), float3(0.6, 0, 0.8), float3(0, 0, 1), Pitch, Yaw);
-    AAbacus_Say("up", Pitch, self);
-    AAbacus_Say("aside", Yaw, self);
+    AAbacus_Say("up", Pitch);
+    AAbacus_Say("aside", Yaw);
     mut float At = 0;
     mut float3 Where = default;
-    AAbacus_Say__8("through", UKismetMathLibrary_LinePlaneIntersection_OriginNormal(float3(0, 0, 10), float3(10, 0, -10), float3(0, 0, 5), float3(0, 0, 1), At, Where), self);
-    AAbacus_Say("  at", At, self);
-    AAbacus_Say__2("  where", Where, self);
-    AAbacus_Say__8("beside it", UKismetMathLibrary_LinePlaneIntersection_OriginNormal(float3(0, 0, 10), float3(10, 0, 10), float3(0, 0, 5), float3(0, 0, 1), At, Where), self);
-    AAbacus_Say("  at", At, self);
+    AAbacus_Say__8("through", UKismetMathLibrary_LinePlaneIntersection_OriginNormal(float3(0, 0, 10), float3(10, 0, -10), float3(0, 0, 5), float3(0, 0, 1), At, Where));
+    AAbacus_Say("  at", At);
+    AAbacus_Say__2("  where", Where);
+    AAbacus_Say__8("beside it", UKismetMathLibrary_LinePlaneIntersection_OriginNormal(float3(0, 0, 10), float3(10, 0, 10), float3(0, 0, 5), float3(0, 0, 1), At, Where));
+    AAbacus_Say("  at", At);
 }
 
-void AAbacus_Boxes(mut AAbacus self)
+void AAbacus_Boxes()
 {
-    AAbacus_Say__8("inside", UKismetMathLibrary_IsPointInBox(float3(1, 2, 3), float3(0), float3(3, 3, 3)), self);
-    AAbacus_Say__8("outside", UKismetMathLibrary_IsPointInBox(float3(1, 2, 4), float3(0), float3(3, 3, 3)), self);
+    AAbacus_Say__8("inside", UKismetMathLibrary_IsPointInBox(float3(1, 2, 3), float3(0), float3(3, 3, 3)));
+    AAbacus_Say__8("outside", UKismetMathLibrary_IsPointInBox(float3(1, 2, 4), float3(0), float3(3, 3, 3)));
     float3 purrGiven1 = float3(0, 45, 0);
     float3 purrGiven2 = float3(10, 0, 0);
     float3 purrGiven3 = float3(1);
-    AAbacus_Say__8("in the crate", UKismetMathLibrary_IsPointInBoxWithTransform(float3(12, 0, 0), FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 }, float3(1.5, 1.5, 1)), self);
+    AAbacus_Say__8("in the crate", UKismetMathLibrary_IsPointInBoxWithTransform(float3(12, 0, 0), FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 }, float3(1.5, 1.5, 1)));
     mut float3 One = default;
     mut float3 Other = default;
     UKismetMathLibrary_FindNearestPointsOnLineSegments(float3(0, 0, 0), float3(10, 0, 0), float3(4, 5, 5), float3(4, 5, -5), One, Other);
-    AAbacus_Say__2("near", One, self);
-    AAbacus_Say__2("  and", Other, self);
+    AAbacus_Say__2("near", One);
+    AAbacus_Say__2("  and", Other);
     UKismetMathLibrary_FindNearestPointsOnLineSegments(float3(0, 0, 0), float3(10, 0, 0), float3(14, 5, 5), float3(20, 9, 5), One, Other);
-    AAbacus_Say__2("ends", One, self);
-    AAbacus_Say__2("  and", Other, self);
+    AAbacus_Say__2("ends", One);
+    AAbacus_Say__2("  and", Other);
     UKismetMathLibrary_FindNearestPointsOnLineSegments(float3(0, 0, 0), float3(10, 0, 0), float3(2, 5, 0), float3(6, 5, 0), One, Other);
-    AAbacus_Say__2("beside each other", One, self);
-    AAbacus_Say__2("  and", Other, self);
+    AAbacus_Say__2("beside each other", One);
+    AAbacus_Say__2("  and", Other);
     UKismetMathLibrary_FindNearestPointsOnLineSegments(float3(3, 1, 0), float3(3, 1, 0), float3(2, 5, 0), float3(6, 5, 0), One, Other);
-    AAbacus_Say__2("a point", One, self);
-    AAbacus_Say__2("  and", Other, self);
+    AAbacus_Say__2("a point", One);
+    AAbacus_Say__2("  and", Other);
 }
 
-void AAbacus_Vectors(mut AAbacus self)
+void AAbacus_Vectors()
 {
     float3 V = float3(3, -4, 12);
-    AAbacus_Say__2("snapped", UnrealSnapped(float3(13, -7, 2), 5), self);
-    AAbacus_Say__2("in a cube", Math.Clamp(V, float3(-(5)), float3(5)), self);
-    AAbacus_Say__2("in a box", Math.Clamp(V, float3(0, 0, 0), float3(1, 1, 1)), self);
-    AAbacus_Say__2("signs", UnrealSigns(V), self);
-    AAbacus_Say__2("over", UnrealReciprocal(V), self);
-    AAbacus_Say__2("one long", ((V) / Math.Length(V)), self);
-    AAbacus_Say__2("so long", UnrealClampedToSize2D(V, 1, 2), self);
-    AAbacus_Say__2("off it", ((V) - float3(0, 0, 1) * (2.0 * Math.Dot(V, float3(0, 0, 1)))), self);
-    AAbacus_Say__2("flattened", UnrealProjection(V), self);
-    AAbacus_Say("heading", UnrealHeading(V), self);
-    AAbacus_Say("alike", Math.Dot(Math.Normalize((V).xy), Math.Normalize((float3(1, 1, 5)).xy)), self);
-    AAbacus_Say__3("sphere", UnrealSpherical(Math.Normalize(V)), self);
-    AAbacus_Say__8("even", UnrealUniform(float3(2, 2, 2), 0.0001), self);
-    AAbacus_Say__8("uneven", UnrealUniform(V, 0.0001), self);
-    AAbacus_Say__8("unit", (Math.Abs(1.0 - Math.LengthSq(float3(0, 1, 0))) < 0.0001), self);
-    AAbacus_Say__2("in radians", (float3(180, 90, 0) * 0.017453292), self);
-    AAbacus_Say__2("in degrees", (float3(1, 2, 0) * 57.29578), self);
-    AAbacus_Say__2("between", UnrealSlerpedNormals(float3(1, 0, 0), float3(0, 1, 0), 0.5), self);
-    AAbacus_Say__2("toward", UnrealSlerped(float3(4, 0, 0), float3(0, 1, 0), 0.25), self);
-    AAbacus_Say__2("bounced", UnrealReflected(V, float3(0, 1, 0)), self);
-    AAbacus_Say__2("closest", UnrealOnSegment(V, float3(0), float3(10, 0, 0)), self);
-    AAbacus_Say("four", Math.LengthSq((float4(3, 0, 4, 9)).xyz), self);
-    AAbacus_Say__8("a unit of three", (Math.Abs(1.0 - Math.LengthSq((float4(0, 0, 1, 9)).xyz)) < 0.0001), self);
+    AAbacus_Say__2("snapped", UnrealSnapped(float3(13, -7, 2), 5));
+    AAbacus_Say__2("in a cube", Math.Clamp(V, float3(-(5)), float3(5)));
+    AAbacus_Say__2("in a box", Math.Clamp(V, float3(0, 0, 0), float3(1, 1, 1)));
+    AAbacus_Say__2("signs", UnrealSigns(V));
+    AAbacus_Say__2("over", UnrealReciprocal(V));
+    AAbacus_Say__2("one long", ((V) / Math.Length(V)));
+    AAbacus_Say__2("so long", UnrealClampedToSize2D(V, 1, 2));
+    AAbacus_Say__2("off it", ((V) - float3(0, 0, 1) * (2.0 * Math.Dot(V, float3(0, 0, 1)))));
+    AAbacus_Say__2("flattened", UnrealProjection(V));
+    AAbacus_Say("heading", UnrealHeading(V));
+    AAbacus_Say("alike", Math.Dot(Math.Normalize((V).xy), Math.Normalize((float3(1, 1, 5)).xy)));
+    AAbacus_Say__3("sphere", UnrealSpherical(Math.Normalize(V)));
+    AAbacus_Say__8("even", UnrealUniform(float3(2, 2, 2), 0.0001));
+    AAbacus_Say__8("uneven", UnrealUniform(V, 0.0001));
+    AAbacus_Say__8("unit", (Math.Abs(1.0 - Math.LengthSq(float3(0, 1, 0))) < 0.0001));
+    AAbacus_Say__2("in radians", (float3(180, 90, 0) * 0.017453292));
+    AAbacus_Say__2("in degrees", (float3(1, 2, 0) * 57.29578));
+    AAbacus_Say__2("between", UnrealSlerpedNormals(float3(1, 0, 0), float3(0, 1, 0), 0.5));
+    AAbacus_Say__2("toward", UnrealSlerped(float3(4, 0, 0), float3(0, 1, 0), 0.25));
+    AAbacus_Say__2("bounced", UnrealReflected(V, float3(0, 1, 0)));
+    AAbacus_Say__2("closest", UnrealOnSegment(V, float3(0), float3(10, 0, 0)));
+    AAbacus_Say("four", Math.LengthSq((float4(3, 0, 4, 9)).xyz));
+    AAbacus_Say__8("a unit of three", (Math.Abs(1.0 - Math.LengthSq((float4(0, 0, 1, 9)).xyz)) < 0.0001));
 }
 
-void AAbacus_Pairs(mut AAbacus self)
+void AAbacus_Pairs() given (mut AAbacus self)
 {
     float2 P = float2(3, -4);
     self.Said.Add($"{double(Math.Min((P).x, (P).y)):F0} {double(Math.Max((P).x, (P).y)):F0} {double(Math.Max(Math.Abs((P).x), Math.Abs((P).y))):F0}");
-    AAbacus_Say__3("signs", float2((P).x >= 0.0 ? 1.0 : -1.0, (P).y >= 0.0 ? 1.0 : -1.0), self);
-    AAbacus_Say__3("clamped", Math.Clamp(P, float2(-1), float2(2)), self);
-    AAbacus_Say__3("rounded", float2(UnrealRound((float2(2.5, -2.4)).x), UnrealRound((float2(2.5, -2.4)).y)), self);
-    AAbacus_Say__2("from a sphere", UnrealFromSpherical(float2(1, 2)), self);
+    AAbacus_Say__3("signs", float2((P).x >= 0.0 ? 1.0 : -1.0, (P).y >= 0.0 ? 1.0 : -1.0));
+    AAbacus_Say__3("clamped", Math.Clamp(P, float2(-1), float2(2)));
+    AAbacus_Say__3("rounded", float2(UnrealRound((float2(2.5, -2.4)).x), UnrealRound((float2(2.5, -2.4)).y)));
+    AAbacus_Say__2("from a sphere", UnrealFromSpherical(float2(1, 2)));
     mut float2 Way = default;
     mut double Long = 0;
     UKismetMathLibrary_ToDirectionAndLength2D(P, Way, Long);
-    AAbacus_Say__3("way", Way, self);
-    AAbacus_Say("long", Long, self);
+    AAbacus_Say__3("way", Way);
+    AAbacus_Say("long", Long);
 }
 
-void AAbacus_Quats(mut AAbacus self)
+void AAbacus_Quats() given (mut AAbacus self)
 {
     quaternion Turn = UnrealRotator(float3(10, 200, 30));
     quaternion Other = UnrealRotator(float3(0, 20, 0));
-    AAbacus_Say__5("shortest", UnrealShortestArc(Turn, Other), self);
-    AAbacus_Say__5("shortest back", UnrealShortestArc(quaternion(Turn.value * -1.0), Turn), self);
-    AAbacus_Say__5("log", UnrealLogOf(Other), self);
-    AAbacus_Say__5("and back", UnrealExpOf(UnrealLogOf(Other)), self);
-    AAbacus_Say__2("as a vector", (UnrealLogOf(Other).value.xyz * 2.0), self);
-    AAbacus_Say__5("of a vector", UnrealExpOf(quaternion(float4(float3(0, 0, 1) * 0.5, 0.0))), self);
+    AAbacus_Say__5("shortest", UnrealShortestArc(Turn, Other));
+    AAbacus_Say__5("shortest back", UnrealShortestArc(quaternion(Turn.value * -1.0), Turn));
+    AAbacus_Say__5("log", UnrealLogOf(Other));
+    AAbacus_Say__5("and back", UnrealExpOf(UnrealLogOf(Other)));
+    AAbacus_Say__2("as a vector", (UnrealLogOf(Other).value.xyz * 2.0));
+    AAbacus_Say__5("of a vector", UnrealExpOf(quaternion(float4(float3(0, 0, 1) * 0.5, 0.0))));
     self.Said.Add(UnrealQuatText(quaternion(0.5, -0.5, 0.5, 0.5)));
 }
 
-void AAbacus_Edges(mut AAbacus self)
+void AAbacus_Edges() given (mut AAbacus self)
 {
     float3 Long = float3(4, 5, 6);
     float3 None = float3(0);
-    AAbacus_Say("by 0", UKismetMathLibrary_Divide_DoubleDouble(7, 0), self);
-    AAbacus_Say("by 2", UKismetMathLibrary_Divide_DoubleDouble(7, 2), self);
-    AAbacus_Say__2("by one with a 0", UKismetMathLibrary_Divide_VectorVector(Long, float3(2, 0, 1)), self);
-    AAbacus_Say__2("by none", UKismetMathLibrary_Divide_VectorVector(Long, float3(2, 5, 1)), self);
-    AAbacus_Say__2("all by 0", UKismetMathLibrary_Divide_VectorFloat(Long, 0), self);
-    AAbacus_Say__2("all by 2", UKismetMathLibrary_Divide_VectorInt(Long, 2), self);
-    AAbacus_Say__2("onto nothing", UKismetMathLibrary_ProjectVectorOnToVector(Long, None), self);
-    AAbacus_Say("root of less than 0", UKismetMathLibrary_Sqrt(-4), self);
-    AAbacus_Say("fraction", UnrealFractional(-2.25), self);
-    AAbacus_Say("frac", Math.Frac(-2.25), self);
-    AAbacus_Say("acos past 1", UnrealAcos(1.5), self);
-    AAbacus_Say("asin past 1", UnrealAsin(-1.5), self);
-    AAbacus_Say__2("about a long axis", UnrealTurnedAbout(float3(1, -2, 3), Math.Radians(40), Long), self);
-    AAbacus_Say__2("about it as long as 1", UKismetMathLibrary_RotateAngleAxis(float3(1, -2, 3), 40, Long), self);
-    AAbacus_Say__2("about nothing", UnrealTurnedAbout(float3(1, -2, 3), Math.Radians(40), None), self);
-    AAbacus_Say__5("between long ones", UnrealBetweenOf(float3(1, -2, 3), Long, 1.0), self);
-    AAbacus_Say__2("along them", UnrealSlerpedNormals(float3(1, -2, 3), Long, 0.5), self);
-    AAbacus_Say__4("the other way", UKismetMathLibrary_NegateRotator(float3(10, 20, 30)), self);
+    AAbacus_Say("by 0", UKismetMathLibrary_Divide_DoubleDouble(7, 0));
+    AAbacus_Say("by 2", UKismetMathLibrary_Divide_DoubleDouble(7, 2));
+    AAbacus_Say__2("by one with a 0", UKismetMathLibrary_Divide_VectorVector(Long, float3(2, 0, 1)));
+    AAbacus_Say__2("by none", UKismetMathLibrary_Divide_VectorVector(Long, float3(2, 5, 1)));
+    AAbacus_Say__2("all by 0", UKismetMathLibrary_Divide_VectorFloat(Long, 0));
+    AAbacus_Say__2("all by 2", UKismetMathLibrary_Divide_VectorInt(Long, 2));
+    AAbacus_Say__2("onto nothing", UKismetMathLibrary_ProjectVectorOnToVector(Long, None));
+    AAbacus_Say("root of less than 0", UKismetMathLibrary_Sqrt(-4));
+    AAbacus_Say("fraction", UnrealFractional(-2.25));
+    AAbacus_Say("frac", Math.Frac(-2.25));
+    AAbacus_Say("acos past 1", UnrealAcos(1.5));
+    AAbacus_Say("asin past 1", UnrealAsin(-1.5));
+    AAbacus_Say__2("about a long axis", UnrealTurnedAbout(float3(1, -2, 3), Math.Radians(40), Long));
+    AAbacus_Say__2("about it as long as 1", UKismetMathLibrary_RotateAngleAxis(float3(1, -2, 3), 40, Long));
+    AAbacus_Say__2("about nothing", UnrealTurnedAbout(float3(1, -2, 3), Math.Radians(40), None));
+    AAbacus_Say__5("between long ones", UnrealBetweenOf(float3(1, -2, 3), Long, 1.0));
+    AAbacus_Say__2("along them", UnrealSlerpedNormals(float3(1, -2, 3), Long, 0.5));
+    AAbacus_Say__4("the other way", UKismetMathLibrary_NegateRotator(float3(10, 20, 30)));
     float4 Back = UnrealReflected3(float4(1, 2, 3, 4), float4(0, 0, 1, 2));
     self.Said.Add($"back {double(Back.x):F1} {double(Back.y):F1} {double(Back.z):F1} {double(Back.w):F1}");
     List<float4> purrAmong1 = [float4(0, 3, 4, 5), float4(0, 0, 0, 5)];
@@ -1064,57 +1064,57 @@ void AAbacus_Edges(mut AAbacus self)
     }
     self.Said.Add(UnrealText(float4((float4(0, 0, 2, 5)).xyz / Math.Length((float4(0, 0, 2, 5)).xyz), 0.0)));
     quaternion Turn = UnrealRotator(float3(10, 200, 30));
-    AAbacus_Say__2("in degrees", UKismetMathLibrary_Quat_ToRotationVector(Turn), self);
-    AAbacus_Say__5("of degrees", UKismetMathLibrary_Quat_MakeFromRotationVector(float3(10, 20, 30)), self);
+    AAbacus_Say__2("in degrees", UKismetMathLibrary_Quat_ToRotationVector(Turn));
+    AAbacus_Say__5("of degrees", UKismetMathLibrary_Quat_MakeFromRotationVector(float3(10, 20, 30)));
     float3 purrGiven2 = float3(0, 10, 0);
     float3 purrGiven4 = float3(1);
     float3 purrGiven5 = float3(0, 50, 0);
     float3 purrGiven7 = float3(1);
-    AAbacus_Say__6("past the second", UKismetMathLibrary_TLerp(FTransform { Rotation = UnrealRotator(purrGiven2), Translation = Long, Scale3D = purrGiven4 }, FTransform { Rotation = UnrealRotator(purrGiven5), Translation = None, Scale3D = purrGiven7 }, 1.5, ELerpInterpolationMode.QuatInterp), self);
+    AAbacus_Say__6("past the second", UKismetMathLibrary_TLerp(FTransform { Rotation = UnrealRotator(purrGiven2), Translation = Long, Scale3D = purrGiven4 }, FTransform { Rotation = UnrealRotator(purrGiven5), Translation = None, Scale3D = purrGiven7 }, 1.5, ELerpInterpolationMode.QuatInterp));
 }
 
-void AAbacus_Sides(mut AAbacus self)
+void AAbacus_Sides()
 {
     int A = 7;
     int B = 2;
     string Name = "Abe";
     string None = "";
     bool bOff = A < B;
-    AAbacus_Say("by a sum", 10.0 / float(A + B), self);
-    AAbacus_Say("less a difference", 10.0 - float(A - B), self);
-    AAbacus_Say("by a double", 100.0d / double(A + B), self);
-    AAbacus_Say("by one made as C does", 10.0 / float((A + B)), self);
-    AAbacus_Say("by a shift", 3.0 / float(1 << B), self);
-    AAbacus_Say__2("scaled", float3(1, 2, 3) * float(A - B), self);
-    AAbacus_Say__2("scaled first", float(double(A + B)) * float3(1, 2, 3), self);
-    AAbacus_Say("a part", float(A) / B, self);
-    AAbacus_Say("a part of doubles", double(A) / B, self);
-    AAbacus_Say__7("a part, whole", A / B, self);
+    AAbacus_Say("by a sum", 10.0 / float(A + B));
+    AAbacus_Say("less a difference", 10.0 - float(A - B));
+    AAbacus_Say("by a double", 100.0d / double(A + B));
+    AAbacus_Say("by one made as C does", 10.0 / float((A + B)));
+    AAbacus_Say("by a shift", 3.0 / float(1 << B));
+    AAbacus_Say__2("scaled", float3(1, 2, 3) * float(A - B));
+    AAbacus_Say__2("scaled first", float(double(A + B)) * float3(1, 2, 3));
+    AAbacus_Say("a part", float(A) / B);
+    AAbacus_Say("a part of doubles", double(A) / B);
+    AAbacus_Say__7("a part, whole", A / B);
     int Many = 2000000000;
-    AAbacus_Say("past 32 bits", double(long(Many) * B), self);
-    AAbacus_Say("past them by a sum", double(long(Many) + Many), self);
-    AAbacus_Say("past them by a shift", double(long(A) << 40), self);
-    AAbacus_Say("made by a function", double(AAbacus_Wide(Many) * B), self);
-    AAbacus_Say("of a byte", double(long(byte(200)) << 24), self);
-    AAbacus_Say("in a double", double(16777217) + 1, self);
-    AAbacus_Say("a part of numbers written", float(7) / 2 + double(9) / B, self);
-    AAbacus_Say("a part of what's kept", A / AAbacus_Full + A / AAbacus_Fours, self);
-    AAbacus_Say("a part of what's given", AAbacus_Part(A) + AAbacus_Part(5) + AAbacus_Part(byte(3)), self);
-    AAbacus_Say("a flag's part", float((!bOff ? 1 : 0)) / B, self);
-    AAbacus_Say("told to be floats", Math.Max(float(A), float(B)) / B + Math.Clamp(float(A), 0, 5) / B + Math.Max(Math.Max(float(1), float(B)), float(A)) / B + UnrealSquare(3) / B, self);
-    AAbacus_Say("told by a cast", Math.Max(float(A), 1) / B + Math.Abs(float(-A)) / B, self);
-    AAbacus_Say__7("ints stay ints", UnrealSquareOfInt(A) / B + int(Math.Lerp(0, 9, 0.55)) + Math.Max(A, B) / B, self);
+    AAbacus_Say("past 32 bits", double(long(Many) * B));
+    AAbacus_Say("past them by a sum", double(long(Many) + Many));
+    AAbacus_Say("past them by a shift", double(long(A) << 40));
+    AAbacus_Say("made by a function", double(AAbacus_Wide(Many) * B));
+    AAbacus_Say("of a byte", double(long(byte(200)) << 24));
+    AAbacus_Say("in a double", double(16777217) + 1);
+    AAbacus_Say("a part of numbers written", float(7) / 2 + double(9) / B);
+    AAbacus_Say("a part of what's kept", A / AAbacus_Full + A / AAbacus_Fours);
+    AAbacus_Say("a part of what's given", AAbacus_Part(A) + AAbacus_Part(5) + AAbacus_Part(byte(3)));
+    AAbacus_Say("a flag's part", float((!bOff ? 1 : 0)) / B);
+    AAbacus_Say("told to be floats", Math.Max(float(A), float(B)) / B + Math.Clamp(float(A), 0, 5) / B + Math.Max(Math.Max(float(1), float(B)), float(A)) / B + UnrealSquare(3) / B);
+    AAbacus_Say("told by a cast", Math.Max(float(A), 1) / B + Math.Abs(float(-A)) / B);
+    AAbacus_Say__7("ints stay ints", UnrealSquareOfInt(A) / B + int(Math.Lerp(0, 9, 0.55)) + Math.Max(A, B) / B);
     int purrOf1 = A;
-    AAbacus_Say("as it's asked", float(purrOf1) / B, self);
-    AAbacus_Say("picked", (bOff ? 1 : 3) / 2 + (bOff ? 1.0 : 3) / 2, self);
-    AAbacus_Say__7("less a cast", A - int(2.5 + B), self);
-    AAbacus_Say__8("has a name", bOff == (Name.length == 0), self);
-    AAbacus_Say__8("has none", bOff != (None.length == 0), self);
-    AAbacus_Say__8("has a bit", bOff == ((A & 4) != 0), self);
-    AAbacus_Say__8("hasn't one", ((A & 8) != 0) == bOff, self);
-    AAbacus_Say__8("turned round", !((A & 8) != 0), self);
-    AAbacus_Say("below it", -float(A - B), self);
-    AAbacus_Say__8("of both", (A > B) == ((Name.length > 2) && !(None.length == 0)), self);
+    AAbacus_Say("as it's asked", float(purrOf1) / B);
+    AAbacus_Say("picked", (bOff ? 1 : 3) / 2 + (bOff ? 1.0 : 3) / 2);
+    AAbacus_Say__7("less a cast", A - int(2.5 + B));
+    AAbacus_Say__8("has a name", bOff == (Name.length == 0));
+    AAbacus_Say__8("has none", bOff != (None.length == 0));
+    AAbacus_Say__8("has a bit", bOff == ((A & 4) != 0));
+    AAbacus_Say__8("hasn't one", ((A & 8) != 0) == bOff);
+    AAbacus_Say__8("turned round", !((A & 8) != 0));
+    AAbacus_Say("below it", -float(A - B));
+    AAbacus_Say__8("of both", (A > B) == ((Name.length > 2) && !(None.length == 0)));
 }
 
 long AAbacus_Wide(int Number)
@@ -1132,43 +1132,43 @@ float AAbacus_Beads(EBead Which)
     return (Which == EBead.Green) ? 2.0 : 1.0;
 }
 
-void AAbacus_Say(string What, double Number, mut AAbacus self)
+void AAbacus_Say(string What, double Number) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {double(AAbacus_Flat(float(Number))):F2}");
 }
 
-void AAbacus_Say__2(string What, float3 V, mut AAbacus self)
+void AAbacus_Say__2(string What, float3 V) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {double(AAbacus_Flat(V.x)):F2} {double(AAbacus_Flat(V.y)):F2} {double(AAbacus_Flat(V.z)):F2}");
 }
 
-void AAbacus_Say__3(string What, float2 V, mut AAbacus self)
+void AAbacus_Say__3(string What, float2 V)
 {
-    AAbacus_Say__2(What, float3(V.x, V.y, 0), self);
+    AAbacus_Say__2(What, float3(V.x, V.y, 0));
 }
 
-void AAbacus_Say__4(string What, float3 R, mut AAbacus self)
+void AAbacus_Say__4(string What, float3 R)
 {
-    AAbacus_Say__2(What, float3(R.x, R.y, R.z), self);
+    AAbacus_Say__2(What, float3(R.x, R.y, R.z));
 }
 
-void AAbacus_Say__5(string What, quaternion Q, mut AAbacus self)
+void AAbacus_Say__5(string What, quaternion Q) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {double(AAbacus_Flat(Q.value.x)):F3} {double(AAbacus_Flat(Q.value.y)):F3} {double(AAbacus_Flat(Q.value.z)):F3} {double(AAbacus_Flat(Q.value.w)):F3}");
 }
 
-void AAbacus_Say__6(string What, FTransform T, mut AAbacus self)
+void AAbacus_Say__6(string What, FTransform T)
 {
-    AAbacus_Say__2(What, FTransform_GetLocation(T), self);
-    AAbacus_Say__4("  turned", FTransform_Rotator(T), self);
+    AAbacus_Say__2(What, FTransform_GetLocation(T));
+    AAbacus_Say__4("  turned", FTransform_Rotator(T));
 }
 
-void AAbacus_Say__7(string What, int Number, mut AAbacus self)
+void AAbacus_Say__7(string What, int Number) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {Number}");
 }
 
-void AAbacus_Say__8(string What, bool bIt, mut AAbacus self)
+void AAbacus_Say__8(string What, bool bIt) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {(bIt ? "yes" : "no")}");
 }

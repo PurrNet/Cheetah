@@ -49,12 +49,12 @@ component Masker2D
 }
 
 [Tick]
-system Masker2D_Mask(mut Masker2D masker2D, mut UnityEngine.Physics2DStatics physics2DStatics)
+system Masker2D_Mask(mut Masker2D masker2D)
 {
     masker2D.ticks += 1;
-    if (masker2D.ticks == 10) Masker2D_Row(physics2DStatics, ~1);
-    if (masker2D.ticks == 13) Masker2D_Row(physics2DStatics, -1);
-    Masker2D_Read(masker2D, physics2DStatics);
+    if (masker2D.ticks == 10) Masker2D_Row(~1);
+    if (masker2D.ticks == 13) Masker2D_Row(-1);
+    Masker2D_Read();
 }
 
 component Phaser2D
@@ -106,12 +106,12 @@ system Vaulter2D_Jump(mut Vaulter2D vaulter2D, mut Box2D.Body rigidbody2D, Box2D
     if (vaulter2D.ticks == 5 && vaulter2D.grounded) rigidbody2D.velocity = float2(0, 2);
 }
 
-void Masker2D_Row(mut UnityEngine.Physics2DStatics physics2DStatics, int mask)
+void Masker2D_Row(int mask) given (mut UnityEngine.Physics2DStatics physics2DStatics)
 {
     UnitySetLayerCollisionMask2D(physics2DStatics, 9, mask);
 }
 
-void Masker2D_Read(mut Masker2D masker2D, UnityEngine.Physics2DStatics physics2DStatics)
+void Masker2D_Read() given (mut Masker2D masker2D, UnityEngine.Physics2DStatics physics2DStatics)
 {
     masker2D.defaultRow = UnityLayerRow2D(physics2DStatics, 0);
     masker2D.row = UnityLayerRow2D(physics2DStatics, 9);

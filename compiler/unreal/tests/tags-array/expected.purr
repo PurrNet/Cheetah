@@ -27,7 +27,7 @@ event(EarlySpawned) AWearer_Made(ASimulatedActor self_ASimulatedActor, with AWea
 {
     if (self_ASimulatedActor.Tags.count > 2)
     {
-        AWearer_Say("made with", self_ASimulatedActor);
+        AWearer_Say("made with");
     }
 }
 
@@ -41,7 +41,7 @@ system AWearer_Work(mut AWearer self, mut ASimulatedActor self_ASimulatedActor, 
     }
     if (self.Round == 1)
     {
-        AWearer_Say("begins with", self_ASimulatedActor);
+        AWearer_Say("begins with");
         mut List<Entity> Prey = default;
         mut List<Entity> purrAll1 = [];
         foreach (var purrRow2 in everyASimulatedActor)
@@ -61,7 +61,7 @@ system AWearer_Work(mut AWearer self, mut ASimulatedActor self_ASimulatedActor, 
     }
     if (self.Round == 2)
     {
-        AWearer_Say("then", self_ASimulatedActor);
+        AWearer_Say("then");
         Spawn(Class_AWearer, ASimulatedActor { TagsGiven = ["Pup", self_ASimulatedActor.Tags[0]] }, AWearer { Hunts = "" }, Transform { localPosition = float3(0) });
         UnrealRemoveText(self_ASimulatedActor.Tags, "Team1");
         self_ASimulatedActor.Tags.Sort(purrA4, purrB4)
@@ -71,7 +71,7 @@ system AWearer_Work(mut AWearer self, mut ASimulatedActor self_ASimulatedActor, 
     }
     if (self.Round == 4)
     {
-        AWearer_Say("sorted", self_ASimulatedActor);
+        AWearer_Say("sorted");
         mut List<Entity> Prey = default;
         mut List<Entity> purrAll5 = [];
         foreach (var purrRow6 in everyAWearer)
@@ -82,11 +82,11 @@ system AWearer_Work(mut AWearer self, mut ASimulatedActor self_ASimulatedActor, 
         Debug.Log($"{Prey.count} left to hunt, a pup's {(UnrealHasTag(self_ASimulatedActor.Tags, "Pup") ? 1 : 0)}");
         self_ASimulatedActor.Tags.Clear();
         self_ASimulatedActor.Tags = ["New"];
-        AWearer_Say("last", self_ASimulatedActor);
+        AWearer_Say("last");
     }
 }
 
-void AWearer_Say(string What, ASimulatedActor self_ASimulatedActor)
+void AWearer_Say(string What) given (ASimulatedActor self_ASimulatedActor)
 {
     mut string All = "";
     foreach (var One in self_ASimulatedActor.Tags)

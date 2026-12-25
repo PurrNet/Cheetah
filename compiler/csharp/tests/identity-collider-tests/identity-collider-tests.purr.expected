@@ -29,7 +29,7 @@ system Feet_Look(Transform transform, mut Feet feet, Box3D.Physics physics, Worl
     if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 2.0, -5, true, out var hit) && (hit.part != default)) feet.below = found;
     if ((hit.part != default)) feet.below = true;
     while (!(first != default) && feet.near < 3) feet.near += 1;
-    feet.below = Feet_Stands(world, first) && Feet_Solid((first != default));
+    feet.below = Feet_Stands(first) && Feet_Solid((first != default));
 }
 
 event(Box3D.Touched touched) Feet_OnTriggerEnter(mut Feet feet, World world)
@@ -73,7 +73,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Feet2D, Transform);
 }
 
-bool Feet_Stands(World world, Entity c)
+bool Feet_Stands(Entity c) given (World world)
 {
     return (world.Exists(c));
 }

@@ -1,0 +1,8 @@
+// expect: this needs the Unit of the entity it is of, and 'Tick' runs for no entity
+// expect: say whose, 'Power(...) at entity'
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+singleton Bank { int gold; }
+int Power() given (Unit self) { return self.hp; }
+system Tick(mut Bank bank) { bank.gold = Power(); }

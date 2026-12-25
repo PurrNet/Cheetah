@@ -1,0 +1,216 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "calls-on-others";
+}
+
+scene Main { }
+
+component Crate
+{
+    int hp = 5;
+}
+
+component Chest
+{
+    int gold = 1;
+}
+
+/// Nothing spawns one: the calls are of the classes there are.
+component Safe
+{
+    int code = 7;
+}
+
+component Mover
+{
+    Entity<Crate> crate;
+    int x;
+    float top;
+}
+
+int Crate_wear(int by) given (mut Crate purrSelf)
+{
+    purrSelf.hp -= by;
+    return purrSelf.hp;
+}
+
+int Crate_left() given (Crate purrSelf)
+{
+    return purrSelf.hp;
+}
+
+/// Its name is the one the function that picks a `wear` would have.
+int Crate_wear_any(int by) given (Crate purrSelf)
+{
+    return purrSelf.hp + by;
+}
+
+float Crate_height() given (Transform purrTransform)
+{
+    return purrTransform.localPosition.y;
+}
+
+int Crate_size(int by)
+{
+    return by;
+}
+
+void Crate_lift(float by) given (mut Transform purrTransform)
+{
+    purrTransform.localPosition = (purrTransform.localPosition + float3(0.0, by, 0.0));
+}
+
+async void Crate_rot(int by) given (mut Crate purrSelf)
+{
+    await Wait.Ticks(1);
+    purrSelf.hp -= by;
+}
+
+async int Crate_count(int by) given (Crate purrSelf)
+{
+    await Wait.Ticks(1);
+    return purrSelf.hp + by;
+}
+
+async void Crate_settle()
+{
+    await Wait.Ticks(1);
+    _ = Crate_wear(1);
+}
+
+/// What it calls is Chest's of a Chest, as in any method of theirs.
+command(int by) Crate_mend(with Crate, PlayerID sender)
+{
+    Crate_mend_any(by, sender);
+}
+
+int Chest_wear(int by) given (mut Chest purrSelf)
+{
+    purrSelf.gold += 1;
+    return Crate_wear(by * 2);
+}
+
+int Chest_size(int by) given (Chest purrSelf)
+{
+    return by * 2 + purrSelf.gold;
+}
+
+async void Chest_rot(int by) given (mut Chest purrSelf)
+{
+    await Crate_rot(by);
+    purrSelf.gold += 1;
+}
+
+async int Chest_count(int by) given (Chest purrSelf)
+{
+    return purrSelf.gold + (await Crate_count(by));
+}
+
+int Safe_wear(int _by) given (Safe purrSelf)
+{
+    return purrSelf.code;
+}
+
+Entity<Crate> Mover_pick() given (Mover purrSelf)
+{
+    return purrSelf.crate;
+}
+
+async void Mover_run() given (mut Mover purrSelf)
+{
+    if (purrSelf.crate == default)
+    {
+        return;
+    }
+    await Crate_rot_any(2) at purrSelf.crate;
+    purrSelf.x = (await Crate_count_any(3) at purrSelf.crate);
+    Crate_rot_any(1) at purrSelf.crate;
+    Crate_settle_any() at purrSelf.crate;
+    purrSelf.x += (await Crate_count_any(1) at purrSelf.crate);
+    await Crate_settle_any() at Mover_pick();
+}
+
+[Tick]
+system Mover_go(mut Mover purrSelf, Time purrTime)
+{
+    if (purrSelf.crate != default)
+    {
+        purrSelf.x = (Crate_wear_any_(1) at purrSelf.crate);
+        Crate_wear_any_(2) at purrSelf.crate;
+        purrSelf.x += (Crate_wear_any_(1) at purrSelf.crate) + (Crate_left() at purrSelf.crate) * 2;
+        Crate_lift(0.5) at purrSelf.crate;
+        purrSelf.top = (Crate_height() at purrSelf.crate);
+    }
+    Crate_wear_any_(3) at Mover_pick();
+    purrSelf.x += (Crate_left() at Mover_pick()) + (Crate_wear_any(1) at Mover_pick());
+    if (purrTime.tick == 3)
+    {
+        Mover_run();
+    }
+}
+
+/// What's passed is read before the call has the crate's place to change.
+[Tick]
+system Mover_lifts(Mover purrSelf, World purrWorld)
+{
+    if (purrSelf.crate != default)
+    {
+        Crate_lift(purrWorld.Get<Transform>(purrSelf.crate).localPosition.x) at purrSelf.crate;
+    }
+}
+
+event(PlayerJoined e) Mover_joined()
+{
+    Entity<Chest> chest = Spawn(Chest, Crate, Transform, Owner { player = e.player });
+    Spawn(Mover { crate = Entity<Crate>(chest) }, Transform);
+    Spawn(Mover { crate = Spawn(Crate, Transform) }, Transform);
+}
+
+/// Crate.mend: the body that runs for the entity's class
+void Crate_mend_any(int by, PlayerID sender) given (Entity<Crate> purrTarget) = Chest: Crate_mend_Chest_base, Crate_mend_base;
+
+/// Crate.rot: the body that runs for the entity's class
+Task Crate_rot_any(int by) given (Entity<Crate> purrTarget) = Chest: Chest_rot, Crate_rot;
+
+/// Crate.count: the body that runs for the entity's class
+Task<int> Crate_count_any(int by) given (Entity<Crate> purrTarget) = Chest: Chest_count, Crate_count;
+
+/// Crate.settle: the body that runs for the entity's class
+Task Crate_settle_any() given (Entity<Crate> purrTarget) = Chest: Crate_settle_Chest, Safe: Crate_settle_Safe, Crate_settle;
+
+/// Crate.wear: the body that runs for the entity's class
+int Crate_wear_any_(int by) given (Entity<Crate> purrTarget) = Chest: Chest_wear, Safe: Safe_wear, Crate_wear;
+
+/// Crate.mend, run for Chest
+void Crate_mend_Chest_base(int by, PlayerID sender) given (mut Crate purrSelf, Entity<Crate> purrEntity, World purrWorld)
+{
+    if (sender == purrWorld.Get<Owner>(purrEntity).player)
+    {
+        purrSelf.hp += Chest_size(by);
+    }
+}
+
+/// Crate.mend, run for Crate
+void Crate_mend_base(int by, PlayerID sender) given (mut Crate purrSelf, Entity<Crate> purrEntity, World purrWorld)
+{
+    if (sender == purrWorld.Get<Owner>(purrEntity).player)
+    {
+        purrSelf.hp += Crate_size(by);
+    }
+}
+
+/// Crate.settle, run for Chest: its calls on this run Chest's overrides
+async void Crate_settle_Chest()
+{
+    await Wait.Ticks(1);
+    _ = Chest_wear(1);
+}
+
+/// Crate.settle, run for Safe: its calls on this run Safe's overrides
+async void Crate_settle_Safe()
+{
+    await Wait.Ticks(1);
+    _ = Safe_wear(1);
+}

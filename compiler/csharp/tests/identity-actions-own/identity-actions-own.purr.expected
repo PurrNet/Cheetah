@@ -31,7 +31,7 @@ component Diver
 [Tick]
 system Diver_InputCallbacks(mut Diver diver, DiverInput playerInput, with Owner)
 {
-    if (diver.divePerformed && playerInput.action0) Diver_DivePerformed(diver);
+    if (diver.divePerformed && playerInput.action0) Diver_DivePerformed();
 }
 
 event(Spawned) Diver_Listen(mut Diver diver)
@@ -53,7 +53,7 @@ event(PlayerJoined joined) Game_AddPlayer()
     Spawn(Diver, Owner { player = joined.player });
 }
 
-void Diver_DivePerformed(mut Diver diver)
+void Diver_DivePerformed() given (mut Diver diver)
 {
     diver.heard++;
 }

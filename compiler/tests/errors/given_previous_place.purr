@@ -1,0 +1,5 @@
+// expect: 'Facing' asks where its entity is in the world, so it can't be called for an entity as it was
+scene Main { }
+component Unit { float3 seen; Entity<Unit> next; }
+float3 Facing() given (World world, Entity self) { return world.ParentToWorld(self).c2.xyz; }
+system Tick(mut Unit u) { u.seen = (Facing() at Previous(u.next)); }

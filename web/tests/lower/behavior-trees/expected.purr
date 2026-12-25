@@ -22,9 +22,9 @@ event(EarlySpawned) Guard_start(with Main)
 }
 
 [Tick]
-system Guard_tick(mut Guard purrSelf, Time purrTime, mut World purrWorld)
+system Guard_tick(mut Guard purrSelf, mut World purrWorld)
 {
-    Guard_tree_Run(purrSelf, purrTime);
+    Guard_tree_Run();
     if (purrSelf.alert && purrSelf.partner != default)
     {
         purrWorld.Edit<Guard>(purrSelf.partner, purrEdit1)
@@ -34,24 +34,24 @@ system Guard_tick(mut Guard purrSelf, Time purrTime, mut World purrWorld)
     }
 }
 
-BehaviorTrees.Status Guard_see(Guard purrSelf)
+BehaviorTrees.Status Guard_see() given (Guard purrSelf)
 {
     return purrSelf.alert ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
 }
 
-BehaviorTrees.Status Guard_attack(mut Guard purrSelf)
+BehaviorTrees.Status Guard_attack() given (mut Guard purrSelf)
 {
     purrSelf.attacks += 1;
     return BehaviorTrees.Status.Success;
 }
 
-BehaviorTrees.Status Guard_patrol(mut Guard purrSelf)
+BehaviorTrees.Status Guard_patrol() given (mut Guard purrSelf)
 {
     purrSelf.patrols += 1;
     return BehaviorTrees.Status.Running;
 }
 
-BehaviorTrees.Status Guard_tree_Run(mut Guard purrSelf, Time purrTime)
+BehaviorTrees.Status Guard_tree_Run() given (mut Guard purrSelf, Time purrTime)
 {
     tree (purrSelf.purrTree_tree, purrTime.tick)
     {
@@ -59,12 +59,12 @@ BehaviorTrees.Status Guard_tree_Run(mut Guard purrSelf, Time purrTime)
         {
             Sequence
             {
-                Guard_see(purrSelf);
-                Guard_attack(purrSelf);
+                Guard_see();
+                Guard_attack();
             }
             Cooldown (10)
             {
-                Guard_patrol(purrSelf);
+                Guard_patrol();
             }
         }
     }

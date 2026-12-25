@@ -778,24 +778,8 @@ namespace PurrNet.Cheetah.CSharp
             + InactiveQueryFilter(query) + ") " + query.Name;
 
         // What a function is handed that is no entity's, after everything else: the statics, and the queries its
-        // loops go through, which its caller passes on from what it was handed itself.
+        // loops go through.
         IEnumerable<string> SharedParameters(Facts f) => StaticsParameters(f).Concat(f.Queries.Select(QueryParameter));
-
-        // ...and what a call passes for the statics: the caller's own, which the study gave it (StaticsParameters)
-        IEnumerable<string> StaticsArguments(Facts callee) =>
-            callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal).Select(owner => code.StaticsNames.TryGetValue(owner, out var name) ? name : "default");
-
-        IEnumerable<string> SharedArguments(Facts callee)
-        {
-            foreach (var statics in StaticsArguments(callee))
-                yield return statics;
-            // A coroutine that waits first finds its rows itself after the wait: its call passes none (Identity.Clock,
-            // `WaitsFirst`; purrc's rule is all of a callee's queries or none)
-            if (WaitsFirst(callee.Method))
-                yield break;
-            foreach (var query in callee.Queries)
-                yield return code.Queries.FirstOrDefault(mine => SameQuery(mine, query))?.Name ?? "default";
-        }
 
         // ---- What is written ----
 

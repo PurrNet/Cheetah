@@ -109,7 +109,7 @@ system Ledger_Tick(mut Ledger ledger)
     }
     ledger.stocks["bread"].count--;
     ledger.stocks["bread"].label = ledger.stocks["bread"].label.length > 4 ? "b" : ledger.stocks["bread"].label;
-    ledger.keyed = Ledger_Sum(ledger);
+    ledger.keyed = Ledger_Sum();
     foreach (var entry in ledger.stocks)
     {
         if (entry.key == "cheese") continue;
@@ -121,7 +121,7 @@ system Ledger_Tick(mut Ledger ledger)
             ledger.stocks[entry.key] = taken;
         }
     }
-    ledger.paired = Ledger_Sum(ledger);
+    ledger.paired = Ledger_Sum();
     foreach (var entry2 in ledger.stocks)
     {
         if (ledger.stocks[entry2.key].count > 20) ledger.stocks[entry2.key].count -= 17;
@@ -130,13 +130,13 @@ system Ledger_Tick(mut Ledger ledger)
     {
         if (ledger.stocks[entry3.key].prices.count > 6) ledger.stocks[entry3.key].prices.Clear();
     }
-    ledger.valued = Ledger_Sum(ledger);
+    ledger.valued = Ledger_Sum();
     foreach (var entry4 in ledger.stocks)
     {
         ledger.stocks[entry4.key].sold += entry4.key.length % 3;
         ledger.labels = ledger.labels * 3 + ledger.stocks[entry4.key].label.length;
     }
-    ledger.split = Ledger_Sum(ledger);
+    ledger.split = Ledger_Sum();
     if (ledger.stocks.Has("cheese") && ledger.stocks["cheese"].count < 4)
     {
         ledger.stocks["cheese"].count += 6;
@@ -145,7 +145,7 @@ system Ledger_Tick(mut Ledger ledger)
     if (!ledger.stocks.Has("dates")) ledger.tried++;
     else ledger.stocks["dates"].count++;
     if (ledger.ticks == 9) ledger.stocks["dates"] = Stock { count = 1 };
-    ledger.tried = ledger.tried * 3 + Ledger_Sum(ledger);
+    ledger.tried = ledger.tried * 3 + Ledger_Sum();
     mut List<string> low = [];
     foreach (var entry5 in ledger.stocks)
     {
@@ -180,7 +180,7 @@ system Ledger_Tick(mut Ledger ledger)
     }
     ledger.picked = ledger.picked * 3 + low.count + sum;
     foreach (var entry7 in ledger.stocks) ledger.stocks[entry7.key].sold %= 11;
-    ledger.all = Ledger_Sum(ledger);
+    ledger.all = Ledger_Sum();
 }
 
 component Rooms
@@ -285,7 +285,7 @@ void Ledger_Relabel(mut Stock stock, string more)
     stock.count++;
 }
 
-int Ledger_Sum(Ledger ledger)
+int Ledger_Sum() given (Ledger ledger)
 {
     mut int sum = 0;
     foreach (var entry in ledger.stocks) sum = sum * 3 + entry.value.count + entry.value.sold * 5 + entry.value.prices.count * 7 + entry.value.label.length;

@@ -35,8 +35,8 @@ system Lamp_Tick(mut Lamp lamp, World world)
     if (world.Exists(lamp.target)) lamp.at = world.Get<Transform>(lamp.target).localPosition;
     var aim = lamp.target;
     if (Lamp_Same(aim, lamp.socket)) lamp.hp += 1;
-    if (Lamp_Nearer(world, lamp.target, lamp.socket) == lamp.target) lamp.hp += 1;
-    if (Lamp_Aimed(world, lamp)) lamp.hp += 1;
+    if (Lamp_Nearer(lamp.target, lamp.socket) == lamp.target) lamp.hp += 1;
+    if (Lamp_Aimed(lamp)) lamp.hp += 1;
 }
 
 component Mark
@@ -49,12 +49,12 @@ bool Lamp_Same(Entity a, Entity b)
     return a == b;
 }
 
-Entity Lamp_Nearer(World world, Entity a, Entity b)
+Entity Lamp_Nearer(Entity a, Entity b) given (World world)
 {
     return world.Get<Transform>(a).localPosition.x < world.Get<Transform>(b).localPosition.x ? a : b;
 }
 
-bool Lamp_Aimed(World world, Lamp lamp)
+bool Lamp_Aimed(Lamp lamp) given (World world)
 {
     var aimed = lamp.target;
     return world.Exists(aimed);

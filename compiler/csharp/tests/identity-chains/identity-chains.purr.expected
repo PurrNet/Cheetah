@@ -561,8 +561,8 @@ system Squad_Guarded(mut Squad squad)
         }
     }
     squad.within = squad.ready && all2 ? 2 : 1;
-    squad.above = Squad_Above(squad, 3);
-    squad.over = Squad_Over(squad, 3);
+    squad.above = Squad_Above(3);
+    squad.over = Squad_Over(3);
 }
 
 [Tick]
@@ -645,7 +645,7 @@ component Unit
     bool marked;
 }
 
-int Squad_Above(Squad squad, int floor)
+int Squad_Above(int floor) given (Squad squad)
 {
     mut int count = 0;
     foreach (var s in squad.scores)
@@ -655,7 +655,7 @@ int Squad_Above(Squad squad, int floor)
     return count;
 }
 
-int Squad_Over(Squad squad, int floor)
+int Squad_Over(int floor) given (Squad squad)
 {
     mut int sum = 0;
     foreach (var s in squad.scores)

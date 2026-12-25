@@ -42,7 +42,7 @@ component PurrBox_roof { Entity<Box> of; }
 /// The frontLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
 component PurrWheel_frontLeft { Entity<Box3D.Wheel> of; }
 
-void Cargo_load(mut Cargo purrSelf, float by)
+void Cargo_load(float by) given (mut Cargo purrSelf)
 {
     purrSelf.weight += by;
 }
@@ -64,14 +64,11 @@ system Truck_pack(mut Truck purrSelf, mut Cargo cargo, mut World purrWorld)
     {
         purrEdit2.weight = 1.0;
     }
-    purrWorld.Edit<Cargo>(Entity<Cargo>(this), purrEdit3)
-    {
-        Cargo_load(purrEdit3, 2.0);
-    }
-    Truck_empty(purrWorld, Entity<Cargo>(this));
+    Cargo_load(2.0) at Entity<Cargo>(this);
+    Truck_empty(Entity<Cargo>(this));
 }
 
-void Truck_empty(mut World purrWorld, Entity<Cargo> cargo)
+void Truck_empty(Entity<Cargo> cargo) given (mut World purrWorld)
 {
     purrWorld.Edit<Cargo>(cargo, purrEdit1)
     {
@@ -85,9 +82,9 @@ float Truck_fast(Body body)
 }
 
 [Tick]
-system Champion_drive(with Champion, mut Body body, mut Cargo cargo, Box box, PurrBox_roof roof, PurrWheel_frontLeft frontLeft, mut World purrWorld)
+system Champion_drive(with Champion, with Body, with Cargo, with Box, PurrBox_roof roof, PurrWheel_frontLeft frontLeft, World purrWorld)
 {
-    Racer_drive_base(purrWorld, body, cargo, box, roof.of, frontLeft.of);
+    Racer_drive_base(roof.of, frontLeft.of);
 }
 
 event(EarlySpawned) Champion_begin(with Main)
@@ -142,9 +139,9 @@ event(Spawned) Yard_made(PurrWheel_frontLeft frontLeft, PurrBox_roof roof, mut W
 }
 
 /// Racer.drive as a function, for super.drive() in an override
-void Racer_drive_base(mut World purrWorld, mut Body body, mut Cargo cargo, Box box, Entity<Box> roof, Entity<Box3D.Wheel> frontLeft)
+void Racer_drive_base(Entity<Box> roof, Entity<Box3D.Wheel> frontLeft) given (mut World purrWorld)
 {
-    Truck_drive_base(purrWorld, body, cargo, box, roof, frontLeft);
+    Truck_drive_base(roof, frontLeft);
     purrWorld.Edit<Box3D.Wheel>(frontLeft, purrEdit1)
     {
         purrEdit1.motorTorque *= 2.0;
@@ -152,7 +149,7 @@ void Racer_drive_base(mut World purrWorld, mut Body body, mut Cargo cargo, Box b
 }
 
 /// Truck.drive as a function, for super.drive() in an override
-void Truck_drive_base(mut World purrWorld, mut Body body, mut Cargo cargo, Box box, Entity<Box> roof, Entity<Box3D.Wheel> frontLeft)
+void Truck_drive_base(Entity<Box> roof, Entity<Box3D.Wheel> frontLeft) given (mut Body body, mut Cargo cargo, Box box, mut World purrWorld)
 {
     body.velocity = float3(Truck_fast(body), 0.0, 0.0);
     cargo.weight += box.friction;
