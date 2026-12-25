@@ -269,6 +269,12 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "bump") == 0) return (to_bump = 1) != 0;
     if (strcmp(name, "bumps") == 0) return bumps == atoi(value);
     if (strcmp(name, "wait") == 0) return waited * 1000.0 >= atof(value);
+    if (strcmp(name, "until") == 0) { // The file is there: whoever runs the test says when
+        FILE *there = fopen(value, "rb");
+        if (there) fclose(there);
+        waited = 0.0;
+        return there != NULL;
+    }
     if (strcmp(name, "stay") == 0) {
         waited = 0.0;
         return false;

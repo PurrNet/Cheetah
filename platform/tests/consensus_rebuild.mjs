@@ -31,7 +31,12 @@ function check(is, what) {
 }
 
 const cases = [];
+const least = 100; // Worlds a case has compared at the least
 const test = (name, run, options = {}) => cases.push(async at => {
+    // A match lasts until the test has seen what it came for, however slow the machine is: `until`, a player's step, is
+    // over at `go`
+    const going = join(scratch, `${at}-go`), until = 'until:' + going;
+    rmSync(going, { force: true });
     const lay = purrlay ?? await createConsensus({ projects: [KEY], ...options });
     const log = [], players = [];
     const player = (who, args, steps, build = first, tool = null) => {
@@ -89,9 +94,11 @@ const test = (name, run, options = {}) => cases.push(async at => {
         return p;
     };
     try {
-        await run(lay, player);
+        await run(lay, player, until, async () => {
+            for (let i = 0; !purrlay && lay.reports <= least && i < 400; i++) await new Promise(r => setTimeout(r, 50));
+            writeFileSync(going, '');
+        });
         check(lay.apart === undefined, `the world came out differently for ${lay.apart}`);
-        const least = options.worlds ?? 100; // How long a match lasts is the machine's: this many it has whatever that is
         check(purrlay || lay.reports > least, `${lay.reports} worlds were compared, and a match here has more than ${least}`);
         check(lay.unknown === undefined, `the relay heard a message of kind ${lay.unknown}`);
         console.log(`ok: ${name}`);
@@ -125,13 +132,13 @@ for (const [what, build, sum] of [['a rule', bumps, 22], ['the data', wider, 202
 }
 
 for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change goes in at once, and coming back asks for the room as '
-    + (tools ? 'it runs' : 'it was opened, where the relay is one from before'), async (lay, player) => {
+    + (tools ? 'it runs' : 'it was opened, where the relay is one from before'), async (lay, player, until, go) => {
     const a = player('opener', mode, ['open', 'in', 'ticks:60', 'reloaded', 'bump', 'bumps:10', 'wait:400', 'stay']);
     await a.line(/^room (\w{6})/);
     a.save(bumps);
     await a.line(/purr: reloaded/);
     a.child.kill();
-    const b = player('second', mode, ['open', 'in', 'players:2', 'players:1', 'reloaded', 'bump', 'bumps:10', 'wait:1500', 'leave']);
+    const b = player('second', mode, ['open', 'in', 'players:2', 'players:1', 'reloaded', 'bump', 'bumps:10', until, 'leave']);
     const [, room] = await b.line(/^room (\w{6})/);
     const c = player('third', mode, ['join:' + room, 'in', 'players:2', 'reloaded', 'leave', 'join:' + room, 'gone']);
     await c.line(/^did players:2/);
@@ -141,8 +148,9 @@ for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change
     // the first, which the new code didn't run. PurrLay gives a world of after the change within five seconds
     const [, why] = await c.line(/^gone \d+, server \d: (.*)/);
     check(/^The players in this room changed the game's code a moment ago\. Join again in a few seconds/.test(why), why);
+    await go();
     await Promise.all([b.done(), c.done()]);
-}, { tools, worlds: 60 }); // The 60 ticks the first plays, and more
+}, { tools });
 
 test('what a view shows goes in at once, asking nobody', async (lay, player) => {
     const a = player('opener', mode, ['open', 'in', 'players:2', 'reloaded', 'ticks:150', 'bump', 'bumps:1', 'players:1', 'leave']);
@@ -154,25 +162,27 @@ test('what a view shows goes in at once, asking nobody', async (lay, player) => 
     await Promise.all([a.done(), b.done()]);
 });
 
-test('a player without the change is named, holds it, and lets it in by leaving', async (lay, player) => {
+test('a player without the change is named, holds it, and lets it in by leaving', async (lay, player, until, go) => {
     const a = player('opener', mode, ['open', 'in', 'players:2', 'players:1', 'reloaded', 'bump', 'bumps:10', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);
-    const b = player('joiner', mode, ['join:' + code, 'in', 'players:2', 'wait:12500', 'leave']);
+    const b = player('joiner', mode, ['join:' + code, 'in', 'players:2', until, 'leave']);
     await b.line(/^did players:2/);
     a.save(wider); // Saved again before anyone had this one
     await new Promise(r => setTimeout(r, 500));
     a.save(bumps);
     await a.line(/your change to the game's code waits: everyone in this Consensus room has to have the same code, and player 2 didn't get it yet/);
     await b.line(/player 1 changed the game's code in this Consensus room, and this machine doesn't have that change/);
+    await go();
     await Promise.all([a.done(), b.done()]);
     check(a.lines.filter(l => l.startsWith('purr: ') && waits.test(l)).length === 1, 'it said so more than once');
 });
 
-test('a change no match can take says why, and runs once the room is left', async (lay, player) => {
-    const a = player('opener', mode, ['open', 'in', 'ticks:150', 'wait:1000', 'leave', 'start', 'wait:300', 'ticks:30']);
+test('a change no match can take says why, and runs once the room is left', async (lay, player, until, go) => {
+    const a = player('opener', mode, ['open', 'in', 'ticks:150', until, 'leave', 'start', 'wait:300', 'ticks:30']);
     await a.line(/^did ticks/);
     a.save(fewer);
     await a.line(/can't go into the match of this Consensus room: maxPlayers changed/);
+    await go();
     await a.line(/^did leave/);
     await a.line(/purr: reloaded/);
     await a.done();
@@ -193,8 +203,8 @@ test('an edit saved on any machine goes into the match of everyone, whoever save
     for (const p of [a, b, c]) check(!p.says(over) && !p.says(/^tool: warn/), 'the match started over, or a developer was warned');
 });
 
-test('two edits at once: one goes in everywhere, and the other can follow it', async (lay, player) => {
-    const steps = ['in', 'players:2', 'wait:9000', 'leave'];
+test('two edits at once: one goes in everywhere, and the other can follow it', async (lay, player, until, go) => {
+    const steps = ['in', 'players:2', until, 'leave'];
     const a = player('opener', mode, ['open', ...steps], first, 'one');
     const [, code] = await a.line(/^room (\w{6})/);
     const b = player('joiner', mode, ['join:' + code, ...steps], first, 'two');
@@ -207,11 +217,12 @@ test('two edits at once: one goes in everywhere, and the other can follow it', a
     const [loser, build] = ran[1] === identity(bumps) ? [b, wider] : [a, bumps];
     loser.edit(build);
     await Promise.all([a, b].map(p => p.line(new RegExp('^tool: runs\\t' + identity(build)))));
+    await go();
     await Promise.all([a.done(), b.done()]);
 });
 
-test("an edit no match can take is dropped by everyone, with why, and one that can't be sent waits for the others", async (lay, player) => {
-    const steps = ['in', 'players:2', 'wait:16000', 'leave'];
+test("an edit no match can take is dropped by everyone, with why, and one that can't be sent waits for the others", async (lay, player, until, go) => {
+    const steps = ['in', 'players:2', until, 'leave'];
     const a = player('opener', mode, ['open', ...steps], first, 'one');
     const [, code] = await a.line(/^room (\w{6})/);
     const b = player('joiner', mode, ['join:' + code, ...steps], first, 'two');
@@ -226,6 +237,7 @@ test("an edit no match can take is dropped by everyone, with why, and one that c
     check(!a.says(/purr: reloaded/), 'it went in before the other had it');
     b.edit(bumps, false);
     await Promise.all([a, b].map(p => p.line(/^tool: runs\t/)));
+    await go();
     await Promise.all([a.done(), b.done()]);
 });
 
