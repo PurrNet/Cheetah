@@ -1,0 +1,27 @@
+{
+  "name": "@purrnet/consensus",
+  "version": "0.0.0",
+  "description": "Checks the results of PurrNet Cheetah's Consensus matches on your own servers: reads a match from purrnet.dev, runs it again and says what it came to.",
+  "license": "MIT",
+  "homepage": "https://purrnet.dev/docs/cheetah/ranked-matches",
+  "repository": { "type": "git", "url": "git+https://github.com/PurrNet/Cheetah.git", "directory": "web/packages/consensus" },
+  "bugs": "https://github.com/PurrNet/Cheetah/issues",
+  "keywords": ["multiplayer", "netcode", "deterministic", "game", "networking", "ranked", "replay", "anti-cheat", "purrnet"],
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "bin": {
+    "purr-consensus": "./bin/purr-consensus.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src",
+    "README.md"
+  ]
+}

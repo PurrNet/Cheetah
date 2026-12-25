@@ -1,0 +1,161 @@
+// @purrnet/consensus, which a studio's servers check a match with: a match read from purrnet.dev (here a stand-in on this
+// machine, held to its docs), run again with the replay file `purr replay` makes, and what each kind of match comes to.
+// Its command (purr-consensus) with it.
+//
+//   node web/tests/consensus_check.mjs --purr <an installed purr>
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ConsensusError, ConsensusServer, Replay, readResult } from '../packages/consensus/dist/index.js';
+
+const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const purr = resolve(process.argv[process.argv.indexOf('--purr') + 1]);
+const root = join(web, 'tests', '.out', 'consensus-check');
+rmSync(root, { recursive: true, force: true });
+mkdirSync(join(root, 'game'), { recursive: true });
+
+async function run(command, args, env = {}) {
+    const child = spawn(command, args, { cwd: root, windowsHide: true, env: { ...process.env, PURR_HIDDEN: '1', ...env } });
+    let said = '', out = '';
+    child.stdout.on('data', text => { out += text; said += text; });
+    child.stderr.on('data', text => { said += text; });
+    const [code] = await once(child, 'close');
+    return { code, said, out };
+}
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// The game: the first to join wins as the score gets to 27, 9 a tick
+writeFileSync(join(root, 'game', 'game.purr'), `settings { tickRate = 60; maxPlayers = 2; title = "Check"; appId = "tests.check"; }
+struct Outcome { PlayerID winner; int score; Map<PlayerID, int> points; string said = "[\\"$player\\",2]"; }
+singleton Ending { [MatchResult] Outcome outcome; }
+singleton State { int score; }
+scene Main { }
+event(PlayerJoined joined) First(mut Ending ending) { ending.outcome.winner = joined.player; ending.outcome.points[joined.player] = 5; }
+system Tick(mut State state) { state.score += 9; }
+[After(Tick)] system End(mut Ending ending, State state) { if (state.score == 27) Scene.Finish(); ending.outcome.score = state.score; }
+`);
+const built = await run(purr, ['web', 'game', '-o', 'web', '--distribution']);
+assert.equal(built.code, 0, built.said);
+const build = /^ {4}simulation: "([0-9a-f]{64})",$/m.exec(readFileSync(join(root, 'web', 'game.js'), 'utf8'))?.[1];
+const replayed = await run(purr, ['replay', 'game', '--simulation', build, '-o', 'game.prw']);
+assert.equal(replayed.code, 0, replayed.said);
+const prw = readFileSync(join(root, 'game.prw'));
+
+// A room's closed ticks as the relay keeps them (protocol 3): the first player joins in the first
+const row = (tick, ...said) => Buffer.from([tick & 255, tick >> 8, 1, said.length ? 1 : 0, ...said]);
+const opened = Buffer.from([0, 1, 0, 0, 1, 0]);
+const changes = tick => row(tick, 0, 1, 34, 0xff, 0xfe, ...Buffer.alloc(32, 7));
+const matches = new Map();
+function match(id, room, rows, more = {}) {
+    const inputs = Buffer.concat(rows), whole = {
+        id: id.repeat(32), room, status: 'ended', ending: 'farewell', build, seats: 2, seed: 37, startedAt: '2026-12-25T20:14:02.118Z',
+        endedAt: '2026-12-25T20:26:40.902Z', ticks: rows.length, tickRate: 60,
+        inputs: { format: 3, parts: Math.ceil(inputs.length / 8), bytes: inputs.length, sha256: sha(inputs) }, replayFile: true, ...more,
+    };
+    matches.set(whole.id, { whole, inputs });
+    return whole;
+}
+const finished = match('a', 'ranked-1', [opened, row(1), row(2), row(3), row(4)]);
+const short = match('b', 'ranked-2', [opened, row(1)], { ending: 'lost' });
+const changed = match('c', 'ranked-3', [opened, changes(1), row(2)]);
+const swapped = match('d', 'ranked-4', [opened, row(1), row(2)], { inputs: { format: 3, parts: 2, bytes: 14, sha256: sha('others') } });
+const nonsense = match('e', 'ranked-5', [opened, row(1), row(9)]);
+const another = match('f', 'ranked-6', [opened, row(1)], { build: '12'.repeat(32), replayFile: false });
+const playing = match('1', 'ranked-7', [opened], { status: 'playing', ending: null, endedAt: null, ticks: null, tickRate: null, inputs: null });
+
+const key = 'sk_test';
+let refuse = null;
+const site = createServer((request, response) => {
+    const url = new URL(request.url, 'http://site'), [, id, what] = /^\/api\/consensus\/matches(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(url.pathname) ?? [];
+    const say = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (refuse) return say(refuse, { error: 'Too many requests.' });
+    if (request.headers.authorization !== `Bearer ${key}`) return say(401, { error: 'This key is unknown or revoked.' });
+    if (!id) {
+        const all = [...matches.values()].map(m => m.whole), room = url.searchParams.get('room');
+        if (room) return say(200, { matches: all.filter(m => m.room === room) });
+        const ended = all.filter(m => m.status === 'ended'), from = Number(url.searchParams.get('after') ?? 0), limit = Number(url.searchParams.get('limit') ?? 50);
+        return say(200, { matches: ended.slice(from, from + limit), next: String(Math.min(from + limit, ended.length)), more: from + limit < ended.length });
+    }
+    const found = matches.get(id);
+    if (!found) return say(404, { error: 'This project has no such match.' });
+    if (!what) return say(200, found.whole);
+    if (what === 'replay') return response.end(prw);
+    const part = Number(url.searchParams.get('part'));
+    response.end(found.inputs.subarray(part * 8, part * 8 + 8));
+}).listen(0, '127.0.0.1');
+await once(site, 'listening');
+const address = `http://127.0.0.1:${site.address().port}`;
+
+try {
+    const replays = join(root, 'replays');
+    const server = new ConsensusServer({ secretKey: key, replays, site: address });
+
+    // Without a file of the build, a match counts for nothing: whoever plays a build of their own made it
+    assert.deepEqual(await server.check(finished), { match: finished, outcome: 'unknown-build', ticks: 0, result: null });
+    const env = { PURRNET_SECRET_KEY: key, PURRNET_SITE: address }, command = join(web, 'packages', 'consensus', 'bin', 'purr-consensus.mjs');
+    const added = await run(process.execPath, [command, 'add', 'ranked-1'], env);
+    assert.equal(added.code, 0, added.said);
+    assert.deepEqual(readFileSync(join(replays, `${build}.prw`)), prw, "the build's file is in the folder, and it's found while the server runs");
+
+    const result = { winner: 1, score: 27, points: { 1: 5 }, said: '["$player",2]' };
+    assert.deepEqual(await server.check(finished), { match: finished, outcome: 'finished', ticks: 3, result });
+    assert.deepEqual(await server.check(short), { match: short, outcome: 'unfinished', ticks: 2, result: { ...result, score: 18 } });
+    assert.deepEqual(await server.check(changed), { match: changed, outcome: 'changed', ticks: 2, result: null });
+    for (const [bad, reason] of [[swapped, /aren't the ones the match says/], [nonsense, /refused these inputs/]]) {
+        const { outcome, reason: said, result: none } = await server.check(bad);
+        assert.deepEqual([outcome, none], ['failed', null]);
+        assert.match(said, reason);
+    }
+    assert.equal((await server.check(another)).outcome, 'unknown-build');
+    await assert.rejects(server.check(playing), /still being played/);
+    const slow = await new ConsensusServer({ secretKey: key, replays, site: address, seconds: 0.001 }).check(finished);
+    assert.deepEqual([slow.outcome, slow.reason], ['failed', 'The replay took longer than 0.001 seconds.']);
+    const own = await new ConsensusServer({ secretKey: key, replays: id => id === build ? prw : null, site: address }).check(finished);
+    assert.equal(own.outcome, 'finished', 'the files can be kept anywhere');
+
+    // The list, page by page, and a room's
+    const seen = [];
+    let after = null, more = true;
+    while (more) {
+        const page = await server.list({ after, limit: 4 });
+        seen.push(...page.matches.map(m => m.room));
+        ({ next: after, more } = page);
+    }
+    assert.deepEqual(seen, ['ranked-1', 'ranked-2', 'ranked-3', 'ranked-4', 'ranked-5', 'ranked-6']);
+    assert.deepEqual(await server.ofRoom('ranked-2'), [short]);
+    assert.deepEqual(await server.match(short.id), short);
+    assert.equal(await server.match('9'.repeat(32)), null);
+
+    // What is worth asking again, and what isn't
+    const refused = async (from, status, again) => {
+        const error = await from.list().then(() => null, e => e);
+        assert(error instanceof ConsensusError);
+        assert.deepEqual([error.status, error.again], [status, again]);
+    };
+    await refused(new ConsensusServer({ secretKey: 'sk_other', replays, site: address }), 401, false);
+    await refused(new ConsensusServer({ secretKey: key, replays, site: 'http://127.0.0.1:1' }), 0, true);
+    refuse = 429;
+    await refused(server, 429, true);
+    refuse = null;
+    assert.throws(() => new ConsensusServer({ secretKey: 'pk_public', replays }), /starts with sk_/);
+    await assert.rejects(Replay.load(Buffer.from('PRW1, but not one')), /no replay file/);
+    assert.deepEqual(readResult('{"by":["$players",{"2":[["$player",2]]}],"text":["$player"],"map":{"$player":2}}', n => `account-${n}`),
+        { by: { 'account-2': ['account-2'] }, text: ['$player'], map: { $player: 2 } });
+
+    // The command, for a server in another language
+    const checked = await run(process.execPath, [command, 'check', finished.id], env);
+    assert.equal(checked.code, 0, checked.said);
+    assert.deepEqual(JSON.parse(checked.out).result, result);
+    assert.equal((await run(process.execPath, [command, 'check', 'ranked-7'], env)).code, 3, "one that's still being played");
+    assert.equal((await run(process.execPath, [command, 'check', 'nobodys'], env)).code, 3);
+    assert.equal((await run(process.execPath, [command, 'check'], env)).code, 2);
+    assert(!existsSync(join(replays, `${another.build}.prw`)));
+    console.log('consensus_check: each kind of match comes to what it was, on a machine that never played it');
+} finally {
+    site.close();
+}
