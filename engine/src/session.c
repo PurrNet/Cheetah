@@ -7709,7 +7709,7 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     // The longest datagram is the server's to say, no longer than this machine's network carries, and one number
     // for as long as the connection lasts: every part's length goes by it
     if (r->failed || r->at != r->size || nonce != c->nonce || !cookie || (c->welcomed && cookie != c->cookie)
-        || player >= c->players || tick_rate == 0 || kind > SEND_CLIENT_PATCH
+        || player >= c->players || tick_rate == 0 || tick_rate > PURR_TICK_RATE_MOST || kind > SEND_CLIENT_PATCH
         || (number && ((kind >= SEND_CLIENT_WORLD) != (c->game->client_state != NULL)))
         || limit < PURR_NET_MTU_LEAST || limit > limit_of(&c->desc.transport) || (c->welcomed && limit != c->limit)
         || chunks != chunks_of(size, limit - PART_ROOM)) return false;

@@ -1117,6 +1117,17 @@ PURR_TEST(session_datagram_a_client_takes_no_limit_past_its_own_network_or_under
         purr_client_update(client, now);
         PURR_CHECK(purr_client_status_of(client).player.id == 0); // Not welcomed: the attempt stands
     }
+    // Nor a tick rate no match has, which what the client keeps would be sized by
+    const uint32_t rates[] = {0u, PURR_TICK_RATE_MOST + 1u, 1u << 20, UINT32_MAX};
+    for (uint32_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
+        const uint32_t n = dg_welcome(welcome, nonce, 850u);
+        for (int k = 0; k < 4; k++) welcome[10 + k] = (uint8_t)(rates[i] >> (8 * k));
+        server.send(server.self, from, welcome, n);
+        now += 0.01;
+        purr_loopback_set_time(net, now);
+        purr_client_update(client, now);
+        PURR_CHECK(purr_client_status_of(client).player.id == 0);
+    }
     const uint32_t n = dg_welcome(welcome, nonce, 850u);
     server.send(server.self, from, welcome, n);
     now += 0.01;
