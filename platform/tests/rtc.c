@@ -1264,6 +1264,159 @@ PURR_TEST(rtc_dtls_refuses_the_wrong_certificate)
     PURR_CHECK(client.state == RTC_DTLS_FAILED && server.state != RTC_DTLS_OPEN);
 }
 
+// Somebody on the way between the two, who can read and write what passes and has neither one's certificate: what
+// they hold of a handshake made up by hand.
+typedef struct forger {
+    rtc_sha256 transcript;
+    uint16_t seq;
+    uint8_t client_random[32], server_random[32], point[65];
+    uint8_t master[48], client_key[32], server_key[32], client_iv[12], server_iv[12];
+} forger;
+
+static void forged_record(rtc_dtls *to, const uint8_t type, const uint8_t *key, const uint8_t *iv, const uint8_t *body,
+                          const size_t size)
+{
+    uint8_t record[512] = {type, 0xfe, 0xfd, 0, key ? 1 : 0};
+    const size_t length = key ? size + 16 : size;
+    PURR_REQUIRE(13 + length <= sizeof record);
+    rtc_put16(record + 11, (uint32_t)length);
+    if (key) { // The first of its epoch: number 0
+        uint8_t nonce[12], ad[13];
+        memcpy(nonce, iv, 12);
+        nonce[5] ^= 1;
+        memcpy(ad, record + 3, 8);
+        memcpy(ad + 8, record, 3);
+        rtc_put16(ad + 11, (uint32_t)size);
+        rtc_seal(key, nonce, ad, 13, body, size, record + 13);
+    } else if (size) {
+        memcpy(record + 13, body, size);
+    }
+    rtc_dtls_receive(to, record, 13 + length, 0.0);
+}
+
+static void forged_message(forger *f, rtc_dtls *to, const uint8_t type, const uint8_t *key, const uint8_t *iv,
+                           const uint8_t *body, const size_t size)
+{
+    uint8_t message[300] = {type};
+    PURR_REQUIRE(12 + size <= sizeof message);
+    rtc_put24(message + 1, (uint32_t)size);
+    rtc_put16(message + 4, f->seq++);
+    rtc_put24(message + 9, (uint32_t)size);
+    if (size) memcpy(message + 12, body, size);
+    rtc_sha256_add(&f->transcript, message, 12 + size);
+    forged_record(to, 22, key, iv, message, 12 + size);
+}
+
+// What the end under attack sent, read as it passes: into the transcript, with what its hellos and its keys say.
+static void overheard(forger *f, wire *from)
+{
+    for (int i = 0; i < from->count; i++) {
+        const uint8_t *p = from->datagrams[i];
+        for (size_t at = 0; at + 13 <= from->sizes[i]; at += 13u + rtc_get16(p + at + 11)) {
+            const uint8_t *record = p + at;
+            size_t size = rtc_get16(record + 11);
+            if (record[0] != 22) continue;
+            uint8_t message[1024];
+            if (rtc_get16(record + 3)) { // The client's Finished
+                uint8_t nonce[12], ad[13];
+                memcpy(nonce, f->client_iv, 12);
+                nonce[5] ^= 1;
+                size -= 16;
+                memcpy(ad, record + 3, 8);
+                memcpy(ad + 8, record, 3);
+                rtc_put16(ad + 11, (uint32_t)size);
+                if (!rtc_open(f->client_key, nonce, ad, 13, record + 13, size + 16, message)) return; // Not the keys it has
+            } else {
+                PURR_REQUIRE(size <= sizeof message);
+                memcpy(message, record + 13, size);
+            }
+            if (message[0] == 1) memcpy(f->client_random, message + 14, 32);
+            if (message[0] == 2) memcpy(f->server_random, message + 14, 32);
+            if (message[0] == 12) memcpy(f->point, message + 16, 65);
+            rtc_sha256_add(&f->transcript, message, size);
+        }
+    }
+    from->count = 0;
+}
+
+static void forged_keys(forger *f, const uint8_t premaster[32])
+{
+    uint8_t block[88];
+    rtc_prf(premaster, 32, "master secret", f->client_random, 32, f->server_random, 32, f->master, 48);
+    rtc_prf(f->master, 48, "key expansion", f->server_random, 32, f->client_random, 32, block, sizeof block);
+    memcpy(f->client_key, block, 32);
+    memcpy(f->server_key, block + 32, 32);
+    memcpy(f->client_iv, block + 64, 12);
+    memcpy(f->server_iv, block + 76, 12);
+}
+
+static void forged_finished(forger *f, rtc_dtls *to, const bool client)
+{
+    static const uint8_t change = 1;
+    forged_record(to, 20, NULL, NULL, &change, 1);
+    rtc_sha256 so_far = f->transcript;
+    uint8_t hash[32], verify[12];
+    rtc_sha256_end(&so_far, hash);
+    rtc_prf(f->master, 48, client ? "client finished" : "server finished", hash, 32, NULL, 0, verify, 12);
+    forged_message(f, to, 20, client ? f->client_key : f->server_key, client ? f->client_iv : f->server_iv, verify, 12);
+}
+
+PURR_TEST(rtc_dtls_server_refuses_a_client_that_shows_no_certificate)
+{
+    rtc_identity server_id, someone;
+    PURR_REQUIRE(rtc_identity_new(&server_id) && rtc_identity_new(&someone));
+    // With none at all, and with the right one, which anybody on the way has seen, and no signature of its key's
+    for (int shown = 0; shown < 2; shown++) {
+        wire to_client = {0};
+        rtc_dtls server;
+        PURR_REQUIRE(rtc_dtls_start(&server, false, &server_id, someone.fingerprint, wire_send, wire_data, &to_client, 0.0));
+        forger f = {0};
+        rtc_sha256_init(&f.transcript);
+        uint8_t hello[42] = {0xfe, 0xfd};
+        rtc_put16(hello + 36, 2);
+        rtc_put16(hello + 38, 0xcca9);
+        hello[40] = 1; // No compression
+        forged_message(&f, &server, 1, NULL, NULL, hello, sizeof hello);
+        overheard(&f, &to_client);
+        if (shown) {
+            uint8_t certificate[288] = {0};
+            PURR_REQUIRE(someone.cert_size + 6 <= sizeof certificate);
+            rtc_put24(certificate, (uint32_t)someone.cert_size + 3);
+            rtc_put24(certificate + 3, (uint32_t)someone.cert_size);
+            memcpy(certificate + 6, someone.cert, someone.cert_size);
+            forged_message(&f, &server, 11, NULL, NULL, certificate, someone.cert_size + 6);
+            PURR_CHECK(server.state == RTC_DTLS_HANDSHAKE && server.have_their_key);
+        }
+        uint8_t mine[32], exchange[66] = {65}, premaster[32];
+        PURR_REQUIRE(rtc_p256_keys(mine, exchange + 1) && rtc_p256_ecdh(mine, f.point, premaster));
+        forged_message(&f, &server, 16, NULL, NULL, exchange, sizeof exchange);
+        forged_keys(&f, premaster);
+        forged_finished(&f, &server, true);
+        PURR_CHECK(server.state == RTC_DTLS_FAILED);
+    }
+}
+
+PURR_TEST(rtc_dtls_client_refuses_a_server_that_shows_no_certificate)
+{
+    rtc_identity client_id, someone;
+    PURR_REQUIRE(rtc_identity_new(&client_id) && rtc_identity_new(&someone));
+    wire to_server = {0};
+    rtc_dtls client;
+    PURR_REQUIRE(rtc_dtls_start(&client, true, &client_id, someone.fingerprint, wire_send, wire_data, &to_server, 0.0));
+    forger f = {0};
+    rtc_sha256_init(&f.transcript);
+    overheard(&f, &to_server);
+    uint8_t hello[38] = {0xfe, 0xfd};
+    rtc_put16(hello + 35, 0xcca9);
+    forged_message(&f, &client, 2, NULL, NULL, hello, sizeof hello);
+    forged_message(&f, &client, 14, NULL, NULL, NULL, 0); // Done, with no certificate and no keys of the server's
+    const uint8_t none[32] = {0};
+    forged_keys(&f, none); // So what both would work the keys out from is zeros
+    overheard(&f, &to_server);
+    forged_finished(&f, &client, false);
+    PURR_CHECK(client.state == RTC_DTLS_FAILED);
+}
+
 // ---- LiteNetLib's channel (rtc/lite.c): two clients made each other's server by an answer made up here ----
 
 typedef struct lite_path {

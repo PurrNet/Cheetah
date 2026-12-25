@@ -595,9 +595,29 @@ bool rtc_dtls_start(rtc_dtls *d, const bool client, const rtc_identity *id, cons
     d->data = data;
     d->user = user;
     d->started = now;
+    d->expects = client ? SERVER_HELLO : CLIENT_HELLO;
     rtc_sha256_init(&d->transcript);
     if (!rtc_random(client ? d->client_random : d->server_random, 32)) return false;
     if (client) send_client_hello(d, now);
+    return true;
+}
+
+// Whether a message is the handshake's next, and which is after it. Any other is refused: a Finished says nothing of
+// who sent it unless their certificate and its key's signature came before it.
+static bool in_order(rtc_dtls *d, const uint32_t type)
+{
+    if (type == HELLO_VERIFY_REQUEST) return d->client && d->expects == SERVER_HELLO; // Our hello goes again
+    const bool unasked = type == SERVER_HELLO_DONE && d->expects == CERTIFICATE_REQUEST; // A server needn't ask for ours
+    if (type != d->expects && !unasked) return false;
+    switch (type) {
+    case CLIENT_HELLO:
+    case SERVER_HELLO: d->expects = CERTIFICATE; break;
+    case CERTIFICATE: d->expects = d->client ? SERVER_KEY_EXCHANGE : CLIENT_KEY_EXCHANGE; break;
+    case SERVER_KEY_EXCHANGE: d->expects = CERTIFICATE_REQUEST; break;
+    case CERTIFICATE_REQUEST: d->expects = SERVER_HELLO_DONE; break;
+    case CLIENT_KEY_EXCHANGE: d->expects = CERTIFICATE_VERIFY; break;
+    default: d->expects = FINISHED; break; // After ServerHelloDone, and after CertificateVerify
+    }
     return true;
 }
 
@@ -641,8 +661,9 @@ static void handshake_record(rtc_dtls *d, const uint8_t *p, const size_t size, c
         memcpy(message, d->message, 12 + length);
         in body = {message + 12, length, 0, false};
         rtc_debug("dtls: their handshake message %u (%u bytes)", (unsigned)type, (unsigned)length);
-        const bool ok = d->client ? client_message(d, (uint8_t)type, &body, message, 12 + length, now)
-                                  : server_message(d, (uint8_t)type, &body, message, 12 + length, now);
+        const bool ok = in_order(d, type)
+            && (d->client ? client_message(d, (uint8_t)type, &body, message, 12 + length, now)
+                          : server_message(d, (uint8_t)type, &body, message, 12 + length, now));
         if (!ok) rtc_debug("dtls: refused their handshake message %u", (unsigned)type);
         if (!ok) fail(d);
     }

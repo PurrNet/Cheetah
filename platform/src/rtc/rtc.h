@@ -457,6 +457,7 @@ typedef struct rtc_dtls {
     double started;
 
     // The handshake
+    uint8_t expects; // Its next message
     uint8_t client_random[32];
     uint8_t server_random[32];
     uint8_t ecdh_private[32];
