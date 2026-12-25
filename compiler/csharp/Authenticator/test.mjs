@@ -92,6 +92,12 @@ static class Helper
         return AuthenticationResult.Accept(UnityEngine.Time.time.ToString());
     }
 }
+public class Echo : MatchAuthenticator<string>
+{
+    public static string text;
+    protected override Task<string> GetClientPayload() => Task.FromResult(text);
+    protected override Task<AuthenticationResult> ValidateClientPayload(string ticket) => Task.FromResult(AuthenticationResult.Accept(ticket));
+}
 public class NeedsMore : MatchAuthenticator<string>
 {
     public NeedsMore(int more) { }
@@ -124,6 +130,19 @@ public static class Proofs
                 try { auth.Check(changed).Wait(); }
                 catch (AggregateException e) when (e.InnerException is NullReferenceException || e.InnerException is ArgumentOutOfRangeException || e.InnerException is IndexOutOfRangeException || e.InnerException.Message == "another thread") { }
             }
+        }
+        // A few bytes that say a text of up to 2 GB comes are denied, with no room made for it
+        foreach (var most in new byte[] { 1, 3, 7, 15, 127 })
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (new EngineAuth().Check(new byte[] { 1, 255, 255, 255, 255, most, 65 }).Result.accepted) Console.WriteLine("a text that isn't there was read");
+            if (GC.GetAllocatedBytesForCurrentThread() - before > 100000) Console.WriteLine("room was made for a text that isn't there");
+        }
+        // Texts whose length takes one byte, two and three
+        foreach (var length in new[] { 0, 127, 128, 16383, 16384, 100000 })
+        {
+            Echo.text = new string('a', length) + "\u00e9";
+            if (new Echo().Check(new Echo().Prove().Result).Result.account != Echo.text) Console.WriteLine("a text of " + length + " came otherwise");
         }
         Console.WriteLine("done");
     }

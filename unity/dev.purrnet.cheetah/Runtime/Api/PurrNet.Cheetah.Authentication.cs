@@ -195,6 +195,21 @@ namespace PurrNet.Cheetah
             foreach (var field in fields) Write(w, field.GetValue(value), field.FieldType, where + "." + field.Name, depth + 1);
         }
 
+        // As BinaryReader.ReadString has it, which on Mono makes room for the length it's told before there's any text
+        static string ReadText(BinaryReader r)
+        {
+            var size = 0;
+            for (var shift = 0; ; shift += 7)
+            {
+                var part = r.ReadByte();
+                if (shift == 28 && part > 7) throw new FormatException(); // Past what an int holds
+                size |= (part & 0x7f) << shift;
+                if (part < 0x80) break;
+            }
+            if (size > r.BaseStream.Length - r.BaseStream.Position) throw new FormatException();
+            return new UTF8Encoding(false, true).GetString(r.ReadBytes(size));
+        }
+
         static object Read(BinaryReader r, Type type, int depth)
         {
             if (depth > Deepest) throw new FormatException();
@@ -212,7 +227,7 @@ namespace PurrNet.Cheetah
             if (type == typeof(ulong)) return r.ReadUInt64();
             if (type == typeof(float)) return r.ReadSingle();
             if (type == typeof(double)) return r.ReadDouble();
-            if (type == typeof(string)) return r.ReadString();
+            if (type == typeof(string)) return ReadText(r);
             var left = r.BaseStream.Length - r.BaseStream.Position;
             if (type == typeof(byte[]))
             {
