@@ -6,15 +6,15 @@ import { ConsensusServer } from "../dist/index.js";
 
 const usage = `purr-consensus: what a Consensus match came to, run again on this machine
 
-  purr-consensus check <match ID or room> [--replays <folder>]
-      Prints the checked match as JSON. Exit code 0 once it's checked, whatever came of it, and 3 while it's being
-      played or isn't there.
+  purr-consensus check <match> [--replays <folder>]
+      Prints the checked match as JSON. Exit code 0 once it's checked, whatever came of it, and 3 while it can't be:
+      it isn't there, or it's still being played.
 
-  purr-consensus add <match ID or room> [--replays <folder>]
+  purr-consensus add <match> [--replays <folder>]
       Saves the replay file of a match's build in the folder, which makes that build one you accept. Do it for each
       build you release, from a match you played yourself.
 
-The folder is replays when left out. PURRNET_SECRET_KEY is the project's secret key (sk_).`;
+A match is its ID, the name you made it with, or its room. The folder is replays when left out. PURRNET_SECRET_KEY is the project's secret key (sk_).`;
 
 const args = process.argv.slice(2), at = args.indexOf("--replays");
 const replays = at < 0 ? "replays" : args.splice(at, 2)[1];
@@ -34,7 +34,7 @@ if (!process.env.PURRNET_SECRET_KEY) stop(2, "Set PURRNET_SECRET_KEY to the proj
 try {
     const site = process.env.PURRNET_SITE;
     const server = new ConsensusServer({ secretKey: process.env.PURRNET_SECRET_KEY, replays, ...(site && { site }) });
-    const match = await server.match(which) ?? (await server.ofRoom(which))[0];
+    const match = await server.match(which) ?? await server.named(which) ?? (await server.ofRoom(which))[0];
     if (!match) stop(3, `The project has no match ${which}.`);
     if (command === "add") {
         const file = join(replays, `${match.build}.prw`), bytes = await server.replayFile(match);
@@ -44,7 +44,7 @@ try {
         writeFileSync(file, bytes);
         console.log(file);
     } else {
-        if (match.status !== "ended") stop(3, `Match ${match.id} is still being played.`);
+        if (match.status !== "ended") stop(3, `Match ${match.id} has nothing to check: it's ${match.status}.`);
         console.log(JSON.stringify(await server.check(match), null, 2));
     }
 } catch (error) {

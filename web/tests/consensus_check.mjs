@@ -53,7 +53,7 @@ const changes = tick => row(tick, 0, 1, 34, 0xff, 0xfe, ...Buffer.alloc(32, 7));
 const matches = new Map();
 function match(id, room, rows, more = {}) {
     const inputs = Buffer.concat(rows), whole = {
-        id: id.repeat(32), room, status: 'ended', ending: 'farewell', build, seats: 2, seed: 37, startedAt: '2026-12-25T20:14:02.118Z',
+        id: id.repeat(32), name: null, players: null, room, status: 'ended', ending: 'farewell', build, seats: 2, seed: 37, startedAt: '2026-12-25T20:14:02.118Z',
         endedAt: '2026-12-25T20:26:40.902Z', ticks: rows.length, tickRate: 60,
         inputs: { format: 3, parts: Math.ceil(inputs.length / 8), bytes: inputs.length, sha256: sha(inputs) }, replayFile: true, ...more,
     };
@@ -68,6 +68,8 @@ const nonsense = match('e', 'ranked-5', [opened, row(1), row(9)]);
 const another = match('f', 'ranked-6', [opened, row(1)], { build: '12'.repeat(32), replayFile: false });
 const playing = match('1', 'ranked-7', [opened], { status: 'playing', ending: null, endedAt: null, ticks: null, tickRate: null, inputs: null });
 
+const unplayed = { ending: null, seats: null, seed: null, startedAt: null, endedAt: null, ticks: null, tickRate: null, inputs: null, replayFile: false };
+
 const key = 'sk_test';
 let refuse = null;
 const site = createServer((request, response) => {
@@ -75,8 +77,18 @@ const site = createServer((request, response) => {
     const say = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (refuse) return say(refuse, { error: 'Too many requests.' });
     if (request.headers.authorization !== `Bearer ${key}`) return say(401, { error: 'This key is unknown or revoked.' });
+    if (request.method === 'POST') {
+        let asked = '';
+        return request.on('data', text => { asked += text; }).on('end', () => {
+            const { name, players, ...rest } = JSON.parse(asked);
+            assert.equal(request.headers['content-type'], 'application/json');
+            const made = match('2', `m_${'2'.repeat(32)}`, [], { ...unplayed, status: 'waiting', name, players, build: rest.build ?? null });
+            say(201, { ...made, passes: Object.fromEntries(players.map((player, seat) => [player, `${made.room}_0${seat}_pass`])), rest });
+        });
+    }
     if (!id) {
-        const all = [...matches.values()].map(m => m.whole), room = url.searchParams.get('room');
+        const all = [...matches.values()].map(m => m.whole), room = url.searchParams.get('room'), name = url.searchParams.get('name');
+        if (name) return say(200, { matches: all.filter(m => m.name === name) });
         if (room) return say(200, { matches: all.filter(m => m.room === room) });
         const ended = all.filter(m => m.status === 'ended'), from = Number(url.searchParams.get('after') ?? 0), limit = Number(url.searchParams.get('limit') ?? 50);
         return say(200, { matches: ended.slice(from, from + limit), next: String(Math.min(from + limit, ended.length)), more: from + limit < ended.length });
@@ -117,6 +129,18 @@ try {
     assert.deepEqual([slow.outcome, slow.reason], ['failed', 'The replay took longer than 0.001 seconds.']);
     const own = await new ConsensusServer({ secretKey: key, replays: id => id === build ? prw : null, site: address }).check(finished);
     assert.equal(own.outcome, 'finished', 'the files can be kept anywhere');
+
+    // A match for the players the studio names, whose result says them by those names
+    const made = await server.create({ name: 'final 1', players: ['acc_1', 'acc_2'], region: 'france', expiresIn: 600 });
+    assert.deepEqual(made.passes, { acc_1: `${made.room}_00_pass`, acc_2: `${made.room}_01_pass` });
+    assert.deepEqual(made.rest, { region: 'france', expiresIn: 600 });
+    assert.deepEqual([(await server.named('final 1')).id, await server.named('final 2')], [made.id, null]);
+    await assert.rejects(server.check(made), /hasn't been played/);
+    const ranked = match('2', made.room, [opened, row(1), row(2), row(3), row(4)], { name: 'final 1', players: ['acc_1', 'acc_2'] });
+    assert.deepEqual(await server.check(ranked), { match: ranked, outcome: 'finished', ticks: 3, result: { ...result, winner: 'acc_1', points: { acc_1: 5 } } });
+    const byName = await run(process.execPath, [command, 'check', 'final 1'], env);
+    assert.deepEqual([byName.code, JSON.parse(byName.out).result.winner], [0, 'acc_1']);
+    matches.delete(ranked.id);
 
     // The list, page by page, and a room's
     const seen = [];

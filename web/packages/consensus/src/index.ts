@@ -1,5 +1,6 @@
-// A studio's own servers' side of Consensus: the matches purrnet.dev keeps of a project, and what each one came to, which
-// this machine finds out by running it again. Nothing a player's machine said is asked.
+// A studio's own servers' side of Consensus: a match made for the players a studio names, the matches purrnet.dev keeps of
+// a project, and what each one came to, which this machine finds out by running it again. Nothing a player's machine said
+// is asked.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Replay, type Replayed } from "./replay.js";
@@ -8,25 +9,58 @@ import { readResult } from "./result.js";
 export { Replay, type Replayed, type ReplayMatch } from "./replay.js";
 export { readResult } from "./result.js";
 
-/** A match as purrnet.dev keeps it. The fields from `endedAt` on are null while it's being played. */
+/**
+ * A match as purrnet.dev keeps it. The fields from `endedAt` on are null while it's being played, and all it has of being
+ * played is null before that.
+ */
 export interface ConsensusMatch {
     id: string;
+    /** Your name for a match you made. Null for a room anyone could join. */
+    name: string | null;
+    /** The players you made it for, the first being player 1. Null for a room anyone could join. */
+    players: string[] | null;
     /** The room's name or code, as `Session.join` takes it. */
     room: string;
-    status: "playing" | "ended";
+    /**
+     * One you made is `waiting` until somebody comes, `expired` when nobody did, and `lost` when it was played and its
+     * inputs couldn't be kept.
+     */
+    status: "waiting" | "playing" | "ended" | "expired" | "lost";
     /** Why there are no more ticks. It's about the room: a match can be finished and `lost`. */
     ending: "farewell" | "lost" | "limit" | "stopped" | null;
-    /** The simulation's ID. */
-    build: string;
-    seats: number;
-    seed: number;
-    startedAt: string;
+    /** The simulation's ID. Null before a match you made for any build is played. */
+    build: string | null;
+    seats: number | null;
+    seed: number | null;
+    startedAt: string | null;
     endedAt: string | null;
     ticks: number | null;
     tickRate: number | null;
     inputs: { format: number; parts: number; bytes: number; sha256: string } | null;
     /** Whether purrnet.dev has the replay file its build sent. */
     replayFile: boolean;
+}
+
+/** A match to make for players your matchmaker put together. */
+export interface NewMatch {
+    /** Your own name for it, 1 to 128 characters. Each match needs another. */
+    name: string;
+    /** 1 to 64 of your player IDs, in the order of their `PlayerID`. IDs that say nothing on their own, never an email. */
+    players: string[];
+    /** Where its room opens, like `france`. The region nearest the player who comes first when left out. */
+    region?: string;
+    /** The only simulation ID it can be played with. */
+    build?: string;
+    /** How many seconds the passes can open its room for, 60 to 604800. An hour when left out. */
+    expiresIn?: number;
+}
+
+export interface MadeMatch extends ConsensusMatch {
+    /**
+     * Each player's pass by their ID. It's the code their game joins with, and whoever has it is that player: send it to
+     * them alone, over your own login.
+     */
+    passes: Record<string, string>;
 }
 
 export interface CheckedMatch {
@@ -38,7 +72,10 @@ export interface CheckedMatch {
     outcome: Replayed["outcome"] | "unknown-build";
     /** How many ticks the match ran for. */
     ticks: number;
-    /** The game's result, each player in it the number their `PlayerID` has. Null for a game that marks none. */
+    /**
+     * The game's result, each player in it by the ID you made the match with, or by the number of their `PlayerID` in a
+     * room anyone could join. Null for a game that marks none.
+     */
     result: unknown;
     /** Why, for `failed`. */
     reason?: string;
@@ -69,6 +106,9 @@ export class ConsensusError extends Error {
     }
 }
 
+const notYet = ({ id, status }: ConsensusMatch): string => `Match ${id} ${status === "playing" ? "is still being played"
+    : status === "lost" ? "was played, and its inputs couldn't be kept" : "hasn't been played"}.`;
+
 const ID = /^[0-9a-f]{32}$/, BUILD = /^[0-9a-f]{64}$/;
 /** Compiled replay files kept ready. A game has few builds out at a time. */
 const REPLAYS = 8;
@@ -84,6 +124,20 @@ export class ConsensusServer {
     }
 
     /**
+     * Makes a match for the players you name, with a pass for each. The same name and players again give the same match
+     * and passes, so after a `ConsensusError` whose `again` is true just make it again.
+     */
+    async create(match: NewMatch): Promise<MadeMatch> {
+        return await (await this.ask("", match)).json() as MadeMatch;
+    }
+
+    /** The match you made with that name, or null. */
+    async named(name: string): Promise<ConsensusMatch | null> {
+        const { matches } = await (await this.ask(`?name=${encodeURIComponent(name)}`)).json() as { matches: ConsensusMatch[] };
+        return matches[0] ?? null;
+    }
+
+    /**
      * The finished matches after `after`, oldest first. Store `next` and ask with it the next time: it's the same while
      * nothing is new. `more` says another page is ready now.
      */
@@ -91,12 +145,12 @@ export class ConsensusServer {
         const query = new URLSearchParams();
         if (after) query.set("after", after);
         if (limit !== undefined) query.set("limit", String(limit));
-        return await (await this.get(`?${query}`)).json() as { matches: ConsensusMatch[]; next: string | null; more: boolean };
+        return await (await this.ask(`?${query}`)).json() as { matches: ConsensusMatch[]; next: string | null; more: boolean };
     }
 
     /** Every match a room's name has had, the newest first. One being played is with them. */
     async ofRoom(room: string): Promise<ConsensusMatch[]> {
-        const { matches } = await (await this.get(`?room=${encodeURIComponent(room)}`)).json() as { matches: ConsensusMatch[] };
+        const { matches } = await (await this.ask(`?room=${encodeURIComponent(room)}`)).json() as { matches: ConsensusMatch[] };
         return matches;
     }
 
@@ -104,7 +158,7 @@ export class ConsensusServer {
     async match(id: string): Promise<ConsensusMatch | null> {
         if (!ID.test(id)) return null;
         try {
-            return await (await this.get(`/${id}`)).json() as ConsensusMatch;
+            return await (await this.ask(`/${id}`)).json() as ConsensusMatch;
         } catch (error) {
             if (error instanceof ConsensusError && error.status === 404) return null;
             throw error;
@@ -113,17 +167,17 @@ export class ConsensusServer {
 
     /** The inputs the relay signed for a match that ended. */
     async inputs(match: ConsensusMatch): Promise<Uint8Array> {
-        if (!match.inputs) throw new Error(`Match ${match.id} is still being played.`);
+        if (!match.inputs) throw new Error(notYet(match));
         const parts: Uint8Array[] = [];
         for (let part = 0; part < match.inputs.parts; part++)
-            parts.push(new Uint8Array(await (await this.get(`/${match.id}/inputs?part=${part}`)).arrayBuffer()));
+            parts.push(new Uint8Array(await (await this.ask(`/${match.id}/inputs?part=${part}`)).arrayBuffer()));
         return Buffer.concat(parts);
     }
 
     /** The replay file the match's build sent to purrnet.dev, or null when it has none. */
     async replayFile(match: ConsensusMatch): Promise<Uint8Array | null> {
         if (!match.replayFile) return null;
-        return new Uint8Array(await (await this.get(`/${match.id}/replay`)).arrayBuffer());
+        return new Uint8Array(await (await this.ask(`/${match.id}/replay`)).arrayBuffer());
     }
 
     /**
@@ -132,12 +186,12 @@ export class ConsensusServer {
      * (`ConsensusError`), or when a replay file of yours can't be read.
      */
     async check(match: ConsensusMatch): Promise<CheckedMatch> {
-        const { inputs, ticks, build } = match;
-        if (!inputs || ticks === null) throw new Error(`Match ${match.id} is still being played.`);
+        const { inputs, ticks, build, seats, seed, players } = match;
+        if (!inputs || ticks === null || build === null || seats === null || seed === null) throw new Error(notYet(match));
         const replay = await this.replay(build);
         if (!replay) return { match, outcome: "unknown-build", ticks: 0, result: null };
-        const { result, ...replayed } = await replay.run({ ...match, inputs, ticks }, await this.inputs(match), this.options.seconds);
-        return { match, ...replayed, result: result === null ? null : readResult(result, player => player) };
+        const { result, ...replayed } = await replay.run({ ...match, build, inputs, ticks, seats, seed }, await this.inputs(match), this.options.seconds);
+        return { match, ...replayed, result: result === null ? null : readResult(result, player => players?.[player - 1] ?? player) };
     }
 
     private replay(build: string): Promise<Replay | null> {
@@ -163,11 +217,13 @@ export class ConsensusServer {
         return file && Replay.load(file);
     }
 
-    private async get(path: string): Promise<Response> {
+    private async ask(path: string, body?: object): Promise<Response> {
         let answer: Response;
         try {
             answer = await fetch(`${this.site}/api/consensus/matches${path}`, {
-                headers: { authorization: `Bearer ${this.options.secretKey}` }, signal: AbortSignal.timeout(60_000),
+                method: body ? "POST" : "GET", ...(body && { body: JSON.stringify(body) }),
+                headers: { authorization: `Bearer ${this.options.secretKey}`, ...(body && { "content-type": "application/json" }) },
+                signal: AbortSignal.timeout(60_000),
             });
         } catch (error) {
             throw new ConsensusError(`${this.site} can't be reached: ${error instanceof Error ? error.message : String(error)}`, 0);

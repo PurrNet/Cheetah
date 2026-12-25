@@ -1,10 +1,11 @@
 # `@purrnet/consensus`
 
-Checks the results of PurrNet Cheetah's Consensus matches on your own servers, before you grant a rank or a reward.
+Ranked matches of PurrNet Cheetah's Consensus, from your own servers: makes a match for the players you name, and checks
+what it came to before you grant a rank or a reward.
 
 In a [Consensus room](https://purrnet.dev/docs/cheetah/consensus) the relay signs what every player pressed in every
 tick, and purrnet.dev keeps it. This package reads a match from there with your project's secret key, runs it again on
-your machine and says what it came to. No player's machine is asked, so none can lie about it.
+your machine and says how it ended. No player's machine is asked, so none can lie about it.
 
 ```bash
 npm install @purrnet/consensus
@@ -18,10 +19,21 @@ const consensus = new ConsensusServer({
     replays: "replays",                           // the builds you released (see below)
 });
 
+// Your matchmaker put two accounts together
+const { passes } = await consensus.create({ name: "ranked-8841", players: ["acc_1", "acc_2"] });
+await send("acc_1", passes["acc_1"]);             // over your own login: the code their game joins with
+await send("acc_2", passes["acc_2"]);
+```
+
+Whoever joins with a pass is that player, and gets their own seat back after a lost connection. Nobody gets in without
+one. The match can be played once.
+
+```ts
 let after = await load();                         // where you were: null the first time
 for (;;) {
     const { matches, next, more } = await consensus.list({ after });
     for (const match of matches) {
+        if (!match.players) continue;             // a room anyone could join
         const checked = await consensus.check(match);
         if (checked.outcome === "finished") await grant(match.id, checked.result);   // once for each match ID
     }
@@ -31,7 +43,7 @@ for (;;) {
 ```
 
 `checked.result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/match-result). A player
-in it is the number of their `PlayerID`.
+in it is the ID you gave, like `"acc_1"`. In a room anyone could join it's the number of their `PlayerID`.
 
 ## What a match came to
 
@@ -57,7 +69,7 @@ nothing.
 For each release, play one match with it and save its file:
 
 ```bash
-npx purr-consensus add <the room's name or the match's ID>
+npx purr-consensus add <the match's name, room or ID>
 ```
 
 Keep the folder with your server's code. `purr replay <the game's folder> --simulation <ID> -o <file>` makes the same file
@@ -68,8 +80,11 @@ from source.
 `purr-consensus check` prints what `check` gives, as JSON:
 
 ```bash
-PURRNET_SECRET_KEY=sk_... npx purr-consensus check <the match's ID>
+PURRNET_SECRET_KEY=sk_... npx purr-consensus check <the match's name, room or ID>
 ```
+
+Making a match is one request: `POST https://purrnet.dev/api/consensus/matches` with `Authorization: Bearer sk_...` and
+the JSON that `create` takes.
 
 ## Limits
 
