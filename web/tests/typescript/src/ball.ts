@@ -156,6 +156,13 @@ export class Board extends Simulated {
     static order: i32 = 0;
     static observed: i32 = 0;
 
+    /** A seat, kept while clearSeats destroys it: it equals null from the next tick, and so does one never set. */
+    kept: Seat | null = null;
+    empty: i32 = 0;
+    @simulate lookAtKept() {
+        this.empty = (this.kept === null ? 1 : 0) + (this.kept !== null ? 10 : 0) + (null === this.kept ? 100 : 0);
+    }
+
     seats(): i32 { return Seat.order(); }
 }
 
@@ -249,6 +256,10 @@ export class Ball extends Simulated {
         for (const seat of Seat.findAll()) seat.claimedBy = 0;
         Seat.tryFirstSeat(first);
         Seat.tryFirstSeat(second);
+    }
+
+    @command keepSeat(_sender?: Sender) {
+        for (const board of Board.findAll()) for (const seat of Seat.findAll()) board.kept = seat;
     }
 
     @command countSeats(_sender?: Sender) {

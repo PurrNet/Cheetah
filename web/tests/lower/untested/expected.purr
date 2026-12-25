@@ -199,11 +199,11 @@ system Seeker_shows(Seeker purrSelf, mut World purrWorld)
 [Tick]
 system Seeker_tested(mut Seeker purrSelf, World purrWorld)
 {
-    if (purrSelf.target != default)
+    if (purrWorld.Exists(purrSelf.target))
     {
         purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
     }
-    if (purrSelf.spare != default)
+    if (purrWorld.Exists(purrSelf.spare))
     {
         Health_hurt(1.0) at purrSelf.spare;
     }
@@ -212,7 +212,7 @@ system Seeker_tested(mut Seeker purrSelf, World purrWorld)
 [Tick]
 system Seeker_returns(mut Seeker purrSelf, World purrWorld)
 {
-    if (purrSelf.target == default)
+    if (!purrWorld.Exists(purrSelf.target))
     {
         return;
     }
@@ -226,7 +226,7 @@ system Seeker_returns(mut Seeker purrSelf, World purrWorld)
 [Tick]
 system Seeker_returnsEither(mut Seeker purrSelf, World purrWorld)
 {
-    if (purrSelf.target == default || purrSelf.spare == default)
+    if (!purrWorld.Exists(purrSelf.target) || !purrWorld.Exists(purrSelf.spare))
     {
         return;
     }
@@ -236,14 +236,14 @@ system Seeker_returnsEither(mut Seeker purrSelf, World purrWorld)
 [Tick]
 system Seeker_and(mut Seeker purrSelf, mut World purrWorld)
 {
-    if (purrSelf.target != default && purrWorld.Get<Health>(purrSelf.target).hp > 0.0)
+    if (purrWorld.Exists(purrSelf.target) && purrWorld.Get<Health>(purrSelf.target).hp > 0.0)
     {
         purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
         {
             purrEdit1.hp -= 1.0;
         }
     }
-    if (purrSelf.target != default && purrWorld.Get<Health>(purrSelf.target).next != default)
+    if (purrWorld.Exists(purrSelf.target) && purrWorld.Exists(purrWorld.Get<Health>(purrSelf.target).next))
     {
         purrSelf.read = purrWorld.Get<Health>(purrWorld.Get<Health>(purrSelf.target).next).hp;
     }
@@ -252,7 +252,7 @@ system Seeker_and(mut Seeker purrSelf, mut World purrWorld)
 [Tick]
 system Seeker_either(mut Seeker purrSelf, World purrWorld)
 {
-    purrSelf.read = purrSelf.target != default ? purrWorld.Get<Health>(purrSelf.target).hp : 0.0;
+    purrSelf.read = purrWorld.Exists(purrSelf.target) ? purrWorld.Get<Health>(purrSelf.target).hp : 0.0;
 }
 
 [Tick]
@@ -273,12 +273,12 @@ system Seeker_optional(mut Seeker purrSelf, World purrWorld)
     {
         purrSelf.read = 3.0;
     }
-    if (purrWorld.Get<Health>(Maybe(purrSelf.target)).next != default)
+    if (purrWorld.Exists(purrWorld.Get<Health>(Maybe(purrSelf.target)).next))
     {
         purrSelf.read = purrWorld.Get<Health>(purrWorld.Get<Health>(purrSelf.target).next).hp;
     }
     Entity<Health> next = purrWorld.Get<Health>(Maybe(purrSelf.target)).next;
-    if (next != default)
+    if (purrWorld.Exists(next))
     {
         Health_heal_any(1.0) at next;
     }
@@ -305,7 +305,7 @@ system Seeker_alives(Seeker purrSelf, mut World purrWorld)
 system Seeker_held(mut Seeker purrSelf, mut World purrWorld)
 {
     Entity<Health> now = purrSelf.target;
-    if (now == default)
+    if (!purrWorld.Exists(now))
     {
         return;
     }
@@ -313,7 +313,7 @@ system Seeker_held(mut Seeker purrSelf, mut World purrWorld)
     {
         purrEdit1.hp -= 1.0;
     }
-    bool has = purrSelf.spare != default;
+    bool has = purrWorld.Exists(purrSelf.spare);
     if (has)
     {
         purrSelf.read = purrWorld.Get<Health>(purrSelf.spare).hp;
@@ -335,7 +335,7 @@ system Seeker_loops(mut Seeker purrSelf, World purrWorld)
 {
     foreach (var each in purrSelf.all)
     {
-        if (each == default)
+        if (!purrWorld.Exists(each))
         {
             continue;
         }
@@ -347,7 +347,7 @@ system Seeker_loops(mut Seeker purrSelf, World purrWorld)
 system Seeker_walks(mut Seeker purrSelf, World purrWorld)
 {
     mut Entity<Health> at = purrSelf.target;
-    while (at != default)
+    while (purrWorld.Exists(at))
     {
         purrSelf.read += purrWorld.Get<Health>(at).hp;
         at = purrWorld.Get<Health>(at).next;
@@ -360,12 +360,12 @@ system Seeker_finds(with Seeker, query (Health purrHealth) purrAllHealth, World 
     mut Entity<Health> best = default;
     foreach (var purrRow1 in purrAllHealth)
     {
-        if (best == default || purrRow1.purrHealth.hp < purrWorld.Get<Health>(best).hp)
+        if (!purrWorld.Exists(best) || purrRow1.purrHealth.hp < purrWorld.Get<Health>(best).hp)
         {
             best = purrRow1.entity;
         }
     }
-    if (best != default)
+    if (purrWorld.Exists(best))
     {
         Health_hurt(1.0) at best;
     }
@@ -383,7 +383,7 @@ system Seeker_helped(mut Seeker purrSelf, World purrWorld)
 [Tick]
 system Seeker_testedPlaces(mut Seeker purrSelf, mut World purrWorld)
 {
-    if (purrSelf.target == default)
+    if (!purrWorld.Exists(purrSelf.target))
     {
         return;
     }
@@ -407,7 +407,7 @@ system Seeker_testedChanges(Seeker purrSelf, mut World purrWorld)
     Maybe(purrSelf.spare).Remove(Owner);
     this.SetParent(Maybe(purrSelf.target));
     purrParentSpawn_Shell(Spawn(Shell, Transform { localPosition = float3(0, 0, 0) }), Maybe(purrSelf.spare), true);
-    if (purrSelf.spare == default)
+    if (!purrWorld.Exists(purrSelf.spare))
     {
         return;
     }
@@ -418,9 +418,9 @@ system Seeker_testedChanges(Seeker purrSelf, mut World purrWorld)
 }
 
 [Tick]
-system Seeker_looks(mut Seeker purrSelf)
+system Seeker_looks(mut Seeker purrSelf, World purrWorld)
 {
-    purrSelf.sees = purrSelf.target != default;
+    purrSelf.sees = purrWorld.Exists(purrSelf.target);
 }
 
 [Tick]
@@ -435,7 +435,7 @@ system Seeker_acts(mut Seeker purrSelf, World purrWorld)
 [Tick]
 system Seeker_filters(mut Seeker purrSelf, World purrWorld)
 {
-    List<Entity<Health>> there = purrSelf.all.Where(each) { return each != default && purrWorld.Get<Health>(each).hp > 0.0; };
+    List<Entity<Health>> there = purrSelf.all.Where(each) { return purrWorld.Exists(each) && purrWorld.Get<Health>(each).hp > 0.0; };
     foreach (var each in there)
     {
         purrSelf.read += purrWorld.Get<Health>(each).hp;
@@ -468,9 +468,9 @@ event(Touched hit) Seeker_struck(with Seeker, World purrWorld)
     }
 }
 
-bool Seeker_hasTarget() given (Seeker purrSelf)
+bool Seeker_hasTarget() given (Seeker purrSelf, World purrWorld)
 {
-    return purrSelf.target != default;
+    return purrWorld.Exists(purrSelf.target);
 }
 
 float Seeker_worth() given (Seeker purrSelf, World purrWorld)

@@ -49,7 +49,7 @@ system Banner_toll(mut BannerStatics purrBannerStatics)
     }
 }
 
-event(Struck struck) Knight_hurt(mut Knight purrSelf)
+event(Struck struck) Knight_hurt(mut Knight purrSelf, World purrWorld)
 {
     purrSelf.hp -= struck.amount;
     Send(PurrShown_Knight_c0 { self = this, line = 0, a0 = struck.amount, a1 = Blow.Light });
@@ -57,7 +57,7 @@ event(Struck struck) Knight_hurt(mut Knight purrSelf)
     {
         Send(PurrShown_Knight_c0 { self = this, line = 0, a0 = struck.amount, a1 = Blow.Heavy });
     }
-    if (purrSelf.rival != default)
+    if (purrWorld.Exists(purrSelf.rival))
     {
         Send(PurrShown_Knight_c1 { self = purrSelf.rival, line = 1, a0 = 0.5, a1 = float3(0.0, 1.0, 0.0) });
     }

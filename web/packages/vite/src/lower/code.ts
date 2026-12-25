@@ -3675,6 +3675,32 @@ export class Code {
         return `purrWorld.Has<${cls.name}>(${entity})`;
     }
 
+    /**
+     * `target !== null` (`names`) or `=== null`: whether the reference names an object that is in the match. One that was
+     * destroyed is null, as in every engine, so the World is asked. What the tick itself gave is there or is none, as
+     * nothing is destroyed before the tick ends, and is asked with no lookup.
+     */
+    private namesOne(node: ts.Expression, value: Value, names: boolean): string {
+        if (value.code === "default" || value.row || this.givenNow(node)) return `${value.code} ${names ? "!=" : "=="} default`;
+        this.needs.world = Math.max(this.needs.world, 1) as Access;
+        return `${names ? "" : "!"}purrWorld.Exists(${value.code})`; // (True of one just spawned too, and waits for no other system)
+    }
+
+    /** Whether the simulation gave `node` this tick: a parent, what a ray, a query or an event met, or a const of one, which no wait came after. */
+    private givenNow(node: ts.Expression): boolean {
+        const at = skipOuter(node);
+        if (ts.isPropertyAccessExpression(at)) {
+            if (at.name.text === "parent") return true;
+            if (at.name.text !== "entity" && at.name.text !== "other") return false;
+            const from = this.expression(at.expression).type; // An event of the game's own names what its sender put in it
+            return (from.k === "rayHit" || from.k === "event" && !!from.physics) && !this.method.isAsync && ts.isIdentifier(skipOuter(at.expression));
+        }
+        if (!ts.isIdentifier(at) || this.method.isAsync) return false;
+        const made = this.checker.getSymbolAtLocation(at)?.valueDeclaration;
+        return !!made && ts.isVariableDeclaration(made) && !!made.initializer && !!(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)
+            && this.givenNow(made.initializer);
+    }
+
     private readableField(cls: SimClass, name: string, node: ts.Node) {
         const found = this.tree.field(name, cls);
         if (found) return found;
@@ -5802,7 +5828,7 @@ export class Code {
             throw this.refuse("PTS0002", node.left, `instanceof needs an entity reference, like Unit | null, and this is ${spoken(value.type)}`);
         }
         const of = this.narrowed(node.left, value.type.of);
-        if (this.tree.isUnder(of, cls)) return { code: `${value.code} != default`, type: BOOL };
+        if (this.tree.isUnder(of, cls)) return { code: this.namesOne(node.left, value, true), type: BOOL };
         if (!this.tree.isUnder(cls, of)) {
             throw this.refuse("PTS0002", node, `${node.left.getText()} is a ${of.name}, so it can never be a ${cls.name}`);
         }
@@ -5911,6 +5937,8 @@ export class Code {
             if (!same) {
                 throw this.refuse("PTS0002", node, `Can't compare ${spoken(leftValue.type)} with ${spoken(rightValue.type)}`);
             }
+            if (isEntLike(leftValue.type) && rightValue.code === "default") return { code: this.namesOne(node.left, leftValue, purr === "!="), type: BOOL };
+            if (isEntLike(rightValue.type) && leftValue.code === "default") return { code: this.namesOne(node.right, rightValue, purr === "!="), type: BOOL };
             return { code: `${leftValue.code} ${purr} ${rightValue.code}`, type: BOOL };
         }
         const comparison = op === ts.SyntaxKind.LessThanToken || op === ts.SyntaxKind.LessThanEqualsToken

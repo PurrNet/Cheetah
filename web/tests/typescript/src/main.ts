@@ -336,8 +336,15 @@ try {
     await frames("the nested helper visited both seats", () => sim.entities(Board)[0]?.score === 17);
     check("a helper on another entity sees seats in spawn order", Board.order === 12, String(Board.order));
     check("the outer query sees the nested helper's writes", Board.observed === 1417, String(Board.observed));
+    const board = sim.entities(Board)[0]!;
+    check("a reference that was never set equals null", board.empty === 101 && board.kept === null, String(board.empty));
+    ball.keepSeat();
+    await frames("a seat is kept", () => board.empty === 10);
+    check("...and one to a seat reads as its object", board.kept === sim.entities(Seat).at(-1), String(board.kept));
     ball.clearSeats();
     await frames("a helper cleared the seats", () => sim.entities(Seat).length === 0);
+    await frames("the reference to the seat destroyed equals null in the match", () => board.empty === 101);
+    check("...and on the page", board.kept === null, String(board.kept));
     ball.countSeats();
     await frames("the next query saw no seats", () => Board.order === 0);
     check("destroyed seats no longer score", Board.observed === 1717, String(Board.observed));

@@ -129,7 +129,7 @@ system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTim
         nearest = purrRow1.entity;
     }
     purrSelf.target = nearest;
-    if (purrSelf.target != default)
+    if (purrWorld.Exists(purrSelf.target))
     {
         purrSelf.target.Send(Struck { by = 1, from = purrTransform.localPosition });
         Bumper_shove(purrTransform.localPosition, 0.25) at purrSelf.target;
@@ -141,7 +141,7 @@ system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTim
         purrSelf.shots += 1;
         purrSelf.heat = Tower_cooled(purrSelf.heat + 1.0);
     }
-    if (purrSelf.target != default && purrWorld.Get<Bumper>(purrSelf.target).hp <= 0)
+    if (purrWorld.Exists(purrSelf.target) && purrWorld.Get<Bumper>(purrSelf.target).hp <= 0)
     {
         purrSelf.target.Destroy();
     }

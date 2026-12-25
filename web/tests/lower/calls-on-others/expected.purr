@@ -118,9 +118,9 @@ Entity<Crate> Mover_pick() given (Mover purrSelf)
     return purrSelf.crate;
 }
 
-async void Mover_run() given (mut Mover purrSelf)
+async void Mover_run() given (mut Mover purrSelf, World purrWorld)
 {
-    if (purrSelf.crate == default)
+    if (!purrWorld.Exists(purrSelf.crate))
     {
         return;
     }
@@ -133,9 +133,9 @@ async void Mover_run() given (mut Mover purrSelf)
 }
 
 [Tick]
-system Mover_go(mut Mover purrSelf, Time purrTime)
+system Mover_go(mut Mover purrSelf, Time purrTime, World purrWorld)
 {
-    if (purrSelf.crate != default)
+    if (purrWorld.Exists(purrSelf.crate))
     {
         purrSelf.x = (Crate_wear_any_(1) at purrSelf.crate);
         Crate_wear_any_(2) at purrSelf.crate;
@@ -155,7 +155,7 @@ system Mover_go(mut Mover purrSelf, Time purrTime)
 [Tick]
 system Mover_lifts(Mover purrSelf, World purrWorld)
 {
-    if (purrSelf.crate != default)
+    if (purrWorld.Exists(purrSelf.crate))
     {
         Crate_lift(purrWorld.Get<Transform>(purrSelf.crate).localPosition.x) at purrSelf.crate;
     }
