@@ -195,10 +195,9 @@ public class ArenaTests
   and a PlayMode test both subscribe `Press`, the first call resets `tapSpace` and the second clears Space with
   `input = default;`. Subscribe once. If a guest bot shares the scene, subscribe it only when launching as a guest.
   Returning early from `Start` still leaves `Update` running.
-- **Repeated taps** need a clear sample between presses. A frame can run zero or several ticks, and a sample that started
-  held still counts as pressed even if you released the key during it. Wait for the simulated press counter to advance,
-  release, then wait for the simulated release (`GetKeyUp`) before pressing again. In a local match you can also wait
-  for two more simulation ticks after releasing. A single beat change can merge repeated taps into one hold.
+- **Repeated taps** need a frame with the key up between presses. A frame can run zero or several ticks: a key let go and
+  pressed again before a tick goes up in the next one and down in the one after, and more taps than one before a tick are
+  one. Wait for the simulated press counter to advance before the next tap.
   There is no fixed minimum in milliseconds. Use a real-time timeout and assert the game result, since the tick
   that receives a key or command can affect a physics outcome.
 - **Axes** use the project's Input Manager bindings. With the defaults, hold `"a"` for Horizontal -1 or `"d"` for +1.

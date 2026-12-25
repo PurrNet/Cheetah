@@ -183,9 +183,10 @@ PURR_TEST(identity_input_run_a_tap_between_two_ticks_is_seen)
     purr_world_free(&world);
 }
 
-// A frame holding Space through a sample, then one sample with the key released. The release window started
-// held, so every tick still sees Space. A second clear sample separates taps. Keep the guest steering throughout.
-PURR_TEST(identity_input_run_repeated_presses_need_a_clear_sample)
+// A frame holding Space through a sample, then one sample with the key released. The release window started held, so its
+// tick still sees Space. Pressed again after it, the key goes up for a tick first, so each press is one. With a clear
+// sample between taps, each is seen in its own tick. Keep the guest steering throughout.
+PURR_TEST(identity_input_run_each_repeated_press_is_one)
 {
     start();
     purr_devices guest = {0};
@@ -198,10 +199,10 @@ PURR_TEST(identity_input_run_repeated_presses_need_a_clear_sample)
         tick(NULL, &guest, NULL);
         purr_devices_consume(&guest);
         const Player player = purr_get_Player(&world, PLAYER[1]);
-        PURR_CHECK(player.jumps == 101 && player.move.x == -1.0f);
+        PURR_CHECK(player.jumps == i * 10101 + 101 && player.move.x == -1.0f);
         PURR_CHECK(purr_get_Player(&world, PLAYER[0]).move.x == 0.0f);
     }
-    for (int i = 1; i <= 6; i++) {
+    for (int i = 6; i <= 11; i++) {
         tick(NULL, &guest, NULL);
         purr_devices_consume(&guest);
         PURR_CHECK(purr_get_Player(&world, PLAYER[1]).jumps == i * 10101);

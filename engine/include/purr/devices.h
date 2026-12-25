@@ -25,6 +25,9 @@ typedef struct purr_button {
     bool down;    // Went down since the last sample
     bool up;      // Went up since the last sample
     uint8_t held : 1;    // Down right now; platform state, not visible to Purr
+    uint8_t sent : 1;    // ...what the last tick's input said of it (purr_button_sent)
+    uint8_t again : 1;   // ...it was let go and pressed again since: the next tick's says up
+    uint8_t late : 1;    // ...and the one after it down
     uint8_t presses : 4; // ...how often it went down so far, wrapping: views tell a press between two frames by it
 } purr_button;
 
@@ -194,6 +197,7 @@ static inline void purr_button_set(purr_button *b, const bool down_now)
 {
     if (down_now && !b->held) {
         b->down = true;
+        if (b->sent) b->again = true;
         b->presses = (uint8_t)(b->presses + 1u) & 15u;
     }
     if (!down_now && b->held) b->up = true;
@@ -208,6 +212,14 @@ static inline void purr_button_poll(purr_button *b, const bool down_now, const b
 {
     if (went_down && b->held) purr_button_set(b, false);
     purr_button_set(b, down_now || went_down);
+}
+
+// What a tick's input says of a button that match code reads, a bit: the tick works out `.down` and `.up` against the last
+// one's (generated code, purr_keep_devices). So one pressed again before a tick had it up is up for a tick first: the tick
+// would hear one long press of the two.
+static inline bool purr_button_sent(const purr_button b)
+{
+    return (b.pressed || b.late) && !b.again;
 }
 
 typedef enum purr_touch_phase {

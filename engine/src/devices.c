@@ -4,17 +4,27 @@
 
 static void consume_button(purr_button *b)
 {
+    if (!b->pressed && !b->sent && !b->late) return; // Most: up, and were in the last sample too
+    b->sent = purr_button_sent(*b);
+    b->late = b->again;
     b->pressed = b->held;
     b->down = false;
     b->up = false;
+    b->again = false;
 }
 
-// A lifted finger leaves its slot once a sample saw it lift.
+// An empty slot, whose next finger's press is told from the last one's as a button's is
+static purr_touch no_touch(const purr_touch *last)
+{
+    return (purr_touch){.press = {.sent = last->press.sent}};
+}
+
+// A lifted finger leaves its slot once a sample saw it lift, and once a tick's input had its press.
 static void consume_touch(purr_touch *t)
 {
     consume_button(&t->press);
     t->delta = purr_f2(0.0f, 0.0f);
-    if (!t->press.held) *t = (purr_touch){0};
+    if (!t->press.held && !t->press.late) *t = no_touch(t);
 }
 
 void purr_devices_consume(purr_devices *d)
@@ -98,7 +108,7 @@ static purr_touch *free_slot(purr_touchscreen *s)
     for (int i = 0; i < PURR_TOUCHES; i++) {
         purr_touch *t = &s->touches.at[i];
         if (t->press.held) continue;
-        if (!t->press.pressed) return t;
+        if (!t->press.pressed && !t->press.late) return t;
         if (!rested || t->rested > rested->rested || (t->rested == rested->rested && t->id < rested->id)) rested = t;
     }
     return rested;
@@ -118,7 +128,7 @@ void purr_touch_event(purr_touchscreen *s, const purr_touch_phase phase, const u
     if (phase == PURR_TOUCH_BEGAN && !t) {
         t = free_slot(s);
         if (!t) return;
-        *t = (purr_touch){0};
+        *t = no_touch(t);
         t->source = source;
         s->last_id = s->last_id == INT32_MAX ? 1 : s->last_id + 1;
         t->id = s->last_id;

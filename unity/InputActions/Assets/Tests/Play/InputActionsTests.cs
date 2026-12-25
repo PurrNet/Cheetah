@@ -96,6 +96,18 @@ public class InputActionsTests
         Assert.Greater(mine.held - held, 15, "ticks it was held for");
         Assert.AreEqual(11, mine.jumped - jumped);
 
+        // Held, let go and pressed again within a frame: one press more
+        pressed = mine.pressed;
+        Keys(Key.Space);
+        yield return Frames(0.3f);
+        Keys();
+        Keys(Key.Space);
+        yield return Frames(0.3f);
+        Assert.AreEqual((2, 13), (mine.pressed - pressed, mine.jumped - jumped), "held, and once more where it was let go and pressed again between two frames");
+        Keys();
+        yield return Frames(0.2f);
+        Assert.AreEqual((2, 13), (mine.pressed - pressed, mine.jumped - jumped));
+
         // Each of the mouse's movements counts once, however many frames or ticks they fall in
         var look = mine.look;
         var sum = Vector2.zero;
@@ -135,17 +147,21 @@ public class InputActionsTests
             Buttons(false);
             yield return Frames(0.12f);
             yield return Until(() => mine.keyed - keyed > i, $"tap {i + 1} of ten");
-            var heard = mine.ticks;
-            yield return Until(() => mine.ticks >= heard + 2, "two ticks, the second with all up"); // One before that is the same press
         }
         yield return Frames(0.3f);
         Assert.AreEqual((10, 10, 10), Heard(), "taps of the key, the mouse's button and the pad's");
 
+        // Held, let go and pressed again within a frame, and let go
         Buttons(true);
         yield return Frames(0.3f);
+        Assert.AreEqual((11, 11, 11), Heard(), "one held is pressed once");
+        Buttons(false);
+        Buttons(true);
+        yield return Frames(0.3f);
+        Assert.AreEqual((12, 12, 12), Heard(), "and once more where it was let go and pressed again between two frames");
         Buttons(false);
         yield return Frames(0.2f);
-        Assert.AreEqual((11, 11, 11), Heard(), "one held is pressed once");
+        Assert.AreEqual((12, 12, 12), Heard());
 
         // In updates the game runs itself, after the frame was read
         Buttons(true);
@@ -153,7 +169,7 @@ public class InputActionsTests
         Buttons(false);
         InputSystem.Update();
         yield return Frames(0.2f);
-        Assert.AreEqual((12, 12, 12), Heard(), "and a tap in updates the game runs itself");
+        Assert.AreEqual((13, 13, 13), Heard(), "and a tap in updates the game runs itself");
     }
 
     // What the runner's read of the three devices costs in a frame, and with an update of each before it: printed

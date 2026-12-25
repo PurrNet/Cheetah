@@ -1653,13 +1653,18 @@ static void embed_keep_pressed(sb *o, const type t, const char *lv, const char *
 }
 
 // A [Gather] field of local singleton `d`, about to be written `made` (a C lvalue) over `cell`: with what was written
-// since the last sample, a bool true in any of those writes and a number their sum (purr_input_taken lets them go)
+// since the last sample, a bool true in any of those writes and a number their sum (purr_input_taken lets them go). A bool
+// written false and then true since a sample had it true is false in the next one, as a button is (purr_button_sent): what
+// reads `.down` of it hears that it was let go and pressed again
 static void embed_gather(sb *o, const decl *d, const field *f, const char *made, const char *cell, const char *indent)
 {
     const char *name = type_cname(d);
     if (f->type.kind == TY_BOOL) {
-        sb_printf(o, "%sl->purr_gathered_%s.%s = %s;\n%sif (l->purr_gathering_%s) %s = %s || %s;\n", indent, name, field_cname(f), made,
-                  indent, name, made, made, cell);
+        const char *of = field_cname(f);
+        sb_printf(o, "%sl->purr_again_%s.%s |= %s && !l->purr_gathered_%s.%s && l->purr_taken_%s.%s;\n", indent, name, of, made, name, of, name, of);
+        sb_printf(o, "%sl->purr_gathered_%s.%s = %s;\n%sif (l->purr_gathering_%s) %s = %s || %s;\n", indent, name, of, made, indent, name, made,
+                  made, cell);
+        sb_printf(o, "%sif (l->purr_again_%s.%s) %s = false;\n", indent, name, of, made);
         return;
     }
     const int dim = type_dim(f->type);

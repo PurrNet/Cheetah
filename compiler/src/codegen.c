@@ -12262,7 +12262,9 @@ static void gen_header(gen *g)
             if (!decl_gathers(d)) continue;
             const char *name = type_cname(d);
             sb_printf(o, "    %s purr_gathered_%s; // The bools of its [Gather] fields as the other program last wrote them\n"
-                         "    bool purr_gathering_%s; // ...since the last Sample\n", name, name, name);
+                         "    %s purr_taken_%s; // ...as the last Sample had them\n"
+                         "    %s purr_again_%s; // ...let go and set again since: the next Sample has them false, and the one after it true\n"
+                         "    bool purr_gathering_%s; // It wrote one since the last Sample\n", name, name, name, name, name, name, name);
         }
     }
     if (prog->seed_local) sb_put(o, "    int32_t purr_match_seed;   // Random.seed for local code: the match's, as the last frame had it; 0 with none\n");
@@ -25991,7 +25993,7 @@ static void gen_keep_devices(gen *g)
         const char *p = leaf->path;
         const type t = leaf->field->type;
         if (t.kind == TY_RECORD) { // A button: whether it's held. The tick works out .down and .up.
-            sb_printf(o, "    d->%s.pressed = in.%s.pressed;\n", p, p);
+            sb_printf(o, "    d->%s.pressed = purr_button_sent(in.%s);\n", p, p);
         } else if (t.kind == TY_FLOAT2 && strncmp(p, "gamepad.", 8) == 0) { // A stick: -1 to 1
             sb_printf(o, "    d->%s = purr_f2(purr_stick_axis(in.%s.x), purr_stick_axis(in.%s.y));\n", p, p, p);
         } else if (t.kind == TY_FLOAT2) {
@@ -26091,12 +26093,19 @@ static void gen_sample(gen *g)
             const decl *d = g->prog->singletons.items[i];
             if (!decl_gathers(d)) continue;
             const char *of = type_cname(d);
+            for (int k = 0; k < d->fields.count; k++) {
+                const field *f = &d->fields.items[k];
+                if (f->gather && f->type.kind == TY_BOOL) sb_printf(o, "    local->purr_taken_%s.%s = local->%s.%s;\n", of, field_cname(f), of, field_cname(f));
+            }
             sb_printf(o, "    if (local->purr_gathering_%s) {\n        local->purr_gathering_%s = false;\n", of, of);
             for (int k = 0; k < d->fields.count; k++) {
                 const field *f = &d->fields.items[k];
                 if (!f->gather) continue;
                 if (f->type.kind == TY_BOOL) {
-                    sb_printf(o, "        local->%s.%s = local->purr_gathered_%s.%s;\n", of, field_cname(f), of, field_cname(f));
+                    const char *cell = field_cname(f);
+                    sb_printf(o, "        local->%s.%s = local->purr_gathered_%s.%s || local->purr_again_%s.%s;\n"
+                                 "        local->purr_gathering_%s |= local->purr_again_%s.%s;\n        local->purr_again_%s.%s = false;\n",
+                              of, cell, of, cell, of, cell, of, of, cell, of, cell);
                 } else {
                     sb_printf(o, "        local->%s.%s = (%s){0};\n", of, field_cname(f), c_type(f->type));
                 }

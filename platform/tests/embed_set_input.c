@@ -118,24 +118,20 @@ PURR_TEST(embed_a_press_between_two_frames_is_not_lost)
     frames(e, 6, 1.0f / 60.0f); // Held, with no word of the press: seen all the same
     PURR_CHECK(seen_down == 13 && seen_up == 12);
     frames(e, 6, 1.0f / 60.0f);
-    keys.keys_pressed[TAB / 8] = 1u << TAB % 8;
-    frames(e, 1, 1.0f / 60.0f);
-    memset(keys.keys_pressed, 0, sizeof keys.keys_pressed);
-    frames(e, 6, 1.0f / 60.0f);
-    PURR_CHECK(seen().dashes == 14 && seen_down == 14 && seen_up == 13);
-    memset(&keys, 0, sizeof keys);
-    frames(e, 10, 1.0f / 60.0f);
-    PURR_CHECK(seen().dashes == 14 && seen_down == 14 && seen_up == 14);
-
-    // Match code reads the devices themselves, a held bit a tick: each tap with a tick up after it is one
     const int32_t tabs = seen().tabs;
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 10; i++) { // What the match reads of the devices has each of these too: let go for a tick
         keys.keys_pressed[TAB / 8] = 1u << TAB % 8;
         frames(e, 1, 1.0f / 60.0f);
         memset(keys.keys_pressed, 0, sizeof keys.keys_pressed);
         frames(e, 4, 1.0f / 60.0f);
     }
-    PURR_CHECK(seen().tabs == tabs + 10 && seen().dashes == 24 && seen_down == 24 && seen_up == 24);
+    frames(e, 10, 1.0f / 60.0f);
+    s = seen();
+    printf("    held, and 10 times let go and pressed again between two frames: %d presses in the match\n", (int)(s.tabs - tabs));
+    PURR_CHECK(s.dashes == 23 && s.tabs == tabs + 10 && seen_down == 23 && seen_up == 22);
+    memset(&keys, 0, sizeof keys);
+    frames(e, 10, 1.0f / 60.0f);
+    PURR_CHECK(seen().dashes == 23 && seen().tabs == tabs + 10 && seen_down == 23 && seen_up == 23);
 
     // A pad that isn't there presses nothing
     keys.gamepad_pressed = 1u << 2;
@@ -352,6 +348,23 @@ PURR_TEST(embed_set_input_is_what_the_next_ticks_send)
     frames(e, 10, 1.0f / 60.0f);
     s = seen();
     PURR_CHECK(s.taps - start.taps == 3 && s.turned.x - start.turned.x == 50.0f && s.notches - start.notches == 50);
+
+    // A [Gather] bool set false and then true before a tick had it false is another press: false for a tick, then true
+    const Pad held = {.tapped = true, .notches = 1, .lean = 59.0f};
+    PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &held, (uint32_t)sizeof held));
+    frames(e, 5, 1.0f / 60.0f);
+    for (int i = 0; i < 10; i++) {
+        PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &rest, (uint32_t)sizeof rest));
+        PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &held, (uint32_t)sizeof held));
+        if (i % 2) PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &rest, (uint32_t)sizeof rest)); // Let go again by the tick
+        frames(e, 4, 1.0f / 60.0f);
+        if (i % 2) PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &held, (uint32_t)sizeof held));
+        frames(e, 4, 1.0f / 60.0f);
+    }
+    PURR_CHECK(purr_embed_local_value(e, pad_type, 0, 0, &rest, (uint32_t)sizeof rest));
+    frames(e, 10, 1.0f / 60.0f);
+    const Seen again = seen();
+    PURR_CHECK(again.taps - s.taps == 16 && again.notches - s.notches == 16); // 1, then 10, five of them pressed after
 
     // Held: in every tick until it's set false
     pilot.jump = true;

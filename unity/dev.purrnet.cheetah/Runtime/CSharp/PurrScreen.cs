@@ -15,6 +15,7 @@ namespace PurrNet.Cheetah.Unity
     {
         static float[] numbers = Array.Empty<float>();
         static byte[] bytes = Array.Empty<byte>();
+        static bool again; // An action was pressed again within the frame (ActionSource.Pressed)
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Hook()
@@ -52,35 +53,51 @@ namespace PurrNet.Cheetah.Unity
                 Array.Clear(bytes, 0, (int)laid.size);
                 fixed (byte* into = bytes)
                 {
-                    var at = 0;
-                    foreach (var field in laid.fields) at = Write(schema, field, into, 0, at, n);
+                    again = false;
+                    Write(schema, laid, into, n, false);
+                    if (again)
+                    {
+                        // The frame before had it pressed too, so it is let go first: a tick would hear one long press
+                        Write(schema, laid, into, n, true);
+                        runner.WriteLocalSingleton(type, into, laid.size);
+                        Write(schema, laid, into, n, false);
+                    }
                     runner.WriteLocalSingleton(type, into, laid.size);
                 }
             }
         }
 
+        static void Write(PurrSchema schema, PurrSchemaType laid, byte* into, int n, bool letGo)
+        {
+            var at = 0;
+            foreach (var field in laid.fields) at = Write(schema, field, into, 0, at, n, letGo);
+        }
+
         // A field's numbers, from `at` on: a number, a vector's parts, a struct's fields in order (a ray's origin, then
         // its direction). What the sampler gave too few of is zero. (No `Math` here: in this namespace it is the
-        // simulation's, PurrNet.Cheetah.Math, whose members are lowered code's and throw outside it.)
-        static int Write(PurrSchema schema, PurrSchemaField field, byte* into, uint offset, int at, int n)
+        // simulation's, PurrNet.Cheetah.Math, whose members are lowered code's and throw outside it.) `letGo` is the write
+        // before the frame's own: what was pressed again is up, and no number is said, as [Gather] adds each write's up.
+        static int Write(PurrSchema schema, PurrSchemaField field, byte* into, uint offset, int at, int n, bool letGo)
         {
             var place = into + offset + field.offset;
             var parts = field.dim > 1 ? (int)field.dim : 1;
             switch (field.kind)
             {
                 case "float":
-                    for (var d = 0; d < parts; d++) ((float*)place)[d] = at < n ? numbers[at++] : 0f;
+                    for (var d = 0; d < parts; d++, at++) ((float*)place)[d] = at < n && !letGo ? numbers[at] : 0f;
                     return at;
                 case "int":
-                    for (var d = 0; d < parts; d++) ((int*)place)[d] = at < n ? (int)numbers[at++] : 0;
+                    for (var d = 0; d < parts; d++, at++) ((int*)place)[d] = at < n && !letGo ? (int)numbers[at] : 0;
                     return at;
                 case "bool":
-                    *place = (byte)(at < n && numbers[at++] != 0f ? 1 : 0);
-                    return at;
+                    var said = at < n ? numbers[at] : 0f;
+                    again |= said == 2f;
+                    *place = (byte)(said == 0f || letGo && said == 2f ? 0 : 1);
+                    return at + 1;
                 case "struct":
                     var laid = schema.Type(field.@ref);
                     if (laid == null) return at;
-                    foreach (var part in laid.fields) at = Write(schema, part, into, offset + field.offset, at, n);
+                    foreach (var part in laid.fields) at = Write(schema, part, into, offset + field.offset, at, n, letGo);
                     return at;
             }
             return at;

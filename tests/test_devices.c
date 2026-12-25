@@ -71,6 +71,58 @@ PURR_TEST(devices_a_press_between_two_polls_is_not_lost)
     PURR_CHECK(!d.pointer.press.down && !d.pointer.press.up && d.pointer.press.held);
 }
 
+// Ticks: an input has a bit of a button (purr_button_sent), and a tick hears a press where the last one's hadn't
+static int ticks(purr_devices *d, const purr_button *b, bool *last, const int count)
+{
+    int heard = 0;
+    for (int i = 0; i < count; i++) {
+        const bool now = purr_button_sent(*b);
+        heard += now && !*last;
+        *last = now;
+        purr_devices_consume(d);
+    }
+    return heard;
+}
+
+// A button pressed again before a tick had it up is up for one first, or its input would have one long press of two
+PURR_TEST(devices_a_press_again_before_a_tick_had_it_up_is_heard)
+{
+    purr_devices d = {0};
+    purr_button *space = &d.keyboard.space;
+    bool last = false;
+    purr_button_set(space, true);
+    PURR_CHECK(ticks(&d, space, &last, 2) == 1 && last);
+    int heard = 0;
+    for (int i = 0; i < 100; i++) { // Held for all but a moment
+        purr_button_set(space, false);
+        purr_button_set(space, true);
+        PURR_CHECK(space->pressed && space->down && space->up); // A sample of the game's own has all three, as ever
+        heard += ticks(&d, space, &last, 2);
+        PURR_CHECK(last && space->pressed && !space->down && !space->up);
+    }
+    PURR_CHECK(heard == 100);
+    PURR_CHECK(ticks(&d, space, &last, 5) == 0 && last);
+    purr_button_set(space, false);
+    ticks(&d, space, &last, 2);
+    PURR_CHECK(!last);
+
+    // Taps, each ended before its tick: with one a tick, every other tick has one, as a bit a tick can't say more
+    heard = 0;
+    for (int i = 0; i < 100; i++) {
+        purr_button_set(space, true);
+        purr_button_set(space, false);
+        heard += ticks(&d, space, &last, 1);
+    }
+    heard += ticks(&d, space, &last, 2);
+    PURR_CHECK(heard >= 50 && !last && !space->pressed);
+
+    // Where nothing samples, there is no tick to say it to
+    purr_button_set(space, true);
+    purr_button_set(space, false);
+    purr_button_set(space, true);
+    PURR_CHECK(space->pressed && ticks(&d, space, &last, 1) == 1);
+}
+
 PURR_TEST(devices_held_button_stays_pressed_but_goes_down_once)
 {
     purr_devices d = {0};
@@ -250,6 +302,45 @@ PURR_TEST(devices_the_finger_that_lifted_longest_ago_gives_its_slot)
     // Its moves and its lift are nothing, as it never touched
     poll_touches(&d, (touch_step[]){{PURR_TOUCH_MOVED, 29, 70, 70}, {PURR_TOUCH_ENDED, 29, 70, 70}}, 2);
     for (int32_t i = 0; i < PURR_TOUCHES; i++) PURR_CHECK(s->at[i].press.held && s->at[i].position.x != 70.0f);
+}
+
+// Finger after finger in one slot, each before a tick had the last one's lift: each is a press of the slot's, of the
+// primary touch's and of the pointer's
+PURR_TEST(devices_a_finger_before_a_tick_had_the_last_ones_lift_is_heard)
+{
+    purr_devices d = {0};
+    const purr_touch *slot = &d.touchscreen.touches.at[0], *primary = &d.touchscreen.primaryTouch;
+    const purr_button *const read[] = {&slot->press, &primary->press, &d.pointer.press};
+    for (int k = 0; k < 3; k++) {
+        d = (purr_devices){0};
+        bool last = false;
+        int heard = 0;
+        for (int32_t i = 1; i <= 50; i++) {
+            poll_touches(&d, (touch_step[]){{PURR_TOUCH_BEGAN, 7, (float)i, 5}}, 1);
+            heard += ticks(&d, read[k], &last, 2);
+            PURR_CHECK(last && slot->id == i && primary->id == i && slot->position.x == (float)i);
+            poll_touches(&d, (touch_step[]){{PURR_TOUCH_ENDED, 7, (float)i, 5}}, 1);
+            heard += ticks(&d, read[k], &last, 1);
+        }
+        PURR_CHECK(heard == 50);
+        ticks(&d, read[k], &last, 2);
+        PURR_CHECK(!last && slot->id == 0 && primary->id == 0);
+    }
+
+    // One that lifted again before the tick keeps its slot for it, and the next finger has another
+    poll_touches(&d, (touch_step[]){{PURR_TOUCH_BEGAN, 7, 1, 5}}, 1);
+    purr_devices_consume(&d);
+    poll_touches(&d, (touch_step[]){{PURR_TOUCH_ENDED, 7, 1, 5}}, 1);
+    purr_devices_consume(&d);
+    tap(&d, 7, 2, 5);
+    const int32_t id = slot->id;
+    tap(&d, 7, 3, 5);
+    PURR_CHECK(slot->id == id && slot->position.x == 2.0f && slot->press.pressed && !purr_button_sent(slot->press));
+    PURR_CHECK(d.touchscreen.touches.at[1].id == id + 1 && purr_button_sent(d.touchscreen.touches.at[1].press));
+    purr_devices_consume(&d);
+    PURR_CHECK(slot->id == id && purr_button_sent(slot->press) && !slot->press.pressed && d.touchscreen.touches.at[1].id == 0);
+    purr_devices_consume(&d);
+    PURR_CHECK(slot->id == 0 && !slot->press.pressed);
 }
 
 // With a slot free, a tap no sample has seen keeps its own: the next sample reads it.

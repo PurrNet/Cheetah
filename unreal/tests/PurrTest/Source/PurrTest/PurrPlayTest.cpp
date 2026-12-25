@@ -214,7 +214,9 @@ void CheckPlay(UGameInstance* Game, UWorld* World)
 	}
 	Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false);
 	const FVector Was = Ann->GetActorLocation();
-	Frames(10);
+	Frames(1);
+	Player->PlayerInput->ProcessInputStack({}, 1.0f / 60.0f, false); // As each frame of a game does: held, and no longer just pressed
+	Frames(9);
 	const TArray<ABullet*> Bullets = All<ABullet>(World);
 	Check(Ann->GetActorLocation().X > Was.X + 50 && Ann->Stance == EStance::Running, TEXT("a key moves the player's Actor"));
 	Check(Bullets.Num() >= 1 && Bullets[0]->Shooter && Bullets[0]->Life < 45, TEXT("and fires an Actor that knows who fired it"));

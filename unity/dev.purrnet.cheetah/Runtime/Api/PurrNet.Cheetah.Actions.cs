@@ -96,12 +96,13 @@ namespace PurrNet.Cheetah
         bool warned;
 
         // Since the last frame a runner sampled in
-        bool pressed, going, started, performed, canceled, completed;
+        bool pressed, newly, going, started, performed, canceled, completed;
         Vector3 moved;              // The sum of what a mouse's delta or a scroll said, one an update
         Vector3 told, toldMoved;    // The value the last `performed` had, and the sum of those of a delta
         Vector3 telling;
         bool tells;
         bool had;                   // It performed, and wasn't canceled since
+        bool shown, before;         // The last frame sampled said it was pressed; and the one before this one
         int taken = -1;             // The frame it was sampled in, -1 for not yet
 
         /// <summary>An action, found again each frame by <paramref name="find"/>, as games change maps and assets.</summary>
@@ -129,14 +130,15 @@ namespace PurrNet.Cheetah
         {
             Take(null);
             wait = tries = 0;
-            warned = had = tells = false;
+            warned = had = tells = shown = false;
             told = default;
             Clear();
         }
 
         void Clear()
         {
-            pressed = going = started = performed = canceled = completed = false;
+            pressed = newly = going = started = performed = canceled = completed = false;
+            before = shown;
             moved = toldMoved = default;
             taken = -1;
         }
@@ -213,7 +215,8 @@ namespace PurrNet.Cheetah
             After();
             Look();
             if (action == null) return;
-            pressed |= action.IsPressed() || action.WasPressedThisFrame();
+            newly |= action.WasPressedThisFrame();
+            pressed |= newly || action.IsPressed();
             going |= action.inProgress;
             if (value == ActionValue.None) return;
             if (IsMovement()) moved += Read();
@@ -259,10 +262,14 @@ namespace PurrNet.Cheetah
             if (taken >= 0 && taken != frame) Clear();
             if (taken < 0 && action == null) Look();
             taken = frame;
+            shown = pressed || action != null && action.IsPressed();
         }
 
-        /// <summary>Whether it is pressed now, or was since the last frame.</summary>
-        public float Pressed => pressed || action != null && action.IsPressed() ? 1f : 0f;
+        /// <summary>
+        /// Whether it is pressed now, or was since the last frame: 1, or 2 where the last frame said so of another press,
+        /// which ended since.
+        /// </summary>
+        public float Pressed => !shown ? 0f : newly && before ? 2f : 1f;
         /// <summary>Whether it is in progress now, or was since the last frame.</summary>
         public float InProgress => going || action != null && action.inProgress ? 1f : 0f;
         /// <summary>Whether it is in progress now.</summary>
