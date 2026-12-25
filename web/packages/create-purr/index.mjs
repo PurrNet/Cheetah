@@ -2,8 +2,8 @@
 // npm create purr [folder]: a new Vite + TypeScript project with a PurrNet Cheetah game in it, drawn with Three.js or with
 // what `--renderer` names. A project is the folders `renderers` gives it: the page that draws
 // the game, then the game itself without the files the page has its own of, then what every project has (the Invite
-// button, and purrnet.dev's publish-game.mjs for `npm run share`). The 3D game is template-3d/ and the 2D one template-2d/,
-// whatever draws them. Its package.json is written here, with the versions of this release's packages.
+// button, purrnet.dev's publish-game.mjs for `npm run share`, and what coding tools read). The 3D game is template-3d/ and the 2D one
+// template-2d/, whatever draws them. Its package.json is written here, with the versions of this release's packages.
 //
 //   npm create purr@latest my-game
 //   npm create purr@latest my-game -- --renderer phaser
@@ -116,7 +116,8 @@ if (packages !== null) writeFileSync(join(folder, ".npmrc"), "install-links=true
 
 const shownFolder = relative(process.cwd(), folder) || ".";
 console.log(`Created a PurrNet Cheetah game in ${shownFolder}. To play it:\n\n  cd ${shownFolder}\n  npm install\n  npm run dev\n\nTo play it with others, get a link to send:\n\n  npm run share\n\n` +
-    `The game is in src/runner.ts. The page that shows it is src/${renderer.page ?? "main.ts"}.`);
+    `The game is in src/runner.ts. The page that shows it is src/${renderer.page ?? "main.ts"}.\n\n` +
+    "Docs: https://purrnet.dev/docs/cheetah\nMCP server: https://purrnet.dev/api/mcp (notes for coding agents are in AGENTS.md)");
 
 function fail(message) {
     console.error(`create-purr: ${message}`);
