@@ -15,7 +15,7 @@ You write your game's simulation in C#, GDScript, TypeScript or Unreal's C++ and
 
 This repository is the source of all four. The [latest release](https://github.com/PurrNet/Cheetah/releases/latest) also has sample Arena projects for Godot and Unreal.
 
-The guides are at [purrnet.github.io/Cheetah](https://purrnet.github.io/Cheetah/), written in [`docs/`](docs/README.md).
+Read the docs at [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah). Cheetah is part of [PurrNet](https://purrnet.dev), which is free and open source.
 
 ## Build it
 
